@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "299533161834",
+    "project_id": "pathshala-f77cb",
+    "storage_bucket": "pathshala-f77cb.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:299533161834:android:9d57ad6434e28d5e478113",
+        "android_client_info": {
+          "package_name": "com.pathshala.school"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "299533161834-9rcko25fpadrbl0n9nl9i5bgvkq3sp9r.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.pathshala.school",
+            "certificate_hash": "7d5fedcad0c24a3b7fbc02bd9541a4bb551dd2f2"
+          }
+        },
+        {
+          "client_id": "299533161834-gj9tb86f3auj4dad4oa053osqbko3frm.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCZyqn8PlS1PN8Ae0XmIWgtGzOzQI38qDM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "299533161834-gj9tb86f3auj4dad4oa053osqbko3frm.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

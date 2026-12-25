@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "299533161834",
+    "project_id": "pathshala-f77cb",
+    "storage_bucket": "pathshala-f77cb.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:299533161834:android:9d57ad6434e28d5e478113",
+        "android_client_info": {
+          "package_name": "com.pathshala.school"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCZyqn8PlS1PN8Ae0XmIWgtGzOzQI38qDM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
