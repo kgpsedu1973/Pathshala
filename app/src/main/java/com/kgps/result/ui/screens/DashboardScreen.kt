@@ -1060,8 +1060,8 @@ private fun QuickActionsCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.5.dp)
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1070,12 +1070,12 @@ private fun QuickActionsCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Text(
                         text = "দ্রুত টুলস",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.5.sp,
+                        fontSize = 13.sp,
                         color = SlateText
                     )
                     Surface(
@@ -1084,10 +1084,10 @@ private fun QuickActionsCard(
                     ) {
                         Text(
                             text = "দৈনিক",
-                            fontSize = 9.5.sp,
+                            fontSize = 9.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = TealDark,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
                 }
@@ -1098,24 +1098,23 @@ private fun QuickActionsCard(
                     border = BorderStroke(1.dp, TealContainer),
                     shape = RoundedCornerShape(50),
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 36.dp)
                         .minimumInteractiveComponentSize()
                         .testTag("dash_open_office_hub_btn")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Icon(
                             Icons.Rounded.AccountBalance,
                             contentDescription = null,
                             tint = TealDark,
-                            modifier = Modifier.size(13.dp)
+                            modifier = Modifier.size(12.dp)
                         )
                         Text(
-                            text = "সব টুলস (অফিস)",
-                            fontSize = 10.5.sp,
+                            text = "অফিস",
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = TealDark
                         )
@@ -1123,7 +1122,7 @@ private fun QuickActionsCard(
                             Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                             contentDescription = null,
                             tint = TealDark,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(13.dp)
                         )
                     }
                 }
@@ -1131,7 +1130,7 @@ private fun QuickActionsCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 primaryTools.forEach { spec ->
                     PrimaryToolGridItem(
@@ -1155,41 +1154,41 @@ private fun PrimaryToolGridItem(
         onClick = onClick,
         color = SlateBg,
         border = BorderStroke(1.dp, SlateOutline.copy(alpha = 0.65f)),
-        shape = RoundedCornerShape(13.dp),
+        shape = RoundedCornerShape(11.dp),
         modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
             .minimumInteractiveComponentSize()
             .testTag(spec.testTag)
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 9.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(horizontal = 6.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
         ) {
             Surface(
                 color = spec.tint.copy(alpha = 0.12f),
-                shape = RoundedCornerShape(10.dp)
+                shape = RoundedCornerShape(8.dp)
             ) {
                 Box(
-                    modifier = Modifier.padding(8.dp),
+                    modifier = Modifier.padding(5.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         spec.icon,
                         contentDescription = spec.title,
                         tint = spec.tint,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
             Text(
                 text = spec.shortTitle,
-                fontSize = 10.5.sp,
-                lineHeight = 13.sp,
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = SlateText,
-                textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )

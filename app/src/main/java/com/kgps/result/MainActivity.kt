@@ -205,6 +205,7 @@ import com.kgps.result.cloud.attemptAutoSignIn
 import com.kgps.result.cloud.authStateFlow
 import com.kgps.result.cloud.onGoogleSignInClicked
 import com.kgps.result.cloud.signOutFromGoogle
+import com.kgps.result.ui.components.BiometricDeleteConfirmDialog
 import com.kgps.result.ui.components.SummaryTableConfigCard
 import com.kgps.result.ui.components.TwoTierYearUnlockDialog
 import com.kgps.result.ui.screens.AcademicYearPromotionDialog
@@ -1652,9 +1653,10 @@ fun ResultMakerWorkspace(
         else -> null
     }
     val showPrimaryChrome = !isEditing && secondaryTitle == null
-    val officeHubListState = rememberLazyListState()
     var rosterFabMenuExpanded by remember { mutableStateOf(false) }
     var showTeacherChatFab by remember { mutableStateOf(true) }
+    var requestedExamTabIndex by remember { mutableStateOf<Int?>(null) }
+    var examHubCurrentTab by remember { mutableStateOf(0) }
 
     val teacherChatFabScroll = remember {
         var accumulatedDelta = 0f
@@ -1783,9 +1785,11 @@ fun ResultMakerWorkspace(
                 val canAddStudent = permissions.canManageStudents && permissions.effectiveClasses().isNotEmpty()
                 val canBirthCertScan = permissions.canManageStudents
                 val showRosterAddFab = !isEditing && section == NavSection.ROSTER && (canAddStudent || canBirthCertScan)
+                val hideChatFabOnScannerTab = section == NavSection.SHEET && examHubCurrentTab == 1
                 val chatFabBottomPadding = when (section) {
                     NavSection.DASHBOARD -> 64.dp
-                    NavSection.OFFICE_HUB -> 64.dp
+                    NavSection.SHEET -> 56.dp
+                    NavSection.OFFICE_HUB -> 56.dp
                     else -> 0.dp
                 }
 
@@ -1796,7 +1800,7 @@ fun ResultMakerWorkspace(
                         modifier = Modifier.padding(bottom = chatFabBottomPadding)
                     ) {
                         AnimatedVisibility(
-                            visible = showTeacherChatFab && !rosterFabMenuExpanded,
+                            visible = showTeacherChatFab && !rosterFabMenuExpanded && !hideChatFabOnScannerTab,
                             enter = scaleIn(tween(180)) + fadeIn(tween(160)),
                             exit = scaleOut(tween(140)) + fadeOut(tween(120))
                         ) {
@@ -2093,7 +2097,10 @@ fun ResultMakerWorkspace(
                                     onBasicStudentImport = { vm.openBasicStudentImport("") },
                                     onOpenBirthCertScan = vm::openBirthCertScanner,
                                     onBatchEdit = { vm.openBatchEdit(null) },
-                                    onAiScan = vm::openAiScanner,
+                                    onAiScan = {
+                                        requestedExamTabIndex = 1
+                                        vm.navigate(NavSection.SHEET)
+                                    },
                                     onAllPdf = {
                                         val allowedCls = permissions.effectiveClasses().toSet()
                                         requestPdfWithOption(
@@ -2181,6 +2188,9 @@ fun ResultMakerWorkspace(
                                     cls = cls,
                                     permissions = permissions,
                                     sheetState = bulkSheetState,
+                                    requestedTabIndex = requestedExamTabIndex,
+                                    onConsumeRequestedTab = { requestedExamTabIndex = null },
+                                    onTabChanged = { examHubCurrentTab = it },
                                     includeClassHighest = includeClassHighest,
                                     onToggleClassHighest = vm::setIncludeClassHighestInReport,
                                     includeSummaryTable = includeSummaryTable,
@@ -2218,7 +2228,15 @@ fun ResultMakerWorkspace(
                                     onBatchPatchAttendance = vm::batchUpdateAttendance,
                                     onBatchPatchRemarks = vm::batchUpdateRemarks,
                                     onShowMessage = vm::showMessage,
-                                    onAiScan = vm::openAiScanner,
+                                    scannerContent = {
+                                        WorkspaceAssistantSection(
+                                            vm = vm,
+                                            students = students,
+                                            cls = cls,
+                                            permissions = permissions,
+                                            lockedTab = 1
+                                        )
+                                    },
                                     onOpenStudio = { vm.openStudio(null) },
                                     onOpenTabulationPdf = vm::openTabulationPdf,
                                     onOpenTabulationPdfFromSheet = {
@@ -2251,17 +2269,14 @@ fun ResultMakerWorkspace(
                                 )
 
                                 NavSection.OFFICE_HUB -> OfficeHubScreen(
-                                    settings = settings,
                                     permissions = permissions,
-                                    listState = officeHubListState,
                                     onOpenTemplateMaker = vm::openTemplateMaker,
                                     onOpenMonthlyReturnPdf = vm::openMonthlyReturnPdf,
                                     onOpenTestimonialPdf = vm::openTestimonialPdf,
                                     onOpenChildSurvey = vm::openChildSurvey,
                                     onOpenAttendance = vm::openAttendance,
                                     onOpenAgeCalculator = vm::openAgeCalculator,
-                                    onOpenPersonalLedger = vm::openPersonalLedger,
-                                    onOpenSettings = { vm.navigate(NavSection.SETTINGS) }
+                                    onOpenPersonalLedger = vm::openPersonalLedger
                                 )
 
                                 NavSection.STUDIO,
@@ -2676,7 +2691,8 @@ fun ResultMakerWorkspace(
                                     vm = vm,
                                     students = students,
                                     cls = cls,
-                                    permissions = permissions
+                                    permissions = permissions,
+                                    lockedTab = 0
                                 )
 
                                 NavSection.SETTINGS -> WorkspaceSettingsSection(
@@ -2898,22 +2914,17 @@ fun ResultMakerWorkspace(
     }
 
     if (askSignOut) {
-        AlertDialog(
-            onDismissRequest = { askSignOut = false },
-            title = { Text("সাইন আউট করবেন?") },
-            text = { Text("আপনার সকল ডেটা ক্লাউডে নিরাপদ থাকবে। পুনরায় Google দিয়ে সাইন-ইন করলে সব ফিরে পাবেন।") },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        askSignOut = false
-                        onSignOut()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = RoseDanger),
-                    modifier = Modifier.testTag("topbar_confirm_signout_btn")
-                ) { Text("হ্যাঁ, সাইন আউট") }
-            },
-            dismissButton = {
-                TextButton(onClick = { askSignOut = false }) { Text("বাতিল") }
+        BiometricDeleteConfirmDialog(
+            title = "সাইন আউট করবেন?",
+            description = "আপনার সকল ডেটা ক্লাউডে নিরাপদ থাকবে। পুনরায় Google দিয়ে সাইন-ইন করলে সব ফিরে পাবেন।",
+            warningDescription = "সাইন আউট নিশ্চিত করতে আপনার ডিভাইসের ফিঙ্গারপ্রিন্ট যাচাই সম্পন্ন করুন।",
+            confirmActionLabel = "ফিঙ্গারপ্রিন্ট দিয়ে সাইন আউট",
+            confirmButtonTestTag = "topbar_confirm_signout_btn",
+            requiredSteps = 1,
+            onDismiss = { askSignOut = false },
+            onConfirmedDelete = {
+                askSignOut = false
+                onSignOut()
             }
         )
     }
@@ -3781,35 +3792,6 @@ private fun ResultMakerTopBar(
                                     )
                                 }
                                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                    val cycleNextMode = when (appThemeMode) {
-                                        AppThemeMode.SYSTEM -> AppThemeMode.DARK
-                                        AppThemeMode.DARK -> AppThemeMode.LIGHT
-                                        AppThemeMode.LIGHT -> AppThemeMode.SYSTEM
-                                    }
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text("থিম: ${appThemeMode.labelBn}")
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = if (isCurrentlyDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                                                contentDescription = null,
-                                                tint = if (isCurrentlyDark) AmberNotice else TealPrimary
-                                            )
-                                        },
-                                        trailingIcon = {
-                                            Text(
-                                                text = "পরিবর্তন",
-                                                fontSize = 10.sp,
-                                                color = SlateMuted
-                                            )
-                                        },
-                                        onClick = {
-                                            menuOpen = false
-                                            onSelectAppThemeMode(cycleNextMode)
-                                        },
-                                        modifier = Modifier.testTag("menu_theme_mode_cycle_btn")
-                                    )
                                     DropdownMenuItem(
                                         text = {
                                             Text(
@@ -4721,7 +4703,8 @@ private fun WorkspaceAssistantSection(
     vm: ResultMakerViewModel,
     students: List<Student>,
     cls: Int,
-    permissions: TeacherPermissions
+    permissions: TeacherPermissions,
+    lockedTab: Int? = null
 ) {
     val aiState by vm.aiState.collectAsStateWithLifecycle()
     val isGeminiConfigured by vm.isGeminiConfigured.collectAsStateWithLifecycle()
@@ -4762,6 +4745,7 @@ private fun WorkspaceAssistantSection(
         onRemoveCustomModel = vm::removeCustomGeminiModel,
         onOpenAiSettings = { vm.navigate(NavSection.SETTINGS) },
         onSetActiveTab = vm::setAiAssistantTab,
+        lockedTab = lockedTab,
         onSetNumeralStyle = vm::setScannerNumeralStyle,
         onSetOnlyImportNewCells = vm::setOnlyImportNewCells,
         onSetModelMode = vm::setAiModelMode,

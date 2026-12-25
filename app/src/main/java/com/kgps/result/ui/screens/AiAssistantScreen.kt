@@ -276,6 +276,7 @@ fun AiAssistantScreen(
     onRemoveCustomModel: (String) -> Unit = {},
     onOpenAiSettings: () -> Unit,
     onSetActiveTab: (Int) -> Unit,
+    lockedTab: Int? = null,
     onSetNumeralStyle: (BlankNumeralStyle) -> Unit = {},
     onSetOnlyImportNewCells: (Boolean) -> Unit = {},
     onSetModelMode: (AiModelMode) -> Unit,
@@ -592,11 +593,13 @@ fun AiAssistantScreen(
     val chatListState = rememberLazyListState()
     var chatChromeVisible by remember { mutableStateOf(true) }
 
-    LaunchedEffect(state.activeTab, activeConfigMenu, showModelPicker, contextDropdownOpen) {
+    val effectiveTab = lockedTab ?: state.activeTab
+
+    LaunchedEffect(effectiveTab, activeConfigMenu, showModelPicker, contextDropdownOpen) {
         if (activeConfigMenu != null || showModelPicker || contextDropdownOpen) {
             scannerChromeVisible = true
             chatChromeVisible = true
-        } else if (state.activeTab == 0) {
+        } else if (effectiveTab == 0) {
             scannerChromeVisible = true
         } else {
             chatChromeVisible = true
@@ -709,7 +712,7 @@ fun AiAssistantScreen(
         Column(Modifier.widthIn(max = 920.dp).fillMaxSize()) {
             // Compact Top Header: API Key + Usage Pill (left) + Numeral Toggle (right) + Segmented Tabs (auto-hides on scroll down in both tabs)
             androidx.compose.animation.AnimatedVisibility(
-                visible = if (state.activeTab == 0) chatChromeVisible else scannerChromeVisible,
+                visible = if (effectiveTab == 0) chatChromeVisible else scannerChromeVisible,
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut()
             ) {
@@ -802,7 +805,8 @@ fun AiAssistantScreen(
                             }
                         }
 
-                        // Bangla / English numeral setting toggle at the top
+                        // Bangla / English numeral setting toggle (only for scanner mode)
+                        if (effectiveTab == 1) {
                         Surface(
                             color = SlateSurfaceVariant,
                             border = BorderStroke(1.dp, SlateOutline),
@@ -847,9 +851,11 @@ fun AiAssistantScreen(
                                 }
                             }
                         }
+                        }
                     }
 
-                    // Compact Segmented Tab Bar
+                    // Compact Segmented Tab Bar (hidden when locked to Chat-only or Scanner-only mode)
+                if (lockedTab == null) {
                 Surface(
                     color = SlateSurfaceVariant,
                     border = BorderStroke(1.dp, SlateOutline),
@@ -925,10 +931,11 @@ fun AiAssistantScreen(
                         }
                     }
                 }
+                }
             }
             }
 
-            if (state.activeTab == 0) {
+            if (effectiveTab == 0) {
                 Column(
                     Modifier
                         .fillMaxSize()
