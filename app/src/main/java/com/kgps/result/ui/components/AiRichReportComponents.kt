@@ -26,20 +26,49 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.FactCheck
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Assessment
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.EventSeat
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.FamilyRestroom
+import androidx.compose.material.icons.rounded.FolderShared
+import androidx.compose.material.icons.rounded.GridOn
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,15 +94,21 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kgps.result.ai.AiActionLink
 import com.kgps.result.ai.AiChartBlock
 import com.kgps.result.ai.AiChartType
 import com.kgps.result.ai.AiKpiCard
+import com.kgps.result.ai.AiLinkTarget
+import com.kgps.result.ai.AiSensitiveItem
 import com.kgps.result.ai.AiSourceBadge
 import com.kgps.result.ai.AiTableBlock
 import com.kgps.result.ai.AiTone
 import com.kgps.result.ai.StructuredAiResponse
 import com.kgps.result.bn
 import com.kgps.result.fmtEn
+import com.kgps.result.security.BiometricAvailability
+import com.kgps.result.security.BiometricResetAuthenticator
+import com.kgps.result.security.BiometricVerificationResult
 import com.kgps.result.ui.theme.AmberNotice
 import com.kgps.result.ui.theme.EmeraldGrade
 import com.kgps.result.ui.theme.IndigoOffice
@@ -133,12 +168,17 @@ fun AiStructuredAnswerView(
     onShareText: (StructuredAiResponse) -> Unit,
     onExportCsv: (StructuredAiResponse) -> Unit,
     onExportPdf: (StructuredAiResponse) -> Unit,
+    onOpenLink: (AiActionLink) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        if (structured.handledLocallyNoAi) {
+            AiLocalPrivacyBadge()
+        }
+
         Text(
             text = structured.summaryText,
             fontSize = 12.8.sp,
@@ -146,10 +186,15 @@ fun AiStructuredAnswerView(
             color = MaterialTheme.colorScheme.onSurface
         )
 
+        if (structured.sensitiveItems.isNotEmpty()) {
+            AiSensitiveVaultCard(items = structured.sensitiveItems)
+        }
+
         if (structured.usedSources.isNotEmpty()) {
             AiSourcesDisclosureBar(
                 sources = structured.usedSources,
-                includeContactInfo = structured.includeContactInfoUsed
+                includeContactInfo = structured.includeContactInfoUsed,
+                handledLocally = structured.handledLocallyNoAi
             )
         }
 
@@ -171,7 +216,14 @@ fun AiStructuredAnswerView(
             )
         }
 
-        if (structured.hasRichVisuals) {
+        if (structured.links.isNotEmpty()) {
+            AiActionLinksRow(
+                links = structured.links,
+                onOpenLink = onOpenLink
+            )
+        }
+
+        if (structured.kpis.isNotEmpty() || structured.tables.isNotEmpty() || structured.charts.any { it.hasRenderableData }) {
             AiReportExportActionRow(
                 onCopy = { onCopyText(structured) },
                 onShare = { onShareText(structured) },
@@ -233,7 +285,8 @@ fun AiStructuredAnswerView(
 @Composable
 private fun AiSourcesDisclosureBar(
     sources: List<AiSourceBadge>,
-    includeContactInfo: Boolean
+    includeContactInfo: Boolean,
+    handledLocally: Boolean = false
 ) {
     var expanded by remember { mutableStateOf(false) }
     val summaryNames = sources.joinToString(" · ") { it.module.shortBn }
@@ -288,11 +341,14 @@ private fun AiSourcesDisclosureBar(
                         )
                     }
                     Text(
-                        if (includeContactInfo) "গোপনীয়তা: প্রশ্নের প্রয়োজনে মোবাইল/ঠিকানা যুক্ত ছিল।"
-                        else "গোপনীয়তা: মোবাইল ও ঠিকানা API-তে পাঠানো হয়নি।",
+                        when {
+                            handledLocally -> "গোপনীয়তা: কোনো তথ্যই AI সার্ভারে পাঠানো হয়নি (১০০% লোকাল)।"
+                            includeContactInfo -> "গোপনীয়তা: প্রশ্নের প্রয়োজনে মোবাইল/ঠিকানা যুক্ত ছিল (NID/BRN/ব্যাংক নয়)।"
+                            else -> "গোপনীয়তা: মোবাইল, ঠিকানা, NID, BRN ও ব্যাংক তথ্য API-তে পাঠানো হয়নি।"
+                        },
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Medium,
-                        color = if (includeContactInfo) AmberNotice else EmeraldGrade
+                        color = if (handledLocally || !includeContactInfo) EmeraldGrade else AmberNotice
                     )
                 }
             }
@@ -1024,3 +1080,277 @@ private fun AiExportActionChip(
         }
     }
 }
+
+@Composable
+private fun AiLocalPrivacyBadge() {
+    Surface(
+        color = EmeraldGrade.copy(alpha = 0.12f),
+        border = BorderStroke(1.dp, EmeraldGrade.copy(alpha = 0.35f)),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.testTag("ai_local_privacy_badge")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                Icons.Rounded.VerifiedUser,
+                contentDescription = "লোকাল ও নিরাপদ",
+                tint = EmeraldGrade,
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                "লোকাল ও নিরাপদ · AI-তে পাঠানো হয়নি",
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = EmeraldGrade
+            )
+        }
+    }
+}
+
+@Composable
+private fun AiSensitiveVaultCard(items: List<AiSensitiveItem>) {
+    val context = LocalContext.current
+    @Suppress("DEPRECATION")
+    val clipboard = LocalClipboardManager.current
+    val revealedIds = remember(items) { mutableStateMapOf<String, Boolean>() }
+    val grouped = remember(items) { items.groupBy { it.groupTitle } }
+    var unlockedSession by remember(items) { mutableStateOf(false) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        grouped.forEach { (groupTitle, groupItems) ->
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                border = BorderStroke(1.dp, EmeraldGrade.copy(alpha = 0.32f)),
+                shape = RoundedCornerShape(11.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("ai_sensitive_group_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            if (unlockedSession) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
+                            contentDescription = "সুরক্ষিত তথ্য",
+                            tint = EmeraldGrade,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            groupTitle,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                    groupItems.forEachIndexed { idx, item ->
+                        val isRevealed = revealedIds[item.id] == true
+                        val canUnlockNow: () -> Unit = {
+                            if (isRevealed) {
+                                revealedIds[item.id] = false
+                            } else if (!item.requiresUnlock || unlockedSession) {
+                                revealedIds[item.id] = true
+                            } else {
+                                val availability = BiometricResetAuthenticator.checkFingerprintAvailability(context)
+                                if (availability == BiometricAvailability.READY ||
+                                    BiometricResetAuthenticator.canUseDeviceCredentialFallback(context)
+                                ) {
+                                    BiometricResetAuthenticator.authenticateWithFingerprint(
+                                        context = context,
+                                        titleBn = "গোপনীয় তথ্য দেখুন",
+                                        subtitleBn = item.label,
+                                        warningDescriptionBn = "এই সংবেদনশীল তথ্যটি দেখার জন্য আপনার পরিচয় নিশ্চিত করুন। এটি AI-তে পাঠানো হয় না।",
+                                        useDeviceCredentialFallback = true
+                                    ) { result ->
+                                        when (result) {
+                                            is BiometricVerificationResult.Verified -> {
+                                                unlockedSession = true
+                                                revealedIds[item.id] = true
+                                            }
+                                            is BiometricVerificationResult.Cancelled -> Unit
+                                            is BiometricVerificationResult.FailedAttempt -> {
+                                                Toast.makeText(context, result.messageBn, Toast.LENGTH_SHORT).show()
+                                            }
+                                            is BiometricVerificationResult.Error -> {
+                                                Toast.makeText(context, result.messageBn, Toast.LENGTH_SHORT).show()
+                                            }
+                                            is BiometricVerificationResult.Unavailable -> {
+                                                revealedIds[item.id] = true
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    revealedIds[item.id] = true
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    item.label,
+                                    fontSize = 10.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    if (isRevealed) item.value else item.maskedValue,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isRevealed) MaterialTheme.colorScheme.onSurface else EmeraldGrade
+                                )
+                            }
+                            IconButton(
+                                onClick = canUnlockNow,
+                                modifier = Modifier.testTag("ai_sensitive_reveal_$idx")
+                            ) {
+                                Icon(
+                                    if (isRevealed) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = if (isRevealed) "লুকান" else "দেখুন",
+                                    tint = EmeraldGrade,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    if (!item.requiresUnlock || unlockedSession || isRevealed) {
+                                        clipboard.setText(AnnotatedString(item.value))
+                                        Toast.makeText(context, "${item.label} কপি হয়েছে", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        canUnlockNow()
+                                    }
+                                },
+                                modifier = Modifier.testTag("ai_sensitive_copy_$idx")
+                            ) {
+                                Icon(
+                                    Icons.Rounded.ContentCopy,
+                                    contentDescription = "কপি করুন",
+                                    tint = TealPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun iconForLinkTarget(target: AiLinkTarget): androidx.compose.ui.graphics.vector.ImageVector = when (target) {
+    AiLinkTarget.DASHBOARD -> Icons.Rounded.Home
+    AiLinkTarget.ROSTER -> Icons.Rounded.People
+    AiLinkTarget.EXAM_MARKS -> Icons.Rounded.EditNote
+    AiLinkTarget.EXAM_SCAN -> Icons.Rounded.DocumentScanner
+    AiLinkTarget.EXAM_PREP -> Icons.Rounded.Badge
+    AiLinkTarget.EXAM_RESULTS -> Icons.Rounded.Assessment
+    AiLinkTarget.OFFICE_OFFICIAL -> Icons.Rounded.FolderShared
+    AiLinkTarget.OFFICE_TOOLS -> Icons.Rounded.AccountBalanceWallet
+    AiLinkTarget.ATTENDANCE -> Icons.AutoMirrored.Rounded.FactCheck
+    AiLinkTarget.MONTHLY_RETURN -> Icons.Rounded.Description
+    AiLinkTarget.CHILD_SURVEY -> Icons.Rounded.FamilyRestroom
+    AiLinkTarget.TESTIMONIAL -> Icons.Rounded.WorkspacePremium
+    AiLinkTarget.LEDGER -> Icons.Rounded.AccountBalanceWallet
+    AiLinkTarget.TEMPLATE_MAKER -> Icons.Rounded.AutoAwesome
+    AiLinkTarget.AGE_CALC -> Icons.Rounded.CalendarMonth
+    AiLinkTarget.ADMIT_CARD -> Icons.Rounded.Badge
+    AiLinkTarget.SEAT_PLAN -> Icons.Rounded.EventSeat
+    AiLinkTarget.BLANK_SHEET -> Icons.Rounded.GridOn
+    AiLinkTarget.REPORT_STUDIO -> Icons.Rounded.Assessment
+    AiLinkTarget.TABULATION -> Icons.Rounded.TableChart
+    AiLinkTarget.RESULT_SUMMARY -> Icons.Rounded.Assessment
+    AiLinkTarget.SETTINGS -> Icons.Rounded.Settings
+    AiLinkTarget.STUDENT_EDITOR -> Icons.Rounded.People
+    AiLinkTarget.STUDENT_REPORT -> Icons.Rounded.PictureAsPdf
+    AiLinkTarget.BIRTH_CERT_SCAN -> Icons.Rounded.DocumentScanner
+    AiLinkTarget.CSV_IMPORT -> Icons.Rounded.UploadFile
+    AiLinkTarget.BASIC_IMPORT -> Icons.Rounded.People
+    AiLinkTarget.BATCH_EDIT -> Icons.Rounded.EditNote
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AiActionLinksRow(
+    links: List<AiActionLink>,
+    onOpenLink: (AiActionLink) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(
+            "অ্যাপে সরাসরি যান",
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            links.forEachIndexed { idx, link ->
+                val accent = toneColor(link.tone)
+                Surface(
+                    color = accent.copy(alpha = 0.10f),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.34f)),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clickable { onOpenLink(link) }
+                        .testTag("ai_link_chip_$idx")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            iconForLinkTarget(link.target),
+                            contentDescription = link.labelBn,
+                            tint = accent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Column {
+                            Text(
+                                link.labelBn,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = accent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (link.subtitleBn.isNotBlank()) {
+                                Text(
+                                    link.subtitleBn,
+                                    fontSize = 9.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowForward,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+

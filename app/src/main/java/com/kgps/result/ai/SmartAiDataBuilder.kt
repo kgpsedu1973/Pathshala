@@ -147,7 +147,31 @@ object SmartAiDataBuilder {
                 }
                 sb.appendLine("শ্রেণি শিক্ষক: $teacherLines")
             }
+            sb.appendLine("মোট সংরক্ষিত শিক্ষাবর্ষ সেশন: ${snapshot.academicSessions.size} টি")
+            if (snapshot.academicSessions.isNotEmpty()) {
+                sb.appendLine("সেশনসমূহ: ${snapshot.academicSessions.joinToString(", ") { it.year }}")
+            }
+            if (settings.customFields.isNotEmpty()) {
+                val safeFieldLabels = settings.customFields
+                    .filterNot { LocalSensitiveVaultResolver.isSensitiveFieldName(it.key) || LocalSensitiveVaultResolver.isSensitiveFieldName(it.label) }
+                    .map { it.label }
+                if (safeFieldLabels.isNotEmpty()) {
+                    sb.appendLine("কাস্টম তথ্য ফিল্ডসমূহ: ${safeFieldLabels.joinToString(", ")}")
+                }
+            }
             sources.add(AiSourceBadge(AiDataModule.SCHOOL_SETTINGS, "সেটিংস", 1))
+        }
+
+        // ১.৫) অ্যাপের টুলস ও নেভিগেশন ডিরেক্টরি (কোন ফিচার কোথায় আছে)
+        if (AiDataModule.APP_TOOLS in plan.modules) {
+            sb.appendLine("\n[অ্যাপের মেনু ও টুলস ডিরেক্টরি]")
+            sb.appendLine("- হোম (dashboard): আজকের হাজিরা সারসংক্ষেপ ও দ্রুত টুলস (দৈনিক হাজিরা, মাসিক রিটার্ন, বয়স ক্যালকুলেটর)")
+            sb.appendLine("- শিক্ষার্থী (roster): সকল শিক্ষার্থী তালিকা, প্রোফাইল, ব্যাচ এডিট, CSV/বেসিক ইমপোর্ট, জন্ম নিবন্ধন স্ক্যান, আর্কাইভ")
+            sb.appendLine("- পরীক্ষা ট্যাব (4টি উপ-ট্যাব): নম্বর (exam_marks), নম্বরপত্র স্ক্যান (exam_scan), প্রস্তুতি (exam_prep: প্রবেশপত্র/আসন বিন্যাস/ফাঁকা শিট), ফলাফল ও প্রিন্ট (exam_results: রিপোর্ট কার্ড স্টুডিও/ফলাফল টেবিল/সারসংক্ষেপ)")
+            sb.appendLine("- অফিস ট্যাব (2টি উপ-ট্যাব): দাপ্তরিক (office_official: দৈনিক হাজিরা, মাসিক রিটার্ন, শিশু জরিপ, প্রশংসাপত্র মেকার) এবং হিসাব ও টুলস (office_tools: হিসাব খাতা, টেমপ্লেট মেকার, বয়স ক্যালকুলেটর)")
+            sb.appendLine("- সেটিংস (settings): উপরের ডানদিকের থ্রি-ডট (⋮) মেনুতে — বিদ্যালয় তথ্য, অটো ব্যাকআপ/সিংক, PDF/JSON/CSV ও Gemini API Key")
+            sb.appendLine("- শিক্ষক চ্যাট (ফ্লোটিং বাটন): সংবেদনশীল তথ্য (NID/BRN/ব্যাংক/বেতন) স্বয়ংক্রিয়ভাবে AI-তে না পাঠিয়ে লোকালভাবে দেখানো হয়")
+            sources.add(AiSourceBadge(AiDataModule.APP_TOOLS, "অ্যাপ টুলস", 1))
         }
 
         // ২) শিক্ষার্থী ও ফলাফল
@@ -255,7 +279,9 @@ object SmartAiDataBuilder {
             }
 
             // নির্বাচিত শিক্ষার্থী তালিকা (কমপ্যাক্ট সীমা)
+            val nameMatched = LocalSensitiveVaultResolver.findMatchingStudents(plan.rawQuery, plan, accessibleStudents, snapshot.focusedStudentId)
             val orderedRows = when {
+                nameMatched.isNotEmpty() && plan.classIds.isEmpty() && !plan.onlyFailed && !plan.onlyMerit -> nameMatched + filtered.filter { st -> nameMatched.none { it.id == st.id } }
                 plan.onlyMerit && canViewMarks -> filtered.sortedByDescending { evalMap[it.id]?.pct ?: -1.0 }
                 plan.onlyFailed && canViewMarks -> filtered.sortedBy { evalMap[it.id]?.pct ?: 999.0 }
                 else -> filtered.sortedWith(compareBy({ it.cls }, { it.roll }))
@@ -263,7 +289,7 @@ object SmartAiDataBuilder {
             val rowLimit = when {
                 plan.wantsTopAttendance || plan.wantsLowAttendance -> 0
                 plan.wantsAllRows -> 60
-                plan.roll != null || snapshot.focusedStudentId != null -> 15
+                plan.roll != null || snapshot.focusedStudentId != null || nameMatched.isNotEmpty() -> 18
                 else -> 35
             }
             if (orderedRows.isNotEmpty() && rowLimit > 0) {
@@ -644,10 +670,16 @@ object SmartAiDataBuilder {
                 latest.teachers.take(15).forEach { t ->
                     val (nm, mob) = t.splitLinesNameAndMobile()
                     val mobPart = if (plan.includeContactInfo && mob.isNotBlank()) " | মোবাইল:$mob" else ""
-                    sb.appendLine("• $nm (${t.designation})$mobPart")
+                    val qual = t.qualificationAndTraining.replace("\n", ", ").trim()
+                    val qualPart = if (qual.isNotBlank()) " | যোগ্যতা:$qual" else ""
+                    val subjPart = if (t.subjectTraining.isNotBlank()) " | প্রশিক্ষণ:${t.subjectTraining}" else ""
+                    sb.appendLine("• $nm (${t.designation})$qualPart$subjPart$mobPart")
                 }
                 val totalStuRow = latest.studentRows.sumOf { it.totalStudents }
                 if (totalStuRow > 0) sb.appendLine("রিটার্নভুক্ত মোট শিক্ষার্থী: $totalStuRow জন")
+                val m = latest.meta
+                sb.appendLine("অবকাঠামো: জমি ${m.landAmount.ifBlank { "অনির্ধারিত" }}, ফলজ গাছ ${m.treesFruit}, ঔষধি ${m.treesMedicinal}, শোভাবর্ধন ${m.treesOrnamental}, সাবমার্সিবল নলকূপ ${m.tubewellSubmersible}")
+                sb.appendLine("গোপনীয়তা নোট: ব্যাংক হিসাব, মূল বেতন, EMIS, দলিল ও NID এই প্রসঙ্গে অন্তর্ভুক্ত করা হয়নি (লোকাল ভল্ট থেকে দেখুন)।")
                 offlineKpis.add(AiKpiCard("মাসিক রিটার্ন", "${bn(returns.size.toString())} মাস", "সর্বশেষ ${latest.monthTitleBn}", AiTone.INDIGO))
                 offlineKpis.add(AiKpiCard("শিক্ষক সংখ্যা", bn(latest.teachers.size.toString()), latest.monthTitleBn, AiTone.TEAL))
             }
@@ -660,9 +692,13 @@ object SmartAiDataBuilder {
             "নির্বাচিত প্রশ্নের জন্য পর্যাপ্ত তথ্য পাওয়া যায়নি।"
         }
 
+        val matchedForLinks = LocalSensitiveVaultResolver.findMatchingStudents(plan.rawQuery, plan, accessibleStudents, snapshot.focusedStudentId)
+        val contextualLinks = LocalSensitiveVaultResolver.buildContextualLinks(plan, matchedForLinks, plan.rawQuery, settings)
+        val sanitizedContext = LocalSensitiveVaultResolver.stripSensitiveMarkersForAi(sb.toString().trim())
+
         return AiContextPacket(
             plan = plan,
-            contextText = sb.toString().trim(),
+            contextText = sanitizedContext,
             usedSources = sources,
             totalRecordsScanned = totalScanned,
             offlineFallback = StructuredAiResponse(
@@ -670,10 +706,11 @@ object SmartAiDataBuilder {
                 kpis = offlineKpis.take(6),
                 tables = offlineTables.take(3),
                 charts = offlineCharts.take(3),
+                links = contextualLinks,
                 followUpSuggestions = listOf(
                     "শ্রেণিভিত্তিক পাসের হার বার চার্টে দেখাও",
                     "মাসিক হাজিরার ধারা লাইন চার্টে দেখাও",
-                    "শিশু জরিপের ডোনাট চার্ট দাও"
+                    "শিক্ষকের ব্যাংক ও বেতন তথ্য (লোকাল)"
                 ),
                 usedSources = sources,
                 includeContactInfoUsed = plan.includeContactInfo

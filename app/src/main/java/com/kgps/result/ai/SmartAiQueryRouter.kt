@@ -72,7 +72,20 @@ object SmartAiQueryRouter {
     private val SETTINGS_KEYWORDS = listOf(
         "বিদ্যালয়ের নাম", "বিদ্যালয়ের নাম", "স্কুলের নাম", "স্কুল তথ্য", "বিদ্যালয় তথ্য",
         "ইআইআইএন", "eiin", "সেটিংস", "প্রধান শিক্ষক", "ঠিকানা কি", "শিক্ষাবর্ষ",
-        "পাস নম্বর", "মূল্যায়ন নিয়ম", "মূল্যায়ন নিয়ম", "grading rule", "school info", "settings"
+        "পাস নম্বর", "মূল্যায়ন নিয়ম", "মূল্যায়ন নিয়ম", "ব্যাকআপ", "সিংক", "রিস্টোর",
+        "থিম", "ফন্ট", "কাস্টম ফিল্ড", "সেশন", "grading rule", "school info", "settings",
+        "backup", "sync", "restore", "theme", "font", "api key"
+    )
+
+    private val APP_TOOLS_KEYWORDS = listOf(
+        "প্রবেশপত্র", "admit", "আসন বিন্যাস", "সিট প্ল্যান", "seat plan",
+        "ফাঁকা শিট", "ফাঁকা ফর্ম", "blank sheet", "নম্বরপত্র স্ক্যান", "স্ক্যান", "scan", "ocr",
+        "রিপোর্ট কার্ড", "report card", "স্টুডিও", "studio", "টেবুলেশন", "tabulation",
+        "প্রশংসাপত্র", "প্রত্যয়ন", "প্রত্যয়ন", "testimonial", "টেমপ্লেট", "template",
+        "বয়স ক্যালকুলেটর", "বয়স ক্যালকুলেটর", "age calculator", "csv", "ইমপোর্ট", "import",
+        "ব্যাচ এডিট", "batch edit", "জন্ম নিবন্ধন স্ক্যান", "কোথায় পাবো", "কোথায় পাবো",
+        "কোথায় আছে", "কোথায় আছে", "কিভাবে যাব", "কীভাবে যাব", "কোন ট্যাবে",
+        "অ্যাপে কী কী", "সব টুলস", "লিংক", "লিঙ্ক", "খোলো", "খুলুন", "where is", "how to"
     )
 
     private val PURE_KNOWLEDGE_HINTS = listOf(
@@ -82,7 +95,8 @@ object SmartAiQueryRouter {
 
     private val ALL_DATA_KEYWORDS = listOf(
         "সব তথ্য", "পুরো অ্যাপ", "সকল তথ্য", "সম্পূর্ণ রিপোর্ট", "সামগ্রিক", "ওভারভিউ",
-        "সব মিলিয়ে", "সব মিলিয়ে", "ড্যাশবোর্ড", "overall", "overview", "all data", "full summary", "dashboard"
+        "সব মিলিয়ে", "সব মিলিয়ে", "ড্যাশবোর্ড", "সারসংক্ষেপ", "সারাংশ",
+        "overall", "overview", "all data", "full summary", "dashboard", "summary"
     )
 
     fun route(
@@ -130,6 +144,10 @@ object SmartAiQueryRouter {
         }
         if (SETTINGS_KEYWORDS.any { lower.contains(it) || ascii.contains(it) }) {
             modules.add(AiDataModule.SCHOOL_SETTINGS)
+            hits += 2
+        }
+        if (APP_TOOLS_KEYWORDS.any { lower.contains(it) || ascii.contains(it) }) {
+            modules.add(AiDataModule.APP_TOOLS)
             hits += 2
         }
 
@@ -187,9 +205,10 @@ object SmartAiQueryRouter {
         val isPureKnowledge = modules.isEmpty() && PURE_KNOWLEDGE_HINTS.any { lower.contains(it) }
 
         if (modules.isEmpty() && !isPureKnowledge) {
-            // প্রশ্ন অস্পষ্ট হলে মূল সারসংক্ষেপ হিসেবে শিক্ষার্থী/ফলাফল + বিদ্যালয় তথ্য যোগ করা হয়
+            // প্রশ্ন অস্পষ্ট হলে মূল সারসংক্ষেপ হিসেবে শিক্ষার্থী/ফলাফল + বিদ্যালয় তথ্য + টুলস গাইড যোগ করা হয়
             modules.add(AiDataModule.SCHOOL_SETTINGS)
             modules.add(AiDataModule.STUDENTS_RESULTS)
+            modules.add(AiDataModule.APP_TOOLS)
         } else if (modules.isNotEmpty() && AiDataModule.SCHOOL_SETTINGS !in modules && lower.contains("নাম")) {
             modules.add(AiDataModule.SCHOOL_SETTINGS)
         }

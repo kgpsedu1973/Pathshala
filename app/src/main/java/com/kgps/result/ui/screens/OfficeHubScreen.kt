@@ -43,6 +43,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun OfficeHubScreen(
     permissions: TeacherPermissions,
+    requestedTabIndex: Int? = null,
+    onConsumeRequestedTab: () -> Unit = {},
     onOpenTemplateMaker: () -> Unit = {},
     onOpenMonthlyReturnPdf: () -> Unit,
     onOpenTestimonialPdf: () -> Unit,
@@ -55,6 +57,14 @@ fun OfficeHubScreen(
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
     var showSubTabBar by remember { mutableStateOf(true) }
     val canPrint = permissions.canExportPdf
+
+    LaunchedEffect(requestedTabIndex) {
+        val target = requestedTabIndex?.coerceIn(0, 1)
+        if (target != null) {
+            pagerState.animateScrollToPage(target)
+            onConsumeRequestedTab()
+        }
+    }
 
     LaunchedEffect(pagerState.currentPage) {
         showSubTabBar = true

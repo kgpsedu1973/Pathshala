@@ -1656,6 +1656,7 @@ fun ResultMakerWorkspace(
     var rosterFabMenuExpanded by remember { mutableStateOf(false) }
     var showTeacherChatFab by remember { mutableStateOf(true) }
     var requestedExamTabIndex by remember { mutableStateOf<Int?>(null) }
+    var requestedOfficeTabIndex by remember { mutableStateOf<Int?>(null) }
     var examHubCurrentTab by remember { mutableStateOf(0) }
 
     val teacherChatFabScroll = remember {
@@ -2270,6 +2271,8 @@ fun ResultMakerWorkspace(
 
                                 NavSection.OFFICE_HUB -> OfficeHubScreen(
                                     permissions = permissions,
+                                    requestedTabIndex = requestedOfficeTabIndex,
+                                    onConsumeRequestedTab = { requestedOfficeTabIndex = null },
                                     onOpenTemplateMaker = vm::openTemplateMaker,
                                     onOpenMonthlyReturnPdf = vm::openMonthlyReturnPdf,
                                     onOpenTestimonialPdf = vm::openTestimonialPdf,
@@ -2692,7 +2695,15 @@ fun ResultMakerWorkspace(
                                     students = students,
                                     cls = cls,
                                     permissions = permissions,
-                                    lockedTab = 0
+                                    lockedTab = 0,
+                                    onRequestExamTab = { tabIdx ->
+                                        requestedExamTabIndex = tabIdx
+                                        vm.navigate(NavSection.SHEET)
+                                    },
+                                    onRequestOfficeTab = { tabIdx ->
+                                        requestedOfficeTabIndex = tabIdx
+                                        vm.navigate(NavSection.OFFICE_HUB)
+                                    }
                                 )
 
                                 NavSection.SETTINGS -> WorkspaceSettingsSection(
@@ -4704,7 +4715,9 @@ private fun WorkspaceAssistantSection(
     students: List<Student>,
     cls: Int,
     permissions: TeacherPermissions,
-    lockedTab: Int? = null
+    lockedTab: Int? = null,
+    onRequestExamTab: (Int) -> Unit = { vm.navigate(NavSection.SHEET) },
+    onRequestOfficeTab: (Int) -> Unit = { vm.navigate(NavSection.OFFICE_HUB) }
 ) {
     val aiState by vm.aiState.collectAsStateWithLifecycle()
     val isGeminiConfigured by vm.isGeminiConfigured.collectAsStateWithLifecycle()
@@ -4749,9 +4762,47 @@ private fun WorkspaceAssistantSection(
         onSetNumeralStyle = vm::setScannerNumeralStyle,
         onSetOnlyImportNewCells = vm::setOnlyImportNewCells,
         onSetModelMode = vm::setAiModelMode,
+        onSetLocalOnlyChat = vm::setAiLocalOnlyChat,
         onSetContextStudent = vm::setAiContextStudent,
         onClearChat = vm::clearAiChat,
         onSendChat = vm::sendChatMessage,
+        onOpenLink = { link ->
+            when (link.target) {
+                com.kgps.result.ai.AiLinkTarget.DASHBOARD -> vm.navigate(NavSection.DASHBOARD)
+                com.kgps.result.ai.AiLinkTarget.ROSTER -> vm.navigate(NavSection.ROSTER)
+                com.kgps.result.ai.AiLinkTarget.EXAM_MARKS -> onRequestExamTab(0)
+                com.kgps.result.ai.AiLinkTarget.EXAM_SCAN -> onRequestExamTab(1)
+                com.kgps.result.ai.AiLinkTarget.EXAM_PREP -> onRequestExamTab(2)
+                com.kgps.result.ai.AiLinkTarget.EXAM_RESULTS -> onRequestExamTab(3)
+                com.kgps.result.ai.AiLinkTarget.OFFICE_OFFICIAL -> onRequestOfficeTab(0)
+                com.kgps.result.ai.AiLinkTarget.OFFICE_TOOLS -> onRequestOfficeTab(1)
+                com.kgps.result.ai.AiLinkTarget.ATTENDANCE -> vm.openAttendance()
+                com.kgps.result.ai.AiLinkTarget.MONTHLY_RETURN -> vm.openMonthlyReturnPdf()
+                com.kgps.result.ai.AiLinkTarget.CHILD_SURVEY -> vm.openChildSurvey()
+                com.kgps.result.ai.AiLinkTarget.TESTIMONIAL -> vm.openTestimonialPdf()
+                com.kgps.result.ai.AiLinkTarget.LEDGER -> vm.openPersonalLedger()
+                com.kgps.result.ai.AiLinkTarget.TEMPLATE_MAKER -> vm.openTemplateMaker()
+                com.kgps.result.ai.AiLinkTarget.AGE_CALC -> vm.openAgeCalculator()
+                com.kgps.result.ai.AiLinkTarget.ADMIT_CARD -> vm.openAdmitCardPdf()
+                com.kgps.result.ai.AiLinkTarget.SEAT_PLAN -> vm.openSeatPlanPdf()
+                com.kgps.result.ai.AiLinkTarget.BLANK_SHEET -> vm.openBlankSheetPdf()
+                com.kgps.result.ai.AiLinkTarget.REPORT_STUDIO -> vm.openStudio(null)
+                com.kgps.result.ai.AiLinkTarget.TABULATION -> vm.openTabulationPdf()
+                com.kgps.result.ai.AiLinkTarget.RESULT_SUMMARY -> vm.openResultSummaryPdf()
+                com.kgps.result.ai.AiLinkTarget.SETTINGS -> vm.navigate(NavSection.SETTINGS)
+                com.kgps.result.ai.AiLinkTarget.STUDENT_EDITOR -> {
+                    val target = link.payloadId?.let { pid -> students.firstOrNull { it.id == pid } }
+                    if (target != null) vm.openEditor(target) else vm.navigate(NavSection.ROSTER)
+                }
+                com.kgps.result.ai.AiLinkTarget.STUDENT_REPORT -> {
+                    vm.openStudio(link.payloadId)
+                }
+                com.kgps.result.ai.AiLinkTarget.BIRTH_CERT_SCAN -> vm.openBirthCertScanner()
+                com.kgps.result.ai.AiLinkTarget.CSV_IMPORT -> vm.openCsvImport("")
+                com.kgps.result.ai.AiLinkTarget.BASIC_IMPORT -> vm.openBasicStudentImport("")
+                com.kgps.result.ai.AiLinkTarget.BATCH_EDIT -> vm.openBatchEdit(null)
+            }
+        },
         onOpenCsvImport = { vm.openCsvImport("") },
         onPickMarksheetUri = vm::loadMarksheetImage,
         onPickMarksheetUris = vm::loadMarksheetImages,

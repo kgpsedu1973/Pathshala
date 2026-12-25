@@ -11,13 +11,68 @@ enum class AiDataModule(val id: String, val labelBn: String, val shortBn: String
     LEDGER("ledger", "হিসাব খাতা ও বিল", "হিসাব খাতা"),
     ARCHIVED_LEAVERS("archived_leavers", "চলে যাওয়া শিক্ষার্থী / আর্কাইভ", "আর্কাইভ"),
     MONTHLY_RETURN("monthly_return", "মাসিক রিটার্ন ও শিক্ষক তথ্য", "মাসিক রিটার্ন"),
-    SCHOOL_SETTINGS("school_settings", "বিদ্যালয় তথ্য ও সেটিংস", "সেটিংস");
+    SCHOOL_SETTINGS("school_settings", "বিদ্যালয় তথ্য ও সেটিংস", "সেটিংস"),
+    APP_TOOLS("app_tools", "অ্যাপের টুলস ও নেভিগেশন", "টুলস");
 
     companion object {
         fun fromId(raw: String?): AiDataModule? =
             entries.firstOrNull { it.id.equals(raw?.trim(), ignoreCase = true) }
     }
 }
+
+enum class AiLinkTarget(val id: String, val defaultLabelBn: String, val defaultSubtitleBn: String = "") {
+    DASHBOARD("dashboard", "হোম ড্যাশবোর্ড", "আজকের সংক্ষিপ্ত বিবরণ ও দ্রুত টুলস"),
+    ROSTER("roster", "শিক্ষার্থী তালিকা", "সকল শ্রেণির শিক্ষার্থী খুঁজুন ও সম্পাদনা"),
+    EXAM_MARKS("exam_marks", "নম্বর শিট", "পরীক্ষা ট্যাবে নম্বর এন্ট্রি"),
+    EXAM_SCAN("exam_scan", "নম্বরপত্র স্ক্যান", "ক্যামেরা/ছবি থেকে নম্বর তুলুন"),
+    EXAM_PREP("exam_prep", "পরীক্ষার প্রস্তুতি", "প্রবেশপত্র, আসন বিন্যাস ও ফাঁকা ফর্ম"),
+    EXAM_RESULTS("exam_results", "ফলাফল ও প্রিন্ট", "রিপোর্ট কার্ড, টেবুলেশন ও সারসংক্ষেপ"),
+    OFFICE_OFFICIAL("office_official", "অফিস · দাপ্তরিক", "হাজিরা, মাসিক রিটার্ন, জরিপ ও সনদ"),
+    OFFICE_TOOLS("office_tools", "অফিস · হিসাব ও টুলস", "হিসাব খাতা, টেমপ্লেট ও বয়স ক্যালকুলেটর"),
+    ATTENDANCE("attendance", "দৈনিক হাজিরা", "উপস্থিতি এন্ট্রি ও মাসিক রিপোর্ট"),
+    MONTHLY_RETURN("monthly_return", "মাসিক রিটার্ন", "শিক্ষক তথ্য ও সরকারি বিবরণী"),
+    CHILD_SURVEY("child_survey", "শিশু জরিপ", "খানা, বয়স+ ও ড্রপআউট ছক"),
+    TESTIMONIAL("testimonial", "প্রশংসাপত্র মেকার", "প্রশংসাপত্র ও প্রত্যয়নপত্র"),
+    LEDGER("ledger", "হিসাব খাতা", "আয়-ব্যয়, বকেয়া ও বাজেট"),
+    TEMPLATE_MAKER("template_maker", "টেমপ্লেট মেকার", "ছবি/PDF থেকে কাস্টম ফর্ম"),
+    AGE_CALC("age_calc", "বয়স ক্যালকুলেটর", "জন্মতারিখ ও বয়সের হিসাব"),
+    ADMIT_CARD("admit_card", "প্রবেশপত্র", "পরীক্ষার প্রবেশপত্র তৈরি ও প্রিন্ট"),
+    SEAT_PLAN("seat_plan", "আসন বিন্যাস", "সিট প্ল্যান তৈরি ও প্রিন্ট"),
+    BLANK_SHEET("blank_sheet", "ফাঁকা নম্বর শিট", "হাতে লেখার নম্বর শিট"),
+    REPORT_STUDIO("report_studio", "রিপোর্ট কার্ড স্টুডিও", "ফলাফল কার্ড তৈরি ও শেয়ার"),
+    TABULATION("tabulation", "ফলাফল টেবিল", "টেবুলেশন শিট ও PDF"),
+    RESULT_SUMMARY("result_summary", "ফলাফল সারসংক্ষেপ", "পাস-ফেল ও শ্রেণিভিত্তিক হিসাব"),
+    SETTINGS("settings", "সেটিংস", "বিদ্যালয় তথ্য, ব্যাকআপ ও API Key"),
+    STUDENT_EDITOR("student_editor", "শিক্ষার্থীর প্রোফাইল", "তথ্য ও নম্বর সম্পাদনা"),
+    STUDENT_REPORT("student_report", "শিক্ষার্থীর রিপোর্ট কার্ড", "ফলাফল কার্ড দেখুন ও PDF করুন"),
+    BIRTH_CERT_SCAN("birth_cert_scan", "জন্ম নিবন্ধন স্ক্যান", "BRN ও তথ্য অটো এন্ট্রি"),
+    CSV_IMPORT("csv_import", "CSV ইমপোর্ট", "বাল্ক শিক্ষার্থী/নম্বর আনুন"),
+    BASIC_IMPORT("basic_import", "বেসিক শিক্ষার্থী ইমপোর্ট", "দ্রুত তালিকা যোগ করুন"),
+    BATCH_EDIT("batch_edit", "ব্যাচ এডিট", "একসাথে অনেক শিক্ষার্থীর তথ্য");
+
+    companion object {
+        fun fromId(raw: String?): AiLinkTarget? =
+            entries.firstOrNull { it.id.equals(raw?.trim(), ignoreCase = true) }
+    }
+}
+
+data class AiActionLink(
+    val id: String,
+    val labelBn: String,
+    val subtitleBn: String = "",
+    val target: AiLinkTarget,
+    val payloadId: String? = null,
+    val tone: AiTone = AiTone.TEAL
+)
+
+data class AiSensitiveItem(
+    val id: String,
+    val groupTitle: String,
+    val label: String,
+    val value: String,
+    val maskedValue: String,
+    val requiresUnlock: Boolean = true
+)
 
 enum class AiTone(val id: String) {
     TEAL("teal"),
@@ -131,12 +186,15 @@ data class StructuredAiResponse(
     val kpis: List<AiKpiCard> = emptyList(),
     val tables: List<AiTableBlock> = emptyList(),
     val charts: List<AiChartBlock> = emptyList(),
+    val sensitiveItems: List<AiSensitiveItem> = emptyList(),
+    val links: List<AiActionLink> = emptyList(),
     val followUpSuggestions: List<String> = emptyList(),
     val usedSources: List<AiSourceBadge> = emptyList(),
-    val includeContactInfoUsed: Boolean = false
+    val includeContactInfoUsed: Boolean = false,
+    val handledLocallyNoAi: Boolean = false
 ) {
     val hasRichVisuals: Boolean
-        get() = kpis.isNotEmpty() || tables.isNotEmpty() || charts.any { it.hasRenderableData }
+        get() = kpis.isNotEmpty() || tables.isNotEmpty() || charts.any { it.hasRenderableData } || sensitiveItems.isNotEmpty()
 }
 
 data class AiContextPacket(
@@ -270,9 +328,32 @@ object StructuredAiResponseParser {
             }
         }.distinct().take(4)
 
+        val links = buildList {
+            val arr = obj.optJSONArray("links") ?: obj.optJSONArray("actions")
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val target = AiLinkTarget.fromId(item.optString("target")) ?: continue
+                    val label = item.optString("label").trim().ifBlank { target.defaultLabelBn }
+                    val subtitle = item.optString("subtitle").trim().ifBlank { target.defaultSubtitleBn }
+                    val payloadId = item.optString("payloadId").trim().ifBlank { null }
+                    add(
+                        AiActionLink(
+                            id = "${target.id}_${payloadId.orEmpty()}_$i",
+                            labelBn = label,
+                            subtitleBn = subtitle,
+                            target = target,
+                            payloadId = payloadId,
+                            tone = AiTone.fromId(item.optString("tone"))
+                        )
+                    )
+                }
+            }
+        }.distinctBy { it.target to it.payloadId }.take(6)
+
         val finalSummary = if (summary.isNotBlank()) {
             summary
-        } else if (kpis.isNotEmpty() || tables.isNotEmpty() || charts.isNotEmpty()) {
+        } else if (kpis.isNotEmpty() || tables.isNotEmpty() || charts.isNotEmpty() || links.isNotEmpty()) {
             "নিচে আপনার প্রশ্নের ভিত্তিতে সংক্ষিপ্ত ফলাফল ও চিত্র উপস্থাপন করা হলো।"
         } else {
             stripMarkdownFences(cleanRaw)
@@ -283,6 +364,7 @@ object StructuredAiResponseParser {
             kpis = kpis.take(8),
             tables = tables.take(4),
             charts = charts.take(4),
+            links = links,
             followUpSuggestions = followUps,
             usedSources = usedSources,
             includeContactInfoUsed = includeContactInfoUsed
@@ -407,12 +489,16 @@ object StructuredAiResponseParser {
               "series": [{"name": "সিরিজ নাম", "tone": "teal", "values": [80, 85]}]
             }
           ],
+          "links": [
+            {"target": "attendance|monthly_return|child_survey|ledger|exam_marks|exam_scan|exam_prep|exam_results|office_official|office_tools|admit_card|seat_plan|blank_sheet|report_studio|tabulation|result_summary|testimonial|template_maker|age_calc|roster|dashboard|settings|birth_cert_scan|csv_import|batch_edit", "label": "সংক্ষিপ্ত বাটন নাম", "subtitle": "ঐচ্ছিক", "tone": "teal|indigo|emerald|amber|sky"}
+          ],
           "followUpSuggestions": ["পরবর্তী সংক্ষিপ্ত প্রশ্ন ১", "পরবর্তী সংক্ষিপ্ত প্রশ্ন ২"]
         }
         নিয়ম:
         - প্রদত্ত তথ্যের বাইরে কোনো কাল্পনিক সংখ্যা বা নাম বানাবেন না।
         - তুলনামূলক তথ্যে bar, হার/অংশবিশেষে pie বা donut, সময়ের ধারায় line চার্ট ব্যবহার করুন।
         - line চার্টে labels এবং series ব্যবহার করুন; bar/pie/donut চার্টে points ব্যবহার করুন।
+        - প্রশ্নটি যে স্ক্রিন/টুলের সাথে সম্পর্কিত, links অ্যারেতে উপযুক্ত ১–৪টি অভ্যন্তরীণ লিঙ্ক যোগ করুন (শুধু প্রদত্ত target ID ব্যবহার করুন)।
         - সাধারণ পরামর্শ বা নিয়ম-ব্যাখ্যার প্রশ্নে অপ্রয়োজনীয় চার্ট/টেবিল খালি [] রাখতে পারেন।
     """.trimIndent()
 }

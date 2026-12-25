@@ -192,6 +192,8 @@ import com.kgps.result.ui.components.ScanDelaySelectorCard
 import com.kgps.result.ui.components.findBestMatchingStudentByName
 import com.kgps.result.ui.components.rememberGalleryPickerLauncher
 import com.kgps.result.ui.components.rememberReviewPhotoCompareState
+import androidx.compose.material.icons.rounded.VerifiedUser
+import com.kgps.result.ai.AiActionLink
 import com.kgps.result.ai.AiModelMode
 import com.kgps.result.ai.ClassSheetImportScope
 import com.kgps.result.ai.ClassSheetKind
@@ -280,9 +282,11 @@ fun AiAssistantScreen(
     onSetNumeralStyle: (BlankNumeralStyle) -> Unit = {},
     onSetOnlyImportNewCells: (Boolean) -> Unit = {},
     onSetModelMode: (AiModelMode) -> Unit,
+    onSetLocalOnlyChat: (Boolean) -> Unit = {},
     onSetContextStudent: (String?) -> Unit,
     onClearChat: () -> Unit,
     onSendChat: (String) -> Unit,
+    onOpenLink: (AiActionLink) -> Unit = {},
     onOpenCsvImport: () -> Unit,
     onPickMarksheetUri: (Uri) -> Unit,
     onPickMarksheetUris: (List<Uri>) -> Unit = { uris -> uris.firstOrNull()?.let(onPickMarksheetUri) },
@@ -1106,6 +1110,36 @@ fun AiAssistantScreen(
                             }
                         }
 
+                        // Privacy Local-Only Shield Toggle
+                        Surface(
+                            color = if (state.localOnlyChat) EmeraldGrade.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, if (state.localOnlyChat) EmeraldGrade else SlateOutline),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clickable { onSetLocalOnlyChat(!state.localOnlyChat) }
+                                .testTag("ai_local_only_toggle")
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 7.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.VerifiedUser,
+                                    contentDescription = if (state.localOnlyChat) "শুধু লোকাল চালু" else "শুধু লোকাল বন্ধ",
+                                    tint = if (state.localOnlyChat) EmeraldGrade else SlateMuted,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    "লোকাল",
+                                    fontSize = 10.5.sp,
+                                    color = if (state.localOnlyChat) EmeraldGrade else SlateText,
+                                    fontWeight = if (state.localOnlyChat) FontWeight.Bold else FontWeight.Medium
+                                )
+                            }
+                        }
+
                         // Compact Clear Chat Action
                         Surface(
                             color = MaterialTheme.colorScheme.surface,
@@ -1132,18 +1166,30 @@ fun AiAssistantScreen(
                         }
                     }
 
+                    if (state.localOnlyChat) {
+                        Text(
+                            "শুধু লোকাল মোড চালু: কোনো প্রশ্ন বা তথ্য AI সার্ভারে যাবে না।",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = EmeraldGrade,
+                            modifier = Modifier.padding(horizontal = 2.dp)
+                        )
+                    }
+
                     // Slim Quick Prompts Row
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         listOf(
+                            "শিক্ষকের NID, ব্যাংক ও বেতন তথ্য দেখাও" to "শিক্ষক ভল্ট",
+                            "বিদ্যালয়ের EMIS ও হিসাব নম্বর দেখাও" to "EMIS/হিসাব",
                             "সকল শ্রেণির ফলাফল ও পাসের হার বার চার্ট এবং ছকে দেখাও" to "ফলাফল ও চার্ট",
                             "মাসিক হাজিরার তুলনা লাইন চার্ট ও ছকে দেখাও" to "হাজিরার ধারা",
-                            "শিশু জরিপের সারসংক্ষেপ ডোনাট চার্টে দেখাও" to "শিশু জরিপ",
                             "হিসাব খাতার আয়, ব্যয় ও জের ছক ও বার চার্টে দেখাও" to "হিসাব খাতা",
-                            "অনুত্তীর্ণ ও দুর্বল শিক্ষার্থীদের তালিকা দাও" to "দুর্বল তালিকা",
-                            "চলে যাওয়া শিক্ষার্থীদের আর্কাইভ সারসংক্ষেপ দাও" to "আর্কাইভ"
+                            "প্রবেশপত্র ও আসন বিন্যাস কোথায় পাবো?" to "প্রবেশপত্র",
+                            "শিশু জরিপের সারসংক্ষেপ ডোনাট চার্টে দেখাও" to "শিশু জরিপ",
+                            "অনুত্তীর্ণ ও দুর্বল শিক্ষার্থীদের তালিকা দাও" to "দুর্বল তালিকা"
                         ).forEachIndexed { idx, (prompt, shortLabel) ->
                             Surface(
                                 color = MaterialTheme.colorScheme.surface,
@@ -1220,7 +1266,8 @@ fun AiAssistantScreen(
                                                 onExportPdf = { data ->
                                                     runCatching { AiReportExporter.exportAndSharePdf(context, data, settings) }
                                                         .onFailure { Toast.makeText(context, "PDF তৈরি করা যায়নি: ${it.message}", Toast.LENGTH_SHORT).show() }
-                                                }
+                                                },
+                                                onOpenLink = onOpenLink
                                             )
                                         } else {
                                             Text(

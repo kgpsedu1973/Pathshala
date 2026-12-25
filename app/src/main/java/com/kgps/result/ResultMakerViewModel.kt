@@ -165,13 +165,14 @@ data class AiAssistantState(
     val numeralStyle: BlankNumeralStyle = BlankNumeralStyle.BENGALI,
     val onlyImportNewCells: Boolean = false,
     val modelMode: AiModelMode = AiModelMode.GENERAL,
+    val localOnlyChat: Boolean = false,
     val contextStudentId: String? = null,
     val chatMessages: List<AiChatMessage> = listOf(
         AiChatMessage(
             id = "welcome-msg",
             isUser = false,
-            text = "আসসালামু আলাইকুম! আমি আপনার স্মার্ট বিদ্যালয় সহায়ক। আপনার প্রশ্ন অনুযায়ী শুধু প্রাসঙ্গিক তথ্য (ফলাফল, হাজিরা, শিশু জরিপ, হিসাব খাতা, আর্কাইভ বা মাসিক রিটার্ন) বাছাই করে রঙিন ছক, KPI কার্ড ও বার/পাই/ডোনাট/লাইন চার্টে উত্তর দিতে পারি।",
-            modelLabel = "Smart Gemini AI",
+            text = "আসসালামু আলাইকুম! আমি আপনার স্মার্ট শিক্ষক সহায়ক। অ্যাপের ফলাফল, হাজিরা, শিশু জরিপ, হিসাব খাতা, মাসিক রিটার্ন, আর্কাইভ বা যেকোনো টুলস নিয়ে প্রশ্ন করুন।\n\n• গোপনীয় তথ্য (শিক্ষকের NID/ব্যাংক/বেতন, BRN, EMIS/কোড) AI-তে না পাঠিয়ে সরাসরি ডিভাইস থেকে নিরাপদে দেখানো হয়।\n• যেকোনো উত্তরের নিচে অ্যাপের সরাসরি লিঙ্ক পাবেন, ট্যাপ করে ওই স্ক্রিনে যেতে পারবেন।",
+            modelLabel = "শিক্ষক চ্যাট · স্মার্ট ও নিরাপদ",
             isPlaceholder = false
         )
     ),
@@ -5293,6 +5294,10 @@ class ResultMakerViewModel(
         _aiState.update { it.copy(modelMode = mode) }
     }
 
+    fun setAiLocalOnlyChat(enabled: Boolean) {
+        _aiState.update { it.copy(localOnlyChat = enabled) }
+    }
+
     fun setAiContextStudent(studentId: String?) {
         _aiState.update { it.copy(contextStudentId = studentId) }
     }
@@ -5304,8 +5309,8 @@ class ResultMakerViewModel(
                     AiChatMessage(
                         id = UUID.randomUUID().toString(),
                         isUser = false,
-                        text = "নতুন কথোপকথন শুরু হয়েছে। ফলাফল, হাজিরা, শিশু জরিপ, হিসাব খাতা বা যেকোনো চার্ট/ছক নিয়ে প্রশ্ন করুন।",
-                        modelLabel = "Smart Gemini AI",
+                        text = "নতুন কথোপকথন শুরু হয়েছে। ফলাফল, হাজিরা, শিশু জরিপ, হিসাব খাতা, শিক্ষক তথ্য বা অ্যাপের যেকোনো লিঙ্ক নিয়ে প্রশ্ন করুন। গোপনীয় তথ্য সবসময় AI-তে না পাঠিয়ে লোকালভাবে দেখানো হবে।",
+                        modelLabel = "শিক্ষক চ্যাট · স্মার্ট ও নিরাপদ",
                         isPlaceholder = false
                     )
                 ),
@@ -5342,6 +5347,7 @@ class ResultMakerViewModel(
         val focusedStudentId = _aiState.value.contextStudentId
         val prevHistory = _aiState.value.chatMessages
         val mode = _aiState.value.modelMode
+        val forceLocal = _aiState.value.localOnlyChat
         val currentSettings = settings.value
         val currentStudents = students.value
         val currentLeavers = selectedYearLeavers.value
@@ -5354,7 +5360,7 @@ class ResultMakerViewModel(
             it.copy(
                 chatMessages = it.chatMessages + userMsg,
                 chatLoading = true,
-                chatStageText = "প্রশ্ন বিশ্লেষণ হচ্ছে...",
+                chatStageText = if (forceLocal) "ডিভাইস থেকে নিরাপদে তথ্য খোঁজা হচ্ছে..." else "প্রশ্ন বিশ্লেষণ হচ্ছে...",
                 chatError = null
             )
         }
@@ -5367,6 +5373,44 @@ class ResultMakerViewModel(
                     settings = currentSettings,
                     selectedStudentId = focusedStudentId
                 )
+
+                // ১) সংবেদনশীল তথ্য / নেভিগেশন / শুধু-লোকাল মোড: AI API-তে না পাঠিয়ে সরাসরি ডিভাইস থেকে উত্তর
+                val localSafeResponse = withContext(Dispatchers.IO) {
+                    com.kgps.result.ai.LocalSensitiveVaultResolver.tryResolve(
+                        ctx = appContext,
+                        ownerId = currentUserId,
+                        query = clean,
+                        plan = plan,
+                        settings = currentSettings,
+                        students = currentStudents,
+                        selectedYearLeavers = currentLeavers,
+                        allLeaversAcrossYears = allLeavers,
+                        academicSessions = sessions,
+                        permissions = perms,
+                        focusedStudentId = focusedStudentId,
+                        selectedAcademicYear = selectedYear,
+                        forceLocalOnly = forceLocal
+                    )
+                }
+                if (localSafeResponse != null) {
+                    val botMsg = AiChatMessage(
+                        id = UUID.randomUUID().toString(),
+                        isUser = false,
+                        text = localSafeResponse.summaryText,
+                        modelLabel = "লোকাল ও নিরাপদ · AI-তে পাঠানো হয়নি",
+                        isPlaceholder = false,
+                        structured = localSafeResponse
+                    )
+                    _aiState.update {
+                        it.copy(
+                            chatMessages = it.chatMessages + botMsg,
+                            chatLoading = false,
+                            chatStageText = null
+                        )
+                    }
+                    return@launch
+                }
+
                 _aiState.update {
                     it.copy(chatStageText = "তথ্য বাছাই হচ্ছে: ${plan.routerReasonBn}")
                 }
@@ -5388,14 +5432,14 @@ class ResultMakerViewModel(
                 packet = built
 
                 val isConfigured = GeminiApiConfig.isConfigured(appContext)
-                if (!isConfigured && built.offlineFallback.hasRichVisuals) {
+                if (!isConfigured && (built.offlineFallback.hasRichVisuals || built.offlineFallback.links.isNotEmpty())) {
                     val botMsg = AiChatMessage(
                         id = UUID.randomUUID().toString(),
                         isUser = false,
                         text = built.offlineFallback.summaryText,
                         modelLabel = "লোকাল বিশ্লেষণ · অফলাইন",
                         isPlaceholder = true,
-                        structured = built.offlineFallback
+                        structured = built.offlineFallback.copy(handledLocallyNoAi = true)
                     )
                     _aiState.update {
                         it.copy(
@@ -5408,16 +5452,21 @@ class ResultMakerViewModel(
                 }
 
                 _aiState.update {
-                    it.copy(chatStageText = "AI উত্তর, ছক ও চার্ট তৈরি হচ্ছে...")
+                    it.copy(chatStageText = "AI উত্তর, ছক, চার্ট ও লিঙ্ক তৈরি হচ্ছে...")
                 }
                 val reply = aiRepository.chatSmart(prevHistory, clean, mode, built)
+                val mergedLinks = ((reply.structured?.links.orEmpty()) + built.offlineFallback.links)
+                    .distinctBy { it.target to it.payloadId }
+                    .take(6)
+                val finalStructured = reply.structured?.copy(links = mergedLinks)
+                    ?: built.offlineFallback.copy(summaryText = reply.text, links = mergedLinks)
                 val botMsg = AiChatMessage(
                     id = UUID.randomUUID().toString(),
                     isUser = false,
                     text = reply.text,
                     modelLabel = reply.modelLabel,
                     isPlaceholder = reply.isPlaceholder,
-                    structured = reply.structured
+                    structured = finalStructured
                 )
                 _aiState.update {
                     it.copy(
