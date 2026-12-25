@@ -2671,9 +2671,9 @@ fun SettingsScreen(
                     onEmailAllPdf = onEmailAllPdf,
                     onExportAllCsvSingleFile = {
                         pendingCsvExportCls = null
-                        csvExportLauncher.launch("ResultMaker_AllClasses.csv")
+                        csvExportLauncher.launch("PathShala_AllClasses.csv")
                     },
-                    onExportExcelMultiTab = { xlsxExportLauncher.launch("ResultMaker_AllClasses.xlsx") },
+                    onExportExcelMultiTab = { xlsxExportLauncher.launch("PathShala_AllClasses.xlsx") },
                     onExportCsvForClass = { c ->
                         pendingCsvExportCls = c
                         csvExportLauncher.launch("students_class_$c.csv")
@@ -2686,7 +2686,7 @@ fun SettingsScreen(
                     onOpenSmartCsvImport = { onOpenCsvImport("") },
                     onOpenBasicStudentImport = onOpenBasicImport,
                     onPickCsvFile = { csvFilePickLauncher.launch(arrayOf("*/*")) },
-                    onExportJson = { jsonExportLauncher.launch("result_maker_backup.json") },
+                    onExportJson = { jsonExportLauncher.launch("pathshala_backup.json") },
                     onRestoreJsonFile = { jsonRestoreLauncher.launch(arrayOf("application/json", "*/*")) }
                 )
             }

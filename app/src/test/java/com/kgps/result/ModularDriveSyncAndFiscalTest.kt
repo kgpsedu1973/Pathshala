@@ -236,11 +236,11 @@ class ModularDriveSyncAndFiscalTest {
         }.timeInMillis
 
         assertEquals(
-            "ResultMaker_KGPS01_full_latest.json",
+            "PathShala_KGPS01_full_latest.json",
             BackupFileNaming.resolveFullBackupFileName("KGPS-01", BackupFileRetentionMode.SINGLE_LATEST, sampleMs)
         )
         assertEquals(
-            "ResultMaker_KGPS01_full_${BackupFileNaming.formatDateTag(sampleMs)}.json",
+            "PathShala_KGPS01_full_${BackupFileNaming.formatDateTag(sampleMs)}.json",
             BackupFileNaming.resolveFullBackupFileName("KGPS-01", BackupFileRetentionMode.DAILY_HISTORY, sampleMs)
         )
 

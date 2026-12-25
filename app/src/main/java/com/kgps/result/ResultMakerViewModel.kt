@@ -4895,7 +4895,7 @@ class ResultMakerViewModel(
                 }.getOrNull()
             }
             if (savedName != null) {
-                showMessage("ডাউনলোড হয়েছে: Download/ResultMaker/Photos/$savedName")
+                showMessage("ডাউনলোড হয়েছে: Download/PathShala Backups/Photos/$savedName")
             } else {
                 showMessage("ছবিটি ডিভাইসে সেভ করা যায়নি")
             }

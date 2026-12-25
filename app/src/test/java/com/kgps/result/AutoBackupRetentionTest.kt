@@ -34,19 +34,19 @@ class AutoBackupRetentionTest {
         val dayTwoMs = utcMillis(2026, Calendar.NOVEMBER, 29, 22, 30)
 
         assertEquals(
-            "ResultMaker_KGPS01_latest.json",
+            "PathShala_KGPS01_latest.json",
             BackupFileNaming.resolveBackupFileName("KGPS-01", ".json", BackupFileRetentionMode.SINGLE_LATEST, dayOneMs)
         )
         assertEquals(
-            "ResultMaker_KGPS01_latest.json",
+            "PathShala_KGPS01_latest.json",
             BackupFileNaming.resolveBackupFileName("KGPS-01", ".json", BackupFileRetentionMode.SINGLE_LATEST, dayTwoMs)
         )
         assertEquals(
-            "ResultMaker_KGPS01_latest.csv",
+            "PathShala_KGPS01_latest.csv",
             BackupFileNaming.resolveBackupFileName("KGPS-01", ".csv", BackupFileRetentionMode.SINGLE_LATEST, dayOneMs)
         )
         assertEquals(
-            "ResultMaker_KGPS01_latest.xlsx",
+            "PathShala_KGPS01_latest.xlsx",
             BackupFileNaming.resolveBackupFileName("KGPS-01", ".xlsx", BackupFileRetentionMode.SINGLE_LATEST, dayTwoMs)
         )
     }
@@ -57,15 +57,15 @@ class AutoBackupRetentionTest {
 
         val expectedTag = BackupFileNaming.formatDateTag(sampleMs)
         assertEquals(
-            "ResultMaker_SCHOOL_$expectedTag.json",
+            "PathShala_SCHOOL_$expectedTag.json",
             BackupFileNaming.resolveBackupFileName("...", ".json", BackupFileRetentionMode.DAILY_HISTORY, sampleMs)
         )
         assertEquals(
-            "ResultMaker_ABC12_$expectedTag.csv",
+            "PathShala_ABC12_$expectedTag.csv",
             BackupFileNaming.resolveBackupFileName("ABC 12", "csv", BackupFileRetentionMode.DAILY_HISTORY, sampleMs)
         )
         assertEquals(
-            "ResultMaker_ABC12_$expectedTag.xlsx",
+            "PathShala_ABC12_$expectedTag.xlsx",
             BackupFileNaming.resolveBackupFileName("ABC 12", ".xlsx", BackupFileRetentionMode.DAILY_HISTORY, sampleMs)
         )
         assertEquals(CsvBackupFormat.CSV, CsvBackupFormat.fromId(null))

@@ -581,13 +581,13 @@ object PassportPhotoExporter {
         result: PassportExportResult,
         suggestedFileName: String
     ): PassportGallerySaveResult {
-        // Android 10+ (API 29+): zero-permission MediaStore save into Pictures/ResultMaker
+        // Android 10+ (API 29+): zero-permission MediaStore save into Pictures/PathShala
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val resolver = context.applicationContext.contentResolver
             val values = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, suggestedFileName)
                 put(MediaStore.Images.Media.MIME_TYPE, result.format.mimeType)
-                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/ResultMaker")
+                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/PathShala")
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
             var insertedUri: Uri? = null

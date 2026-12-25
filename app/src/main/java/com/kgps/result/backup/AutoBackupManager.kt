@@ -79,8 +79,8 @@ object BackupFileNaming {
         val safeCode = sanitizeSchoolCode(schoolCode)
         val normalizedExt = if (extensionWithDot.startsWith(".")) extensionWithDot else ".$extensionWithDot"
         return when (mode) {
-            BackupFileRetentionMode.SINGLE_LATEST -> "ResultMaker_${safeCode}_latest$normalizedExt"
-            BackupFileRetentionMode.DAILY_HISTORY -> "ResultMaker_${safeCode}_${formatDateTag(nowMs)}$normalizedExt"
+            BackupFileRetentionMode.SINGLE_LATEST -> "PathShala_${safeCode}_latest$normalizedExt"
+            BackupFileRetentionMode.DAILY_HISTORY -> "PathShala_${safeCode}_${formatDateTag(nowMs)}$normalizedExt"
         }
     }
 
@@ -91,8 +91,8 @@ object BackupFileNaming {
     ): String {
         val safeCode = sanitizeSchoolCode(schoolCode)
         return when (mode) {
-            BackupFileRetentionMode.SINGLE_LATEST -> "ResultMaker_${safeCode}_full_latest.json"
-            BackupFileRetentionMode.DAILY_HISTORY -> "ResultMaker_${safeCode}_full_${formatDateTag(nowMs)}.json"
+            BackupFileRetentionMode.SINGLE_LATEST -> "PathShala_${safeCode}_full_latest.json"
+            BackupFileRetentionMode.DAILY_HISTORY -> "PathShala_${safeCode}_full_${formatDateTag(nowMs)}.json"
         }
     }
 
@@ -103,8 +103,8 @@ object BackupFileNaming {
     ): String {
         val safeCode = sanitizeSchoolCode(schoolCode)
         return when (mode) {
-            BackupFileRetentionMode.SINGLE_LATEST -> "ResultMaker_${safeCode}_attendance_latest.csv"
-            BackupFileRetentionMode.DAILY_HISTORY -> "ResultMaker_${safeCode}_attendance_${formatDateTag(nowMs)}.csv"
+            BackupFileRetentionMode.SINGLE_LATEST -> "PathShala_${safeCode}_attendance_latest.csv"
+            BackupFileRetentionMode.DAILY_HISTORY -> "PathShala_${safeCode}_attendance_${formatDateTag(nowMs)}.csv"
         }
     }
 }
@@ -822,13 +822,13 @@ class AutoBackupManager(
                 writeBytesAtomically(dir, "latest_backup.json", bytes)
                 if (retentionMode == BackupFileRetentionMode.DAILY_HISTORY) {
                     writeBytesAtomically(dir, targetFileName, bytes)
-                    pruneOldSnapshots(dir, prefix = "ResultMaker_", ext = ".json", keepDailyCount = 14)
+                    pruneOldSnapshots(dir, prefix = "PathShala_", ext = ".json", keepDailyCount = 14)
                 }
 
                 // Also keep standard local Repo snapshot synchronized
                 Repo.save(appContext, students, settings)
 
-                // 2. Android 10+ Downloads/ResultMaker folder (user-accessible without permissions)
+                // 2. Android 10+ Downloads/PathShala Backups folder (user-accessible without permissions)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     writeToMediaStoreDownloads(
                         fileName = targetFileName,
@@ -948,7 +948,7 @@ class AutoBackupManager(
                         writeBytesAtomically(dir, "latest_backup.csv", csvBytes)
                         if (retentionMode == BackupFileRetentionMode.DAILY_HISTORY) {
                             writeBytesAtomically(dir, targetFileName, csvBytes)
-                            pruneOldSnapshots(dir, prefix = "ResultMaker_", ext = ".csv", keepDailyCount = 14)
+                            pruneOldSnapshots(dir, prefix = "PathShala_", ext = ".csv", keepDailyCount = 14)
                         }
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                             writeToMediaStoreDownloads(
@@ -1009,7 +1009,7 @@ class AutoBackupManager(
                         writeBytesAtomically(dir, "latest_all_classes.xlsx", xlsxBytes)
                         if (retentionMode == BackupFileRetentionMode.DAILY_HISTORY) {
                             writeBytesAtomically(dir, targetFileName, xlsxBytes)
-                            pruneOldSnapshots(dir, prefix = "ResultMaker_", ext = ".xlsx", keepDailyCount = 14)
+                            pruneOldSnapshots(dir, prefix = "PathShala_", ext = ".xlsx", keepDailyCount = 14)
                         }
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                             writeToMediaStoreDownloads(
@@ -1866,7 +1866,7 @@ class AutoBackupManager(
         val relPath = "${Environment.DIRECTORY_DOWNLOADS}/PathShala Backups"
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
 
-        // Remove previous copy with the same filename in Download/ResultMaker so latest stays clean
+        // Remove previous copy with the same filename in Download/PathShala Backups so latest stays clean
         runCatching {
             val selection = "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH}=?"
             resolver.delete(collection, selection, arrayOf(fileName, "$relPath/"))

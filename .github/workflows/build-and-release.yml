@@ -239,7 +239,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: app/release.keystore
-          key: result-maker-fallback-keystore-v1
+          key: pathshala-fallback-keystore-v1
 
       - name: Prepare Release Signing Keystore
         id: ks_prep
@@ -327,7 +327,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: app/release.keystore
-          key: result-maker-fallback-keystore-v1
+          key: pathshala-fallback-keystore-v1
 
       - name: Build Signed Release APK
         id: gradle_build
@@ -344,7 +344,7 @@ jobs:
             gradle "${GRADLE_ARGS[@]}" 2>&1 | tee build-logs/gradle-build.log
           fi
 
-      - name: Stage result_maker_release.apk
+      - name: Stage pathshala_release.apk
         id: stage_apk
         run: |
           APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
@@ -353,13 +353,13 @@ jobs:
             ls -la app/build/outputs/apk/release 2>&1 | tee -a build-logs/environment.log || true
             exit 1
           fi
-          cp "$APK_SRC" release-output/result_maker_release.apk
-          APK_SIZE=$(du -h release-output/result_maker_release.apk | cut -f1)
-          APK_SHA256=$(sha256sum release-output/result_maker_release.apk | awk '{print $1}')
+          cp "$APK_SRC" release-output/pathshala_release.apk
+          APK_SIZE=$(du -h release-output/pathshala_release.apk | cut -f1)
+          APK_SHA256=$(sha256sum release-output/pathshala_release.apk | awk '{print $1}')
           echo "apk_source=${APK_SRC}" >> "$GITHUB_OUTPUT"
           echo "apk_size=${APK_SIZE}" >> "$GITHUB_OUTPUT"
           echo "apk_sha256=${APK_SHA256}" >> "$GITHUB_OUTPUT"
-          ls -lh release-output/result_maker_release.apk
+          ls -lh release-output/pathshala_release.apk
 
       - name: Verify APK Signature
         id: apk_verify
@@ -367,7 +367,7 @@ jobs:
           SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           APKSIGNER=$(find "$SDK_DIR/build-tools" -name "apksigner" 2>/dev/null | sort -V | tail -n 1 || true)
           if [ -n "$APKSIGNER" ]; then
-            "$APKSIGNER" verify --print-certs release-output/result_maker_release.apk 2>&1 | tee build-logs/apksigner.log
+            "$APKSIGNER" verify --print-certs release-output/pathshala_release.apk 2>&1 | tee build-logs/apksigner.log
           else
             echo "apksigner binary not found under $SDK_DIR/build-tools" | tee build-logs/apksigner.log
           fi
@@ -384,8 +384,8 @@ jobs:
         id: upload_apk
         uses: actions/upload-artifact@v4
         with:
-          name: result_maker_release
-          path: release-output/result_maker_release.apk
+          name: pathshala_release
+          path: release-output/pathshala_release.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -401,7 +401,7 @@ jobs:
           generate_release_notes: true
           make_latest: true
           fail_on_unmatched_files: true
-          files: release-output/result_maker_release.apk
+          files: release-output/pathshala_release.apk
 
       - name: Prune Old GitHub Releases (Keep Latest 5)
         id: prune_releases
@@ -426,7 +426,7 @@ jobs:
               "Accept": "application/vnd.github+json",
               "Authorization": f"Bearer {token}",
               "X-GitHub-Api-Version": "2022-11-28",
-              "User-Agent": "result-maker-ci",
+              "User-Agent": "pathshala-ci",
           }
 
           def api_request(method: str, path: str):
