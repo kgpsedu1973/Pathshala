@@ -69,6 +69,7 @@ import com.kgps.result.backup.RawImportSource
 import com.kgps.result.bn
 import com.kgps.result.security.BiometricAvailability
 import com.kgps.result.ui.components.BiometricDeleteConfirmDialog
+import com.kgps.result.ui.components.CompactOptionDropdown
 import com.kgps.result.ui.theme.AmberNotice
 import com.kgps.result.ui.theme.IndigoOffice
 import com.kgps.result.ui.theme.SkyInfo
@@ -486,39 +487,16 @@ internal fun SettingsRawImportBackupCard(
                 }
             }
 
-            Text(
-                text = "কতদিন সংরক্ষণ করবেন (ডিফল্ট ৩০ দিন):",
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = TealDark
+            CompactOptionDropdown(
+                label = "সংরক্ষণ মেয়াদ (ডিফল্ট ৩০ দিন)",
+                valueText = "${bn(status.retentionDays.toString())} দিন",
+                options = RawImportBackupStore.RETENTION_OPTIONS_DAYS,
+                isSelected = { status.retentionDays == it },
+                optionLabel = { days -> "${bn(days.toString())} দিন" },
+                onSelect = onSelectRetentionDays,
+                testTag = "settings_raw_retention_dropdown",
+                optionTestTag = { days -> "settings_raw_retention_$days" }
             )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                RawImportBackupStore.RETENTION_OPTIONS_DAYS.forEach { days ->
-                    val selected = status.retentionDays == days
-                    FilterChip(
-                        selected = selected,
-                        onClick = { onSelectRetentionDays(days) },
-                        label = {
-                            Text(
-                                text = "${bn(days.toString())} দিন",
-                                fontSize = 11.5.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = TealSoft,
-                            selectedLabelColor = TealDark
-                        ),
-                        modifier = Modifier.testTag("settings_raw_retention_$days")
-                    )
-                }
-            }
 
             val metaLine = buildString {
                 append("সংরক্ষিত কপি: ${bn(status.recordCount.toString())}টি")

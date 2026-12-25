@@ -1,6 +1,11 @@
 package com.kgps.result.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,6 +40,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restore
@@ -385,56 +391,20 @@ private fun BackupScheduleControl(
             }
         }
 
-        // Single-row compact segmented selector — all 5 modes always stay on one line
-        Surface(
-            color = segmentBackgroundColor,
-            border = null,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(2.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                allowedModes.forEach { mode ->
-                    val selected = schedule.mode == mode
-                    val segWeight = when (mode) {
-                        BackupScheduleMode.ON_CHANGE -> 1.24f
-                        BackupScheduleMode.EVERY_6_HOURS -> 0.90f
-                        BackupScheduleMode.EVERY_12_HOURS -> 0.94f
-                        BackupScheduleMode.DAILY -> 0.94f
-                        BackupScheduleMode.WEEKLY -> 1.04f
-                    }
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .weight(segWeight)
-                            .heightIn(min = 38.dp)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(if (selected) TealPrimary else Color.Transparent)
-                            .clickable { onUpdateSchedule(schedule.copy(mode = mode)) }
-                            .testTag("settings_sched_${kind.name.lowercase()}_${mode.id}")
-                            .padding(horizontal = 2.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = mode.shortBn,
-                            fontSize = 10.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) Color.White else SlateText,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-            }
-        }
+        // Dropdown selector for backup schedule mode
+        CompactOptionDropdown(
+            label = "সময়সূচির ধরন",
+            valueText = schedule.mode.shortBn,
+            options = allowedModes,
+            isSelected = { schedule.mode == it },
+            optionLabel = { it.shortBn },
+            enabled = true,
+            testTag = "settings_sched_dropdown_${kind.name.lowercase()}",
+            optionTestTag = { mode -> "settings_sched_${kind.name.lowercase()}_${mode.id}" },
+            onSelect = { mode -> onUpdateSchedule(schedule.copy(mode = mode)) }
+        )
 
-        // Weekday 1-row bar (shown only for Weekly)
+        // Weekday dropdown (shown only for Weekly)
         AnimatedVisibility(visible = schedule.mode == BackupScheduleMode.WEEKLY) {
             val weekDays = listOf(
                 Calendar.SATURDAY,
@@ -445,44 +415,17 @@ private fun BackupScheduleControl(
                 Calendar.THURSDAY,
                 Calendar.FRIDAY
             )
-            Surface(
-                color = segmentBackgroundColor,
-                border = null,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    weekDays.forEach { dow ->
-                        val selected = schedule.dayOfWeek == dow
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 34.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (selected) TealPrimary else Color.Transparent)
-                                .clickable { onUpdateSchedule(schedule.copy(dayOfWeek = dow)) }
-                                .padding(horizontal = 1.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = BackupScheduleCalculator.formatWeekdayShortBn(dow),
-                                fontSize = 9.5.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) Color.White else SlateText,
-                                maxLines = 1,
-                                softWrap = false,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                }
-            }
+            CompactOptionDropdown(
+                label = "সাপ্তাহিক দিন",
+                valueText = BackupScheduleCalculator.formatWeekdayFullBn(schedule.dayOfWeek),
+                options = weekDays,
+                isSelected = { schedule.dayOfWeek == it },
+                optionLabel = { dow -> BackupScheduleCalculator.formatWeekdayFullBn(dow) },
+                enabled = true,
+                testTag = "settings_sched_weekday_dropdown_${kind.name.lowercase()}",
+                optionTestTag = { dow -> "settings_sched_weekday_${kind.name.lowercase()}_$dow" },
+                onSelect = { dow -> onUpdateSchedule(schedule.copy(dayOfWeek = dow)) }
+            )
         }
 
         // Clock time row (strictly hidden for Instant / ON_CHANGE)
@@ -627,63 +570,84 @@ private fun BackupScheduleControl(
 internal fun CsvHeaderStyleSelector(
     selectedStyle: CsvHeaderStyle,
     onSelectStyle: (CsvHeaderStyle) -> Unit,
-    segmentBackgroundColor: Color = Color.White
+    @Suppress("UNUSED_PARAMETER") segmentBackgroundColor: Color = Color.White
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = "CSV কলাম হেডার ফরম্যাট (সহজ পাঠযোগ্য)",
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = SlateText
+        CompactOptionDropdown(
+            label = "CSV কলাম হেডার ফরম্যাট",
+            valueText = selectedStyle.shortBn,
+            options = CsvHeaderStyle.entries,
+            isSelected = { it == selectedStyle },
+            optionLabel = { style -> "${style.shortBn} · ${style.previewBn}" },
+            testTag = "settings_csv_header_dropdown",
+            optionTestTag = { style -> "settings_csv_header_${style.id}" },
+            onSelect = onSelectStyle
         )
-        // Single-row 3-option segmented bar — never wraps "সিস্টেম কোড" onto a second line
-        Surface(
-            color = segmentBackgroundColor,
-            border = null,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth()
+        Text(
+            text = "উদাহরণ: ${selectedStyle.previewBn}",
+            fontSize = 10.sp,
+            color = SlateMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun SettingsSectionPillTabBar(
+    tabs: List<Triple<String, ImageVector, String>>,
+    selectedIndex: Int,
+    onSelectTab: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(14.dp),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(2.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                CsvHeaderStyle.entries.forEach { style ->
-                    val selected = style == selectedStyle
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 38.dp)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(if (selected) TealPrimary else Color.Transparent)
-                            .clickable { onSelectStyle(style) }
-                            .testTag("settings_csv_header_${style.id}")
-                            .padding(horizontal = 3.dp, vertical = 4.dp)
+            tabs.forEachIndexed { idx, (label, icon, tag) ->
+                val selected = idx == selectedIndex
+                Surface(
+                    color = if (selected) TealPrimary else Color.Transparent,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onSelectTab(idx) }
+                        .testTag(tag)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = label,
+                            tint = if (selected) Color.White else SlateMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.size(4.dp))
                         Text(
-                            text = style.shortBn,
-                            fontSize = 10.5.sp,
+                            text = label,
+                            fontSize = 11.5.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             color = if (selected) Color.White else SlateText,
                             maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
         }
-        Text(
-            text = "উদাহরণ: ${selectedStyle.previewBn}",
-            fontSize = 9.5.sp,
-            color = SlateMuted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 
@@ -851,6 +815,14 @@ internal fun SettingsAutoBackupContent(
         backupStatus.secondaryDriveBusy || backupStatus.photoSyncBusy || backupStatus.photoImportBusy
     val syncBadge = remember(backupStatus) { resolveTopSyncBadgeInfo(backupStatus) }
     var pendingClearSecondaryEmail by remember { mutableStateOf(false) }
+    var activeBackupTab by remember { mutableStateOf(0) }
+    val backupTabs = remember {
+        listOf(
+            Triple("সিঙ্ক", Icons.Rounded.Sync, "settings_backup_tab_sync"),
+            Triple("পূর্ণ ব্যাকআপ", Icons.Rounded.CloudDone, "settings_backup_tab_full"),
+            Triple("লোকাল ও CSV", Icons.Rounded.SdStorage, "settings_backup_tab_local")
+        )
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -935,6 +907,23 @@ internal fun SettingsAutoBackupContent(
             }
         }
 
+        SettingsSectionPillTabBar(
+            tabs = backupTabs,
+            selectedIndex = activeBackupTab,
+            onSelectTab = { activeBackupTab = it }
+        )
+
+        AnimatedContent(
+            targetState = activeBackupTab,
+            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+            label = "backup_section_tab"
+        ) { tabIdx ->
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                when (tabIdx) {
+                    0 -> {
         // Card 1: Primary Google Drive Modular Incremental Sync (Idle-debounced chunks, Data-only)
         AutoBackupTierCard(
             title = "প্রাইমারি Drive মডুলার সিঙ্ক",
@@ -1209,7 +1198,8 @@ internal fun SettingsAutoBackupContent(
             onSyncNow = onSyncRawImportBackup,
             formatTime = formatTime
         )
-
+                    }
+                    1 -> {
         // Card 2: Primary Google Drive Periodic Full-File Backup (pure backup, NOT sync)
         AutoBackupTierCard(
             title = "প্রাইমারি পূর্ণ এক-ফাইল ব্যাকআপ",
@@ -1444,7 +1434,8 @@ internal fun SettingsAutoBackupContent(
                 }
             }
         }
-
+                    }
+                    else -> {
         // Card 4: Local Device JSON Auto Backup
         AutoBackupTierCard(
             title = "লোকাল ডিভাইস (JSON)",
@@ -1553,52 +1544,16 @@ internal fun SettingsAutoBackupContent(
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 HorizontalDivider(color = SlateOutline.copy(alpha = 0.65f))
-                Text(
-                    text = "অটো ব্যাকআপ ফরম্যাট (যেকোনো ১টি):",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = SlateText
+                CompactOptionDropdown(
+                    label = "অটো ব্যাকআপ ফরম্যাট",
+                    valueText = backupStatus.csvBackupFormat.shortBn,
+                    options = CsvBackupFormat.entries,
+                    isSelected = { backupStatus.csvBackupFormat == it },
+                    optionLabel = { fmt -> "${fmt.shortBn} · ${fmt.descBn}" },
+                    testTag = "settings_csv_auto_fmt_dropdown",
+                    optionTestTag = { fmt -> "settings_csv_auto_fmt_${fmt.id}" },
+                    onSelect = onSelectCsvBackupFormat
                 )
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = null,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CsvBackupFormat.entries.forEach { fmt ->
-                            val selected = backupStatus.csvBackupFormat == fmt
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(if (selected) TealPrimary else Color.Transparent)
-                                    .clickable { onSelectCsvBackupFormat(fmt) }
-                                    .testTag("settings_csv_auto_fmt_${fmt.id}")
-                                    .padding(horizontal = 4.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = fmt.shortBn,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selected) Color.White else SlateText,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-                        }
-                    }
-                }
                 Text(
                     text = backupStatus.csvBackupFormat.descBn,
                     fontSize = 10.sp,
@@ -1672,6 +1627,10 @@ internal fun SettingsAutoBackupContent(
                 }
             }
         }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1680,65 +1639,24 @@ private fun BackupRetentionModeSelector(
     kind: BackupSystemKind,
     selectedMode: BackupFileRetentionMode,
     enabled: Boolean,
-    segmentBackgroundColor: Color,
+    @Suppress("UNUSED_PARAMETER") segmentBackgroundColor: Color,
     onSelectMode: (BackupFileRetentionMode) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = "ফাইল সংরক্ষণ মোড:",
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = if (enabled) SlateText else SlateMuted
+        CompactOptionDropdown(
+            label = "ফাইল সংরক্ষণ মোড",
+            valueText = selectedMode.shortBn,
+            options = BackupFileRetentionMode.entries,
+            isSelected = { selectedMode == it },
+            optionLabel = { mode -> "${mode.shortBn} · ${mode.descBn}" },
+            enabled = true,
+            testTag = "settings_backup_retention_dropdown_${kind.name.lowercase()}",
+            optionTestTag = { mode -> "settings_backup_retention_${kind.name.lowercase()}_${mode.id}" },
+            onSelect = onSelectMode
         )
-        Surface(
-            color = segmentBackgroundColor,
-            border = null,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(2.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                BackupFileRetentionMode.entries.forEach { mode ->
-                    val selected = selectedMode == mode
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(
-                                when {
-                                    selected && enabled -> TealPrimary
-                                    selected -> TealPrimary.copy(alpha = 0.55f)
-                                    else -> Color.Transparent
-                                }
-                            )
-                            .clickable { onSelectMode(mode) }
-                            .testTag("settings_backup_retention_${kind.name.lowercase()}_${mode.id}")
-                            .padding(horizontal = 4.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = mode.shortBn,
-                            fontSize = 10.5.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) Color.White else SlateText,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-            }
-        }
         Text(
             text = selectedMode.descBn,
-            fontSize = 9.5.sp,
+            fontSize = 10.sp,
             color = if (enabled) TealDark else SlateMuted,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
@@ -1774,187 +1692,332 @@ internal fun SettingsCsvJsonContent(
     var selectedExportCls by remember(allowedClasses) {
         mutableStateOf(allowedClasses.first())
     }
+    var activeDataTab by remember { mutableStateOf(0) }
+    val dataTabs = remember {
+        listOf(
+            Triple("PDF", Icons.Rounded.PictureAsPdf, "settings_data_tab_pdf"),
+            Triple("CSV ও Excel", Icons.Rounded.TableChart, "settings_data_tab_csv"),
+            Triple("JSON ব্যাকআপ", Icons.Rounded.Backup, "settings_data_tab_json")
+        )
+    }
 
     TreeBranchItem(isLast = true) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (permissions.canExportPdf) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = onExportAllPdf,
-                        modifier = Modifier
-                            .weight(1.25f)
-                            .heightIn(min = 48.dp)
-                            .testTag("settings_all_pdf_btn"),
-                        shape = RoundedCornerShape(50),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                    ) {
-                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("সব শিক্ষার্থীর PDF", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    OutlinedButton(
-                        onClick = onEmailAllPdf,
-                        modifier = Modifier
-                            .weight(0.9f)
-                            .heightIn(min = 48.dp)
-                            .testTag("settings_all_email_pdf_btn"),
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, TealPrimary),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                    ) {
-                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("ইমেইল", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SettingsSectionPillTabBar(
+                tabs = dataTabs,
+                selectedIndex = activeDataTab,
+                onSelectTab = { activeDataTab = it }
+            )
 
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                border = null,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    CsvHeaderStyleSelector(
-                        selectedStyle = csvHeaderStyle,
-                        onSelectStyle = onSelectCsvHeaderStyle,
-                        segmentBackgroundColor = MaterialTheme.colorScheme.surface
-                    )
-
-                    HorizontalDivider(color = SlateOutline.copy(alpha = 0.65f))
-
-                    Text(
-                        text = "CSV ও Excel এক্সপোর্ট (১টি ফাইলে সব শ্রেণি)",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TealDark
-                    )
-
-                    Button(
-                        onClick = onInstantCsvExport,
-                        shape = RoundedCornerShape(50),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_instant_csv_export_btn")
-                    ) {
-                        Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.size(5.dp))
-                        Text("তাৎক্ষণিক এক্সপোর্ট (CSV / Excel বেছে নিন)", fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                        FilledTonalButton(
-                            onClick = onExportAllCsvSingleFile,
-                            shape = RoundedCornerShape(50),
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("settings_csv_all_single_btn")
+            AnimatedContent(
+                targetState = activeDataTab,
+                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                label = "csv_json_section_tab"
+            ) { tabIdx ->
+                when (tabIdx) {
+                    0 -> {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("সব শ্রেণি ১টি CSV", fontSize = 11.sp, maxLines = 1)
-                        }
-                        FilledTonalButton(
-                            onClick = onExportExcelMultiTab,
-                            shape = RoundedCornerShape(50),
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp),
-                            modifier = Modifier
-                                .weight(1.1f)
-                                .testTag("settings_xlsx_multitab_export_btn")
-                        ) {
-                            Text("Excel (আলাদা শিট)", fontSize = 11.sp, maxLines = 1)
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PictureAsPdf,
+                                        contentDescription = "PDF রিপোর্ট",
+                                        tint = TealPrimary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            text = "সব শিক্ষার্থীর প্রগতি প্রতিবেদন (PDF)",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = SlateText
+                                        )
+                                        Text(
+                                            text = "এক ক্লিকে প্রিন্ট বা ইমেইলের জন্য পূর্ণাঙ্গ বুকলেট PDF তৈরি করুন।",
+                                            fontSize = 11.sp,
+                                            color = SlateMuted
+                                        )
+                                    }
+                                }
+                                if (permissions.canExportPdf) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Button(
+                                            onClick = onExportAllPdf,
+                                            modifier = Modifier
+                                                .weight(1.25f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("settings_all_pdf_btn"),
+                                            shape = RoundedCornerShape(50),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("সব শিক্ষার্থীর PDF", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        OutlinedButton(
+                                            onClick = onEmailAllPdf,
+                                            modifier = Modifier
+                                                .weight(0.9f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("settings_all_email_pdf_btn"),
+                                            shape = RoundedCornerShape(50),
+                                            border = BorderStroke(1.dp, TealPrimary),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("ইমেইল", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                } else {
+                                    Text(
+                                        text = "আপনার অ্যাকাউন্টে PDF এক্সপোর্ট করার অনুমতি নেই।",
+                                        fontSize = 11.5.sp,
+                                        color = SlateMuted
+                                    )
+                                }
+                            }
                         }
                     }
+                    1 -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                border = null,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = "CSV ও Excel এক্সপোর্ট",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TealDark
+                                    )
 
-                    CompactOptionDropdown(
-                        label = "একক শ্রেণি নির্বাচন",
-                        valueText = "${classShortBn(selectedExportCls)} (${bn((studentCountByClass[selectedExportCls] ?: 0).toString())})",
-                        options = allowedClasses,
-                        isSelected = { selectedExportCls == it },
-                        optionLabel = { c -> "${classShortBn(c)} (${bn((studentCountByClass[c] ?: 0).toString())})" },
-                        onSelect = { selectedExportCls = it },
-                        testTag = "settings_csv_class_dropdown",
-                        optionTestTag = { c -> "settings_csv_class_chip_$c" }
-                    )
+                                    CsvHeaderStyleSelector(
+                                        selectedStyle = csvHeaderStyle,
+                                        onSelectStyle = onSelectCsvHeaderStyle,
+                                        segmentBackgroundColor = MaterialTheme.colorScheme.surface
+                                    )
 
-                    val clsLabel = classShortBn(selectedExportCls)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                        FilledTonalButton(
-                            onClick = { onExportCsvForClass(selectedExportCls) },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("settings_csv_export_btn"),
-                            shape = RoundedCornerShape(50)
-                        ) { Text("$clsLabel শ্রেণি CSV", fontSize = 11.sp, maxLines = 1) }
-                        FilledTonalButton(
-                            onClick = { onExportCsvTemplateForClass(selectedExportCls) },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("settings_csv_template_btn"),
-                            shape = RoundedCornerShape(50)
-                        ) { Text("$clsLabel টেমপ্লেট", fontSize = 11.sp, maxLines = 1) }
+                                    HorizontalDivider(color = SlateOutline.copy(alpha = 0.65f))
+
+                                    Button(
+                                        onClick = onInstantCsvExport,
+                                        shape = RoundedCornerShape(50),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .testTag("settings_instant_csv_export_btn")
+                                    ) {
+                                        Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.size(5.dp))
+                                        Text("তাৎক্ষণিক এক্সপোর্ট (CSV / Excel বেছে নিন)", fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                        FilledTonalButton(
+                                            onClick = onExportAllCsvSingleFile,
+                                            shape = RoundedCornerShape(50),
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("settings_csv_all_single_btn")
+                                        ) {
+                                            Text("সব শ্রেণি ১টি CSV", fontSize = 11.sp, maxLines = 1)
+                                        }
+                                        FilledTonalButton(
+                                            onClick = onExportExcelMultiTab,
+                                            shape = RoundedCornerShape(50),
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp),
+                                            modifier = Modifier
+                                                .weight(1.1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("settings_xlsx_multitab_export_btn")
+                                        ) {
+                                            Text("Excel (আলাদা শিট)", fontSize = 11.sp, maxLines = 1)
+                                        }
+                                    }
+
+                                    CompactOptionDropdown(
+                                        label = "একক শ্রেণি নির্বাচন",
+                                        valueText = "${classShortBn(selectedExportCls)} (${bn((studentCountByClass[selectedExportCls] ?: 0).toString())})",
+                                        options = allowedClasses,
+                                        isSelected = { selectedExportCls == it },
+                                        optionLabel = { c -> "${classShortBn(c)} (${bn((studentCountByClass[c] ?: 0).toString())})" },
+                                        onSelect = { selectedExportCls = it },
+                                        testTag = "settings_csv_class_dropdown",
+                                        optionTestTag = { c -> "settings_csv_class_chip_$c" }
+                                    )
+
+                                    val clsLabel = classShortBn(selectedExportCls)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                        FilledTonalButton(
+                                            onClick = { onExportCsvForClass(selectedExportCls) },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("settings_csv_export_btn"),
+                                            shape = RoundedCornerShape(50)
+                                        ) { Text("$clsLabel শ্রেণি CSV", fontSize = 11.sp, maxLines = 1) }
+                                        FilledTonalButton(
+                                            onClick = { onExportCsvTemplateForClass(selectedExportCls) },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("settings_csv_template_btn"),
+                                            shape = RoundedCornerShape(50)
+                                        ) { Text("$clsLabel টেমপ্লেট", fontSize = 11.sp, maxLines = 1) }
+                                    }
+
+                                    FilledTonalButton(
+                                        onClick = onExportPerClassCsvZip,
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .testTag("settings_csv_zip_export_btn"),
+                                        shape = RoundedCornerShape(50)
+                                    ) { Text("সব শ্রেণির আলাদা CSV ফাইল (ZIP আর্কাইভ)", fontSize = 11.sp, maxLines = 1) }
+                                }
+                            }
+
+                            if (permissions.canManageStudents) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                            text = "CSV ও Excel ইমপোর্ট",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = TealDark
+                                        )
+                                        Button(
+                                            onClick = onOpenBasicStudentImport,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp)
+                                                .testTag("settings_basic_import_btn"),
+                                            shape = RoundedCornerShape(50)
+                                        ) {
+                                            Text("শিক্ষার্থীর পূর্ণাঙ্গ বেসিক ডেটা ইমপোর্ট (.xlsx / CSV)", fontSize = 12.sp)
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                            FilledTonalButton(
+                                                onClick = onOpenSmartCsvImport,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("settings_smart_csv_btn"),
+                                                shape = RoundedCornerShape(50)
+                                            ) { Text("স্মার্ট CSV ইমপোর্ট", fontSize = 12.sp) }
+                                            FilledTonalButton(
+                                                onClick = onPickCsvFile,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("settings_pick_csv_btn"),
+                                                shape = RoundedCornerShape(50)
+                                            ) { Text("CSV / Excel খুলুন", fontSize = 12.sp) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
-
-                    FilledTonalButton(
-                        onClick = onExportPerClassCsvZip,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_csv_zip_export_btn"),
-                        shape = RoundedCornerShape(50)
-                    ) { Text("সব শ্রেণির আলাদা CSV ফাইল (ZIP আর্কাইভ)", fontSize = 11.sp, maxLines = 1) }
-                }
-            }
-            if (permissions.canManageStudents) {
-                Button(
-                    onClick = onOpenBasicStudentImport,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("settings_basic_import_btn"),
-                    shape = RoundedCornerShape(50)
-                ) {
-                    Text("শিক্ষার্থীর পূর্ণাঙ্গ বেসিক ডেটা ইমপোর্ট (.xlsx / CSV)", fontSize = 12.sp)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    FilledTonalButton(
-                        onClick = onOpenSmartCsvImport,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("settings_smart_csv_btn"),
-                        shape = RoundedCornerShape(50)
-                    ) { Text("স্মার্ট CSV ইমপোর্ট", fontSize = 12.sp) }
-                    FilledTonalButton(
-                        onClick = onPickCsvFile,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("settings_pick_csv_btn"),
-                        shape = RoundedCornerShape(50)
-                    ) { Text("CSV / Excel খুলুন", fontSize = 12.sp) }
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                FilledTonalButton(
-                    onClick = onExportJson,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("settings_json_export_btn"),
-                    shape = RoundedCornerShape(50)
-                ) { Text("JSON এক্সপোর্ট", fontSize = 12.sp) }
-                if (isAdmin) {
-                    FilledTonalButton(
-                        onClick = onRestoreJsonFile,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("settings_json_restore_btn"),
-                        shape = RoundedCornerShape(50)
-                    ) { Text("ফাইল থেকে রিস্টোর", fontSize = 12.sp) }
+                    else -> {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Backup,
+                                        contentDescription = "JSON ব্যাকআপ",
+                                        tint = TealPrimary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            text = "পূর্ণাঙ্গ JSON ব্যাকআপ ও রিস্টোর",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = SlateText
+                                        )
+                                        Text(
+                                            text = "সকল শ্রেণির শিক্ষার্থী, নম্বর, সেটিংস, ফর্ম ও শিক্ষাবর্ষ ১টি JSON ফাইলে সংরক্ষণ বা ফিরিয়ে আনুন।",
+                                            fontSize = 11.sp,
+                                            color = SlateMuted
+                                        )
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Button(
+                                        onClick = onExportJson,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("settings_json_export_btn"),
+                                        shape = RoundedCornerShape(50)
+                                    ) {
+                                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("JSON এক্সপোর্ট", fontSize = 12.sp)
+                                    }
+                                    if (isAdmin) {
+                                        FilledTonalButton(
+                                            onClick = onRestoreJsonFile,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("settings_json_restore_btn"),
+                                            shape = RoundedCornerShape(50)
+                                        ) {
+                                            Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("ফাইল থেকে রিস্টোর", fontSize = 12.sp)
+                                        }
+                                    }
+                                }
+                                if (!isAdmin) {
+                                    Text(
+                                        text = "JSON ফাইল থেকে রিস্টোর শুধুমাত্র বিদ্যালয়ের অ্যাডমিন করতে পারবেন।",
+                                        fontSize = 11.sp,
+                                        color = SlateMuted
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -1756,7 +1756,7 @@ fun SmartCsvImportDialog(
                                             val subKey = CsvImportAssistant.resolveSubjectForAllTerms(promptConfig).key
                                             "class_${promptConfig.targetCls}_${subKey}_3terms.csv"
                                         } else {
-                                            "kgps_import_template.csv"
+                                            "pathshala_import_template.csv"
                                         }
                                         saveTemplateLauncher.launch(safeName)
                                     },

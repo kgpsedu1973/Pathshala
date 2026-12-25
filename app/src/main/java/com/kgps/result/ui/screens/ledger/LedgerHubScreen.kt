@@ -461,7 +461,7 @@ private fun LedgerHubScreen(
                             )
                         }
                         OutlinedButton(
-                            onClick = { exportAllLauncher.launch("kgps_personal_ledger_backup.json") },
+                            onClick = { exportAllLauncher.launch("pathshala_personal_ledger_backup.json") },
                             shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp),
                             modifier = Modifier.heightIn(min = 48.dp).testTag("ledger_export_all_json_btn")

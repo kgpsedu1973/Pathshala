@@ -2292,35 +2292,31 @@ fun SettingsScreen(
                             }
                         }
 
-                        Text("দ্রুত প্রিসেট:", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = SlateMuted)
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            StudentIdGenerator.PRESETS.forEach { preset ->
-                                val selected = StudentIdGenerator.normalizedPattern(patternDraft) == preset.pattern
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = {
-                                        patternDraft = preset.pattern
-                                        val nextCfg = activeStudentIdConfig.copy(pattern = preset.pattern)
-                                        StudentIdPrefsStore.update(ctx, nextCfg)
-                                        val pv = StudentIdGenerator.preview(
-                                            config = nextCfg,
-                                            yearRaw = s.year.ifBlank { "২০২৬" },
-                                            cls = 5,
-                                            roll = 3,
-                                            prePrimaryClassId = prePrimaryClassIdFor(s.customClasses)
-                                        )
-                                        onShowMessage("আইডি প্রিসেট নির্ধারিত: $pv")
-                                    },
-                                    label = { Text(preset.labelBn, fontSize = 11.5.sp) },
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .testTag("settings_student_id_preset_${preset.pattern.replace("{", "").replace("}", "")}")
-                                )
-                            }
+                        val matchedPreset = StudentIdGenerator.PRESETS.firstOrNull {
+                            StudentIdGenerator.normalizedPattern(patternDraft) == it.pattern
                         }
+                        CompactOptionDropdown(
+                            label = "দ্রুত আইডি প্রিসেট",
+                            valueText = matchedPreset?.labelBn ?: "কাস্টম ($patternDraft)",
+                            options = StudentIdGenerator.PRESETS,
+                            isSelected = { StudentIdGenerator.normalizedPattern(patternDraft) == it.pattern },
+                            optionLabel = { "${it.labelBn} (${it.pattern})" },
+                            testTag = "settings_student_id_preset_dropdown",
+                            optionTestTag = { preset -> "settings_student_id_preset_${preset.pattern.replace("{", "").replace("}", "")}" },
+                            onSelect = { preset ->
+                                patternDraft = preset.pattern
+                                val nextCfg = activeStudentIdConfig.copy(pattern = preset.pattern)
+                                StudentIdPrefsStore.update(ctx, nextCfg)
+                                val pv = StudentIdGenerator.preview(
+                                    config = nextCfg,
+                                    yearRaw = s.year.ifBlank { "২০২৬" },
+                                    cls = 5,
+                                    roll = 3,
+                                    prePrimaryClassId = prePrimaryClassIdFor(s.customClasses)
+                                )
+                                onShowMessage("আইডি প্রিসেট নির্ধারিত: $pv")
+                            }
+                        )
 
                         Text("টোকেন যোগ করুন (ট্যাপ করলে প্যাটার্নে যুক্ত হবে):", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = SlateMuted)
                         FlowRow(
@@ -2862,7 +2858,7 @@ fun SettingsScreen(
                     ) {
                         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text("অ্যাপ্লিকেশন তথ্য", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = SlateText)
-                            Text("অ্যাপ আইডি: com.kgps.result · ভার্সন: 1.0.0", fontSize = 11.5.sp, color = SlateMuted)
+                            Text("অ্যাপ আইডি: com.pathshala.school · ভার্সন: 1.0.0", fontSize = 11.5.sp, color = SlateMuted)
                             Text("ফরম্যাট: NCTB প্রাথমিক বিদ্যালয় (১ম–৫ম ও কাস্টম শ্রেণি) A4 Landscape ভাঁজযোগ্য বুকলেট", fontSize = 11.5.sp, color = SlateMuted)
                         }
                     }

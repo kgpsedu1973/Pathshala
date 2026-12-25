@@ -95,6 +95,7 @@ import com.kgps.result.fmtEn
 import com.kgps.result.fromBn
 import com.kgps.result.roundMark
 import com.kgps.result.subjectsFor
+import com.kgps.result.ui.components.CompactOptionDropdown
 import com.kgps.result.ui.components.TrackedGroupBox
 import com.kgps.result.ui.components.TrackedGroupInfo
 import com.kgps.result.ui.theme.AmberBg
@@ -428,39 +429,40 @@ fun SettingsRulesTab(
                     }
                 }
 
-                // দ্রুত প্রিসেট
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        "প্রিসেট:",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = SlateMuted
-                    )
-                    FilterChip(
-                        selected = isDefaultPreset,
-                        enabled = isAdmin,
-                        onClick = {
-                            applyRulesUpdate(
+                // দ্রুত প্রিসেট (ড্রপডাউন)
+                val rulePresetOptions = listOf(
+                    "default" to "সরকারি ডিফল্ট",
+                    "combined_avg_pass" to "মিলিত গড়-পাস (A = ০)",
+                    "component_strict" to "অংশভিত্তিক কঠোর (৪০% + ৪০%)",
+                    "strict" to "কঠোর (উপস্থিতি + সব বিষয়)",
+                    "flexible" to "নমনীয় (শুধু গড় ৪০%)"
+                )
+                val activePresetId = when {
+                    isDefaultPreset -> "default"
+                    isCombinedAvgPassPreset -> "combined_avg_pass"
+                    isComponentStrictPreset -> "component_strict"
+                    isStrictPreset -> "strict"
+                    isFlexiblePreset -> "flexible"
+                    else -> "custom"
+                }
+                val activePresetLabel = rulePresetOptions.firstOrNull { it.first == activePresetId }?.second
+                    ?: "কাস্টম নীতি"
+                CompactOptionDropdown(
+                    label = "ফলাফল নীতির দ্রুত প্রিসেট",
+                    valueText = activePresetLabel,
+                    options = rulePresetOptions,
+                    isSelected = { it.first == activePresetId },
+                    optionLabel = { it.second },
+                    enabled = isAdmin,
+                    testTag = "rules_preset_dropdown",
+                    optionTestTag = { "rules_preset_${it.first}" },
+                    onSelect = { (presetId, _) ->
+                        when (presetId) {
+                            "default" -> applyRulesUpdate(
                                 ResultEvaluationRules(),
                                 "সরকারি ডিফল্ট প্রিসেট চালু হয়েছে"
                             )
-                        },
-                        label = { Text("সরকারি ডিফল্ট", fontSize = 11.sp) },
-                        colors = appFilterChipColors(),
-                        border = appFilterChipBorder(isDefaultPreset),
-                        modifier = Modifier.testTag("rules_preset_default")
-                    )
-                    FilterChip(
-                        selected = isCombinedAvgPassPreset,
-                        enabled = isAdmin,
-                        onClick = {
-                            applyRulesUpdate(
+                            "combined_avg_pass" -> applyRulesUpdate(
                                 rules.copy(
                                     attendanceRuleEnabled = false,
                                     promotionCheckAttendance = false,
@@ -479,17 +481,7 @@ fun SettingsRulesTab(
                                 ),
                                 "মিলিত গড়-পাস (ধারাবাহিক+সামষ্টিক ৪০%, A = ০) চালু হয়েছে"
                             )
-                        },
-                        label = { Text("মিলিত গড়-পাস (A = ০)", fontSize = 11.sp) },
-                        colors = appFilterChipColors(),
-                        border = appFilterChipBorder(isCombinedAvgPassPreset),
-                        modifier = Modifier.testTag("rules_preset_combined_avg_pass")
-                    )
-                    FilterChip(
-                        selected = isComponentStrictPreset,
-                        enabled = isAdmin,
-                        onClick = {
-                            applyRulesUpdate(
+                            "component_strict" -> applyRulesUpdate(
                                 rules.copy(
                                     subjectPassRuleEnabled = true,
                                     subjectComponentPassMode = SubjectComponentPassMode.BOTH_SEPARATE,
@@ -504,17 +496,7 @@ fun SettingsRulesTab(
                                 ),
                                 "অংশভিত্তিক কঠোর (ধারাবাহিক ৪০% + সামষ্টিক ৪০%) চালু হয়েছে"
                             )
-                        },
-                        label = { Text("অংশভিত্তিক (৪০% + ৪০%)", fontSize = 11.sp) },
-                        colors = appFilterChipColors(),
-                        border = appFilterChipBorder(isComponentStrictPreset),
-                        modifier = Modifier.testTag("rules_preset_component_strict")
-                    )
-                    FilterChip(
-                        selected = isStrictPreset,
-                        enabled = isAdmin,
-                        onClick = {
-                            applyRulesUpdate(
+                            "strict" -> applyRulesUpdate(
                                 rules.copy(
                                     attendanceRuleEnabled = true,
                                     promotionCheckAttendance = true,
@@ -531,17 +513,7 @@ fun SettingsRulesTab(
                                 ),
                                 "কঠোর নীতি (উপস্থিতি + সব বিষয় পাশ) চালু হয়েছে"
                             )
-                        },
-                        label = { Text("কঠোর (উপস্থিতি + সব বিষয়)", fontSize = 11.sp) },
-                        colors = appFilterChipColors(),
-                        border = appFilterChipBorder(isStrictPreset),
-                        modifier = Modifier.testTag("rules_preset_strict")
-                    )
-                    FilterChip(
-                        selected = isFlexiblePreset,
-                        enabled = isAdmin,
-                        onClick = {
-                            applyRulesUpdate(
+                            "flexible" -> applyRulesUpdate(
                                 rules.copy(
                                     attendanceRuleEnabled = false,
                                     promotionCheckAttendance = false,
@@ -557,13 +529,9 @@ fun SettingsRulesTab(
                                 ),
                                 "নমনীয় (গড় নম্বর ভিত্তিক) প্রিসেট চালু হয়েছে"
                             )
-                        },
-                        label = { Text("নমনীয় (শুধু গড় ৪০%)", fontSize = 11.sp) },
-                        colors = appFilterChipColors(),
-                        border = appFilterChipBorder(isFlexiblePreset),
-                        modifier = Modifier.testTag("rules_preset_flexible")
-                    )
-                }
+                        }
+                    }
+                )
             }
         }
         }
@@ -905,37 +873,23 @@ fun SettingsRulesTab(
                     applyRulesUpdate(rules.copy(showTermPassFailInReportCard = checked))
                 }
             )
-            Text(
-                text = "প্রদর্শনের ধরন নির্বাচন করুন:",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = TealDark,
+            CompactOptionDropdown(
+                label = "প্রদর্শনের ধরন",
+                valueText = "${rules.termPassFailFormat.labelBn} (${rules.termPassFailFormat.exampleBn})",
+                options = TermPassFailFormat.entries,
+                isSelected = { rules.termPassFailFormat == it },
+                optionLabel = { pfFormat -> "${pfFormat.labelBn} (${pfFormat.exampleBn})" },
+                enabled = isAdmin,
+                testTag = "rule_term_pf_fmt_dropdown",
+                optionTestTag = { pfFormat -> "rule_term_pf_fmt_${pfFormat.id}" },
+                onSelect = { pfFormat ->
+                    applyRulesUpdate(
+                        rules.copy(termPassFailFormat = pfFormat),
+                        "প্রদর্শন ধরন: ${pfFormat.labelBn}"
+                    )
+                },
                 modifier = Modifier.padding(top = 2.dp)
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                TermPassFailFormat.entries.forEach { pfFormat ->
-                    val selected = rules.termPassFailFormat == pfFormat
-                    FilterChip(
-                        selected = selected,
-                        enabled = isAdmin,
-                        onClick = {
-                            applyRulesUpdate(
-                                rules.copy(termPassFailFormat = pfFormat),
-                                "প্রদর্শন ধরন: ${pfFormat.labelBn}"
-                            )
-                        },
-                        label = { Text("${pfFormat.labelBn} (${pfFormat.exampleBn})", fontSize = 10.sp) },
-                        colors = appFilterChipColors(),
-                        border = appFilterChipBorder(selected),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("rule_term_pf_fmt_${pfFormat.id}")
-                    )
-                }
-            }
             val sampleBreakdown = listOf(
                 TermPassFailSummary(term = 1, evaluatedCount = 8, passedCount = 6, failedCount = 2),
                 TermPassFailSummary(term = 2, evaluatedCount = 8, passedCount = 7, failedCount = 1),
@@ -1357,29 +1311,47 @@ fun SettingsRulesTab(
                 fontWeight = FontWeight.SemiBold,
                 color = TealDark
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                val isTieredFailCount = rules.meritTierAllSubPassFirst &&
-                    rules.meritTierAvgPassEnabled &&
-                    rules.meritFailSubCountPriority &&
-                    rules.meritRankForFailedStudents
-                val isTieredTotal = rules.meritTierAllSubPassFirst &&
-                    rules.meritTierAvgPassEnabled &&
-                    !rules.meritFailSubCountPriority &&
-                    rules.meritRankForFailedStudents
-                val isPureTotal = !rules.meritTierAllSubPassFirst &&
-                    !rules.meritTierAvgPassEnabled &&
-                    !rules.meritFailSubCountPriority &&
-                    rules.meritRankForFailedStudents
-                val isPassedOnly = !rules.meritRankForFailedStudents
+            val isTieredFailCount = rules.meritTierAllSubPassFirst &&
+                rules.meritTierAvgPassEnabled &&
+                rules.meritFailSubCountPriority &&
+                rules.meritRankForFailedStudents
+            val isTieredTotal = rules.meritTierAllSubPassFirst &&
+                rules.meritTierAvgPassEnabled &&
+                !rules.meritFailSubCountPriority &&
+                rules.meritRankForFailedStudents
+            val isPureTotal = !rules.meritTierAllSubPassFirst &&
+                !rules.meritTierAvgPassEnabled &&
+                !rules.meritFailSubCountPriority &&
+                rules.meritRankForFailedStudents
+            val isPassedOnly = !rules.meritRankForFailedStudents
 
-                FilterChip(
-                    selected = isTieredFailCount,
-                    enabled = isAdmin,
-                    onClick = {
-                        applyRulesUpdate(
+            val meritModeOptions = listOf(
+                "tiered_fail_count" to "স্তরভিত্তিক + কম ফেল আগে",
+                "tiered_total" to "স্তরভিত্তিক + বেশি নম্বর আগে",
+                "pure_total" to "শুধু মোট নম্বর ভিত্তিক",
+                "passed_only" to "শুধু উত্তীর্ণদের মেধাক্রম"
+            )
+            val activeMeritModeId = when {
+                isTieredFailCount -> "tiered_fail_count"
+                isTieredTotal -> "tiered_total"
+                isPureTotal -> "pure_total"
+                isPassedOnly -> "passed_only"
+                else -> "custom"
+            }
+            val activeMeritModeLabel = meritModeOptions.firstOrNull { it.first == activeMeritModeId }?.second
+                ?: "কাস্টম মেধাক্রম"
+            CompactOptionDropdown(
+                label = "মেধাক্রম মোড",
+                valueText = activeMeritModeLabel,
+                options = meritModeOptions,
+                isSelected = { it.first == activeMeritModeId },
+                optionLabel = { it.second },
+                enabled = isAdmin,
+                testTag = "rule_5_merit_mode_dropdown",
+                optionTestTag = { "rule_5_merit_mode_${it.first}" },
+                onSelect = { (modeId, _) ->
+                    when (modeId) {
+                        "tiered_fail_count" -> applyRulesUpdate(
                             rules.copy(
                                 meritTierAllSubPassFirst = true,
                                 meritTierAvgPassEnabled = true,
@@ -1388,17 +1360,7 @@ fun SettingsRulesTab(
                             ),
                             "মেধাক্রম মোড: স্তরভিত্তিক + কম ফেল আগে"
                         )
-                    },
-                    label = { Text("স্তরভিত্তিক + কম ফেল আগে", fontSize = 10.5.sp) },
-                    colors = appFilterChipColors(),
-                    border = appFilterChipBorder(isTieredFailCount),
-                    modifier = Modifier.testTag("rule_5_merit_mode_tiered_fail_count")
-                )
-                FilterChip(
-                    selected = isTieredTotal,
-                    enabled = isAdmin,
-                    onClick = {
-                        applyRulesUpdate(
+                        "tiered_total" -> applyRulesUpdate(
                             rules.copy(
                                 meritTierAllSubPassFirst = true,
                                 meritTierAvgPassEnabled = true,
@@ -1407,17 +1369,7 @@ fun SettingsRulesTab(
                             ),
                             "মেধাক্রম মোড: স্তরভিত্তিক + বেশি নম্বর আগে"
                         )
-                    },
-                    label = { Text("স্তরভিত্তিক + বেশি নম্বর আগে", fontSize = 10.5.sp) },
-                    colors = appFilterChipColors(),
-                    border = appFilterChipBorder(isTieredTotal),
-                    modifier = Modifier.testTag("rule_5_merit_mode_tiered_total")
-                )
-                FilterChip(
-                    selected = isPureTotal,
-                    enabled = isAdmin,
-                    onClick = {
-                        applyRulesUpdate(
+                        "pure_total" -> applyRulesUpdate(
                             rules.copy(
                                 meritTierAllSubPassFirst = false,
                                 meritTierAvgPassEnabled = false,
@@ -1426,30 +1378,16 @@ fun SettingsRulesTab(
                             ),
                             "মেধাক্রম মোড: শুধু মোট নম্বর ভিত্তিক"
                         )
-                    },
-                    label = { Text("শুধু মোট নম্বর ভিত্তিক", fontSize = 10.5.sp) },
-                    colors = appFilterChipColors(),
-                    border = appFilterChipBorder(isPureTotal),
-                    modifier = Modifier.testTag("rule_5_merit_mode_pure_total")
-                )
-                FilterChip(
-                    selected = isPassedOnly,
-                    enabled = isAdmin,
-                    onClick = {
-                        applyRulesUpdate(
+                        "passed_only" -> applyRulesUpdate(
                             rules.copy(
                                 meritTierAvgPassEnabled = true,
                                 meritRankForFailedStudents = false
                             ),
                             "মেধাক্রম মোড: শুধু উত্তীর্ণদের মেধাক্রম"
                         )
-                    },
-                    label = { Text("শুধু উত্তীর্ণদের মেধাক্রম", fontSize = 10.5.sp) },
-                    colors = appFilterChipColors(),
-                    border = appFilterChipBorder(isPassedOnly),
-                    modifier = Modifier.testTag("rule_5_merit_mode_passed_only")
-                )
-            }
+                    }
+                }
+            )
             RuleSwitchRow(
                 label = "১) সব বিষয়ে ৪০% পেয়ে পাশ আগে থাকবে",
                 checked = rules.meritTierAllSubPassFirst,
@@ -1521,41 +1459,34 @@ fun SettingsRulesTab(
                     color = SlateMuted,
                     lineHeight = 14.sp
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    val maxFailOptions = listOf(-1, 0, 1, 2, 3, 4, 5)
-                    maxFailOptions.forEach { limit ->
-                        val selected = safeMaxFailLimit == limit
-                        val chipLabel = when (limit) {
-                            -1 -> "সবাই (সীমাহীন)"
-                            0 -> "০ বিষয় (সব পাশ)"
-                            else -> "${bn(limit.toString())} বিষয়"
-                        }
-                        val tagSuffix = if (limit < 0) "all" else limit.toString()
-                        FilterChip(
-                            selected = selected,
-                            enabled = isAdmin,
-                            onClick = {
-                                applyRulesUpdate(
-                                    rules.copy(meritMaxFailSubCount = limit),
-                                    when {
-                                        limit < 0 -> "মেধাক্রম: সব শিক্ষার্থীর জন্য উন্মুক্ত"
-                                        limit == 0 -> "মেধাক্রম: শুধু ০ বিষয়ে ফেল (সব বিষয়ে পাশ)"
-                                        else -> "মেধাক্রম: সর্বোচ্চ ${bn(limit.toString())} বিষয়ে ফেল পর্যন্ত"
-                                    }
-                                )
-                            },
-                            label = { Text(chipLabel, fontSize = 10.5.sp) },
-                            colors = appFilterChipColors(),
-                            border = appFilterChipBorder(selected),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("rule_5_max_fail_chip_$tagSuffix")
-                        )
+                val maxFailOptions = listOf(-1, 0, 1, 2, 3, 4, 5)
+                val maxFailLabel: (Int) -> String = { limit ->
+                    when (limit) {
+                        -1 -> "সবাই (সীমাহীন)"
+                        0 -> "০ বিষয় (সব পাশ)"
+                        else -> "${bn(limit.toString())} বিষয়"
                     }
                 }
+                CompactOptionDropdown(
+                    label = "সর্বোচ্চ ফেল বিষয় সীমা",
+                    valueText = maxFailLabel(safeMaxFailLimit),
+                    options = maxFailOptions,
+                    isSelected = { safeMaxFailLimit == it },
+                    optionLabel = maxFailLabel,
+                    enabled = isAdmin,
+                    testTag = "rule_5_max_fail_dropdown",
+                    optionTestTag = { limit -> "rule_5_max_fail_chip_${if (limit < 0) "all" else limit}" },
+                    onSelect = { limit ->
+                        applyRulesUpdate(
+                            rules.copy(meritMaxFailSubCount = limit),
+                            when {
+                                limit < 0 -> "মেধাক্রম: সব শিক্ষার্থীর জন্য উন্মুক্ত"
+                                limit == 0 -> "মেধাক্রম: শুধু ০ বিষয়ে ফেল (সব বিষয়ে পাশ)"
+                                else -> "মেধাক্রম: সর্বোচ্চ ${bn(limit.toString())} বিষয়ে ফেল পর্যন্ত"
+                            }
+                        )
+                    }
+                )
             }
             val baseTierText = when {
                 rules.meritTierAllSubPassFirst && rules.meritTierAvgPassEnabled ->
@@ -1815,27 +1746,22 @@ fun SettingsRulesTab(
                     Text("নির্ধারণ", fontSize = 12.sp)
                 }
             }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                listOf(75.0, 80.0, 85.0, 90.0).forEach { preset ->
-                    val selected = kotlin.math.abs(rules.minAttendancePct - preset) < 0.01
-                    FilterChip(
-                        selected = selected,
-                        onClick = {
-                            if (isAdmin) {
-                                attendanceInputText = fmtEn(preset)
-                                applyRulesUpdate(rules.copy(minAttendancePct = preset))
-                            }
-                        },
-                        enabled = isAdmin,
-                        label = { Text("${fmt(preset)}%", fontSize = 11.sp) },
-                        colors = appFilterChipColors(),
-                        border = appFilterChipBorder(selected)
-                    )
+            val attendancePresets = listOf(75.0, 80.0, 85.0, 90.0)
+            val matchedAttendancePreset = attendancePresets.firstOrNull { kotlin.math.abs(rules.minAttendancePct - it) < 0.01 }
+            CompactOptionDropdown(
+                label = "দ্রুত উপস্থিতি % প্রিসেট",
+                valueText = matchedAttendancePreset?.let { "${fmt(it)}%" } ?: "${fmt(rules.minAttendancePct)}% (কাস্টম)",
+                options = attendancePresets,
+                isSelected = { kotlin.math.abs(rules.minAttendancePct - it) < 0.01 },
+                optionLabel = { "${fmt(it)}%" },
+                enabled = isAdmin,
+                testTag = "rule_1_attendance_preset_dropdown",
+                optionTestTag = { "rule_1_attendance_preset_${it.toInt()}" },
+                onSelect = { preset ->
+                    attendanceInputText = fmtEn(preset)
+                    applyRulesUpdate(rules.copy(minAttendancePct = preset))
                 }
-            }
+            )
 
             GroupDivider()
 

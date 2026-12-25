@@ -442,7 +442,7 @@ object ExternalAiBridgeHelper {
                     type = "image/jpeg"
                     putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(imageUris))
                     putExtra(Intent.EXTRA_TEXT, promptText)
-                    putExtra(Intent.EXTRA_SUBJECT, "KGPS Sheet Extract (${imageUris.size} pages)")
+                    putExtra(Intent.EXTRA_SUBJECT, "Pathshala Sheet Extract (${imageUris.size} pages)")
                     val cd = ClipData.newRawUri("sheet_images", imageUris.first())
                     imageUris.drop(1).forEach { cd.addItem(ClipData.Item(it)) }
                     clipData = cd
@@ -453,7 +453,7 @@ object ExternalAiBridgeHelper {
                     type = "image/jpeg"
                     putExtra(Intent.EXTRA_STREAM, single)
                     putExtra(Intent.EXTRA_TEXT, promptText)
-                    putExtra(Intent.EXTRA_SUBJECT, "KGPS Sheet Extract")
+                    putExtra(Intent.EXTRA_SUBJECT, "Pathshala Sheet Extract")
                     clipData = ClipData.newRawUri("sheet_image", single)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
