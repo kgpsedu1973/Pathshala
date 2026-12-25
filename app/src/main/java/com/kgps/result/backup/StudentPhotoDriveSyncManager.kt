@@ -753,9 +753,10 @@ object StudentPhotoDriveSyncManager {
         accessToken: String,
         students: List<Student>,
         settings: Settings,
-        forceOverwrite: Boolean = false
+        forceOverwrite: Boolean = false,
+        folderNameOverride: String? = null
     ): Result<PhotoImportOutcome> = runCatching {
-        val photosRootId = GoogleDriveBackupClient.findStudentPhotosFolder(accessToken).getOrNull()
+        val photosRootId = GoogleDriveBackupClient.findStudentPhotosFolder(accessToken, folderNameOverride).getOrNull()
             ?: return@runCatching PhotoImportOutcome(0, 0, 0)
         val rawIndex = GoogleDriveBackupClient.downloadFileByNameInFolder(
             accessToken,

@@ -1436,7 +1436,8 @@ class AutoBackupManager(
         students: List<Student>,
         settings: Settings,
         forceOverwrite: Boolean = false,
-        silent: Boolean = false
+        silent: Boolean = false,
+        folderNameOverride: String? = null
     ): Result<PhotoImportOutcome> = photoMutex.withLock {
         _status.update {
             it.copy(
@@ -1450,7 +1451,8 @@ class AutoBackupManager(
                 students = students,
                 settings = settings,
                 forceOverwrite = forceOverwrite,
-                silent = silent
+                silent = silent,
+                folderNameOverride = folderNameOverride
             )
         } finally {
             withContext(NonCancellable) {
@@ -1464,7 +1466,8 @@ class AutoBackupManager(
         students: List<Student>,
         settings: Settings,
         forceOverwrite: Boolean,
-        silent: Boolean
+        silent: Boolean,
+        folderNameOverride: String? = null
     ): Result<PhotoImportOutcome> = withContext(Dispatchers.IO) {
         val result = StudentPhotoDriveSyncManager.importActiveStudentPhotosFromDrive(
             ctx = appContext,
@@ -1472,7 +1475,8 @@ class AutoBackupManager(
             accessToken = accessToken,
             students = students,
             settings = settings,
-            forceOverwrite = forceOverwrite
+            forceOverwrite = forceOverwrite,
+            folderNameOverride = folderNameOverride
         )
         result.onSuccess { outcome ->
             val nowMs = System.currentTimeMillis()

@@ -33,7 +33,9 @@ sealed interface DriveAuthOutcome {
 
 object GoogleDriveBackupClient {
     private const val DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
-    private const val BACKUP_FOLDER_NAME = "PathShala Backups"
+    const val DRIVE_READONLY_SCOPE = "https://www.googleapis.com/auth/drive.readonly"
+    const val BACKUP_FOLDER_NAME = "PathShala Backups"
+    const val LEGACY_BACKUP_FOLDER_NAME = "Result Maker Backups"
     private const val SYNC_CHUNKS_FOLDER_NAME = "sync_chunks"
     private const val STUDENT_PHOTOS_FOLDER_NAME = "student_photos"
     private const val DRIVE_FILES_API = "https://www.googleapis.com/drive/v3/files"
@@ -42,11 +44,13 @@ object GoogleDriveBackupClient {
     @JvmOverloads
     suspend fun authorizeDrive(
         context: Context,
-        accountEmail: String? = null
+        accountEmail: String? = null,
+        readOnlyLegacy: Boolean = false
     ): DriveAuthOutcome {
         return try {
+            val scopeUri = if (readOnlyLegacy) DRIVE_READONLY_SCOPE else DRIVE_FILE_SCOPE
             val builder = AuthorizationRequest.builder()
-                .setRequestedScopes(listOf(Scope(DRIVE_FILE_SCOPE)))
+                .setRequestedScopes(listOf(Scope(scopeUri)))
             val cleanEmail = accountEmail?.trim()?.takeIf { it.isNotBlank() }
             if (cleanEmail != null) {
                 builder.setAccount(Account(cleanEmail, "com.google"))
@@ -116,9 +120,13 @@ object GoogleDriveBackupClient {
         }
     }
 
-    suspend fun findSyncChunksFolder(accessToken: String): Result<String?> = withContext(Dispatchers.IO) {
+    suspend fun findSyncChunksFolder(
+        accessToken: String,
+        folderNameOverride: String? = null
+    ): Result<String?> = withContext(Dispatchers.IO) {
         runCatching {
-            val rootId = findFolderId(accessToken) ?: return@runCatching null
+            val rootId = findFolderId(accessToken, folderNameOverride ?: BACKUP_FOLDER_NAME)
+                ?: return@runCatching null
             findSubfolderId(accessToken, rootId, SYNC_CHUNKS_FOLDER_NAME)
         }
     }
@@ -130,9 +138,13 @@ object GoogleDriveBackupClient {
         }
     }
 
-    suspend fun findStudentPhotosFolder(accessToken: String): Result<String?> = withContext(Dispatchers.IO) {
+    suspend fun findStudentPhotosFolder(
+        accessToken: String,
+        folderNameOverride: String? = null
+    ): Result<String?> = withContext(Dispatchers.IO) {
         runCatching {
-            val rootId = findFolderId(accessToken) ?: return@runCatching null
+            val rootId = findFolderId(accessToken, folderNameOverride ?: BACKUP_FOLDER_NAME)
+                ?: return@runCatching null
             findSubfolderId(accessToken, rootId, STUDENT_PHOTOS_FOLDER_NAME)
         }
     }
@@ -315,9 +327,13 @@ object GoogleDriveBackupClient {
         }
     }
 
-    suspend fun listBackupFiles(accessToken: String): Result<List<DriveBackupFile>> = withContext(Dispatchers.IO) {
+    suspend fun listBackupFiles(
+        accessToken: String,
+        folderNameOverride: String? = null
+    ): Result<List<DriveBackupFile>> = withContext(Dispatchers.IO) {
         runCatching {
-            val folderId = findFolderId(accessToken) ?: return@runCatching emptyList()
+            val folderId = findFolderId(accessToken, folderNameOverride ?: BACKUP_FOLDER_NAME)
+                ?: return@runCatching emptyList()
             listFilesInFolderSync(accessToken, folderId, pageSize = 50)
         }
     }
@@ -521,8 +537,8 @@ object GoogleDriveBackupClient {
         }
     }
 
-    private fun findFolderId(accessToken: String): String? {
-        val escaped = BACKUP_FOLDER_NAME.replace("'", "\\'")
+    private fun findFolderId(accessToken: String, folderName: String = BACKUP_FOLDER_NAME): String? {
+        val escaped = folderName.replace("'", "\\'")
         val q = URLEncoder.encode("name = '$escaped' and mimeType = 'application/vnd.google-apps.folder' and trashed = false", "UTF-8")
         val endpoint = "$DRIVE_FILES_API?q=$q&fields=files(id,name)&pageSize=1"
         val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
@@ -577,6 +593,9 @@ object GoogleDriveBackupClient {
                 rawBody.contains("drive.googleapis.com", ignoreCase = true))
         ) {
             return "Google Cloud Console-এ Google Drive API চালু (Enable) করা নেই। অনুগ্রহ করে প্রজেক্টে Google Drive API Enable করুন।"
+        }
+        if (code == 403 && rawBody.contains("insufficient", ignoreCase = true)) {
+            return "Google Drive পড়ার অনুমতি মেলেনি — Cloud Console-এ drive.readonly স্কোপ যুক্ত করুন অথবা ফাইল থেকে রিস্টোর করুন।"
         }
         if (code == 401) {
             return "Google Drive অনুমোদনের মেয়াদ শেষ হয়েছে — পুনরায় সংযুক্ত করুন।"

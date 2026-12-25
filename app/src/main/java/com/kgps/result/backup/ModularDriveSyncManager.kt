@@ -73,7 +73,8 @@ data class RemoteDriveBackupDiscovery(
     val studentCount: Int,
     val chunkCount: Int,
     val remoteUpdatedAtMs: Long,
-    val latestFullBackupFile: DriveBackupFile?
+    val latestFullBackupFile: DriveBackupFile?,
+    val matchedFolderName: String = GoogleDriveBackupClient.BACKUP_FOLDER_NAME
 ) {
     val hasAnyBackup: Boolean get() = hasModularSync || hasFullBackup
 }
@@ -766,8 +767,36 @@ object ModularDriveSyncManager {
         )
     }
 
-    suspend fun discoverRemoteBackups(accessToken: String): Result<RemoteDriveBackupDiscovery> = runCatching {
-        val syncFolderId = GoogleDriveBackupClient.findSyncChunksFolder(accessToken).getOrNull()
+    suspend fun discoverLegacyOrCurrentBackups(accessToken: String): Result<RemoteDriveBackupDiscovery> = runCatching {
+        val candidates = listOf(
+            GoogleDriveBackupClient.LEGACY_BACKUP_FOLDER_NAME,
+            GoogleDriveBackupClient.BACKUP_FOLDER_NAME
+        )
+        var lastResult: RemoteDriveBackupDiscovery? = null
+        var firstError: Throwable? = null
+        for (folderName in candidates) {
+            val outcome = discoverRemoteBackups(accessToken, folderNameOverride = folderName)
+            outcome.onSuccess { res ->
+                if (res.hasAnyBackup) return@runCatching res
+                lastResult = res
+            }.onFailure { err ->
+                if (firstError == null) firstError = err
+            }
+        }
+        if (lastResult == null && firstError != null) throw firstError!!
+        lastResult ?: discoverRemoteBackups(accessToken).getOrThrow()
+    }
+
+    suspend fun discoverRemoteBackups(
+        accessToken: String,
+        folderNameOverride: String? = null
+    ): Result<RemoteDriveBackupDiscovery> = runCatching {
+        val targetFolder = folderNameOverride?.takeIf { it.isNotBlank() }
+            ?: GoogleDriveBackupClient.BACKUP_FOLDER_NAME
+        var firstError: Throwable? = null
+        val syncFolderId = GoogleDriveBackupClient.findSyncChunksFolder(accessToken, targetFolder)
+            .onFailure { if (firstError == null) firstError = it }
+            .getOrNull()
         var manifest: ModularSyncManifest? = null
         var chunkFileCount = 0
         if (syncFolderId != null) {
@@ -785,28 +814,40 @@ object ModularDriveSyncManager {
             }
         }
 
-        val fullBackups = GoogleDriveBackupClient.listBackupFiles(accessToken).getOrNull().orEmpty()
+        val fullBackups = GoogleDriveBackupClient.listBackupFiles(accessToken, targetFolder)
+            .onFailure { if (firstError == null) firstError = it }
+            .getOrNull().orEmpty()
             .filter { it.name.endsWith(".json", ignoreCase = true) }
         val latestFull = fullBackups.firstOrNull()
 
+        val hasModular = manifest != null || chunkFileCount > 0
+        val hasFull = latestFull != null
+        if (!hasModular && !hasFull && firstError != null) {
+            throw firstError!!
+        }
+
         RemoteDriveBackupDiscovery(
-            hasModularSync = manifest != null || chunkFileCount > 0,
-            hasFullBackup = latestFull != null,
+            hasModularSync = hasModular,
+            hasFullBackup = hasFull,
             schoolName = manifest?.schoolName.orEmpty(),
             schoolYear = manifest?.schoolYear.orEmpty(),
             studentCount = manifest?.studentCount ?: 0,
             chunkCount = chunkFileCount,
             remoteUpdatedAtMs = manifest?.updatedAtMs ?: 0L,
-            latestFullBackupFile = latestFull
+            latestFullBackupFile = latestFull,
+            matchedFolderName = targetFolder
         )
     }
 
     suspend fun restoreAllFromDrive(
         ctx: Context,
         userId: String,
-        accessToken: String
+        accessToken: String,
+        folderNameOverride: String? = null
     ): Result<RestoredSchoolSnapshot> = runCatching {
-        val syncFolderId = GoogleDriveBackupClient.findSyncChunksFolder(accessToken).getOrNull()
+        val targetFolder = folderNameOverride?.takeIf { it.isNotBlank() }
+            ?: GoogleDriveBackupClient.BACKUP_FOLDER_NAME
+        val syncFolderId = GoogleDriveBackupClient.findSyncChunksFolder(accessToken, targetFolder).getOrNull()
         val syncFiles = if (syncFolderId != null) {
             GoogleDriveBackupClient.listFilesInFolder(accessToken, syncFolderId, pageSize = 200).getOrNull().orEmpty()
         } else emptyList()
@@ -827,7 +868,7 @@ object ModularDriveSyncManager {
         }
 
         // Fallback to top-level full JSON backup if modular sync chunks don't exist yet
-        val fullBackups = GoogleDriveBackupClient.listBackupFiles(accessToken).getOrThrow()
+        val fullBackups = GoogleDriveBackupClient.listBackupFiles(accessToken, targetFolder).getOrThrow()
             .filter { it.name.endsWith(".json", ignoreCase = true) }
         val targetFull = fullBackups.firstOrNull { it.name.contains("_full_", ignoreCase = true) }
             ?: fullBackups.firstOrNull()

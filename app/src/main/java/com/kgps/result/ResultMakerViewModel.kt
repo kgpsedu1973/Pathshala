@@ -218,7 +218,10 @@ data class StartupDriveRestorePromptState(
     val discovery: RemoteDriveBackupDiscovery? = null,
     val needsDriveConsentFirst: Boolean = false,
     val busy: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    val selectedSourceEmail: String = "",
+    val matchedFolderName: String = "",
+    val statusText: String? = null
 )
 
 data class BulkSheetUiState(
@@ -303,7 +306,9 @@ class ResultMakerViewModel(
         data object PhotoImportFromDrive : PendingDriveAction
         data object OpenPhotoArchive : PendingDriveAction
         data object CheckStartupRestore : PendingDriveAction
+        data class CheckLegacyDriveMigration(val email: String) : PendingDriveAction
         data object RestoreAllFromDrive : PendingDriveAction
+        data class RestoreLegacyDriveMigration(val email: String, val folderName: String) : PendingDriveAction
         data object ListFiles : PendingDriveAction
         data class RestoreFile(val fileId: String) : PendingDriveAction
         data object SyncRawImportBackup : PendingDriveAction
@@ -3745,6 +3750,15 @@ class ResultMakerViewModel(
                                 discovery = discovery,
                                 needsDriveConsentFirst = false,
                                 busy = false,
+                                error = null,
+                                matchedFolderName = discovery.matchedFolderName
+                            )
+                        } else if (isBlankSeedInstall) {
+                            autoBackupManager.setRestoreGuardPending(true)
+                            _startupDriveRestorePrompt.value = StartupDriveRestorePromptState(
+                                discovery = null,
+                                needsDriveConsentFirst = true,
+                                busy = false,
                                 error = null
                             )
                         } else {
@@ -3774,8 +3788,52 @@ class ResultMakerViewModel(
         }
     }
 
+    fun selectMigrationSourceEmail(email: String) {
+        val clean = email.trim()
+        if (clean.isBlank()) return
+        _startupDriveRestorePrompt.value = StartupDriveRestorePromptState(
+            discovery = null,
+            needsDriveConsentFirst = true,
+            busy = true,
+            error = null,
+            selectedSourceEmail = clean,
+            statusText = "$clean থেকে ব্যাকআপ খোঁজা হচ্ছে..."
+        )
+        viewModelScope.launch {
+            when (val auth = GoogleDriveBackupClient.authorizeDrive(
+                context = appContext,
+                accountEmail = clean,
+                readOnlyLegacy = true
+            )) {
+                is DriveAuthOutcome.Authorized -> {
+                    discoverDriveForStartupPromptWithToken(
+                        accessToken = auth.accessToken,
+                        legacyMode = true,
+                        sourceEmail = clean
+                    )
+                }
+                is DriveAuthOutcome.NeedsConsent -> {
+                    _pendingDriveAction.value = PendingDriveAction.CheckLegacyDriveMigration(clean)
+                    _pendingDriveConsent.value = auth.intentSender
+                }
+                is DriveAuthOutcome.Failed -> {
+                    _startupDriveRestorePrompt.update {
+                        it?.copy(busy = false, statusText = null, error = auth.message)
+                    }
+                }
+            }
+        }
+    }
+
     fun confirmStartupDriveConsentCheck() {
-        _startupDriveRestorePrompt.update { it?.copy(busy = true, error = null) }
+        val selectedEmail = _startupDriveRestorePrompt.value?.selectedSourceEmail?.trim().orEmpty()
+        if (selectedEmail.isNotBlank()) {
+            selectMigrationSourceEmail(selectedEmail)
+            return
+        }
+        _startupDriveRestorePrompt.update {
+            it?.copy(busy = true, error = null, statusText = "Google Drive যাচাই হচ্ছে...")
+        }
         viewModelScope.launch {
             when (val auth = GoogleDriveBackupClient.authorizeDrive(appContext)) {
                 is DriveAuthOutcome.Authorized -> {
@@ -3787,32 +3845,60 @@ class ResultMakerViewModel(
                 }
                 is DriveAuthOutcome.Failed -> {
                     _startupDriveRestorePrompt.update {
-                        it?.copy(busy = false, error = auth.message)
+                        it?.copy(busy = false, statusText = null, error = auth.message)
                     }
                 }
             }
         }
     }
 
-    private suspend fun discoverDriveForStartupPromptWithToken(accessToken: String) {
-        ModularDriveSyncManager.discoverRemoteBackups(accessToken)
+    private suspend fun discoverDriveForStartupPromptWithToken(
+        accessToken: String,
+        legacyMode: Boolean = false,
+        sourceEmail: String = ""
+    ) {
+        val result = if (legacyMode) {
+            ModularDriveSyncManager.discoverLegacyOrCurrentBackups(accessToken)
+        } else {
+            ModularDriveSyncManager.discoverRemoteBackups(accessToken)
+        }
+        result
             .onSuccess { discovery ->
                 if (discovery.hasAnyBackup) {
                     _startupDriveRestorePrompt.value = StartupDriveRestorePromptState(
                         discovery = discovery,
                         needsDriveConsentFirst = false,
                         busy = false,
-                        error = null
+                        error = null,
+                        selectedSourceEmail = sourceEmail,
+                        matchedFolderName = discovery.matchedFolderName
                     )
+                } else if (legacyMode) {
+                    _startupDriveRestorePrompt.update {
+                        StartupDriveRestorePromptState(
+                            discovery = null,
+                            needsDriveConsentFirst = true,
+                            busy = false,
+                            selectedSourceEmail = sourceEmail,
+                            error = "${sourceEmail.ifBlank { "নির্বাচিত ইমেইলের" }} Google Drive-এ \"Result Maker Backups\" বা \"PathShala Backups\" ফোল্ডারে কোনো ব্যাকআপ পাওয়া যায়নি। অন্য ইমেইল বেছে নিয়ে আবার চেষ্টা করুন।"
+                        )
+                    }
                 } else {
-                    _startupDriveRestorePrompt.value = null
-                    markStartupRestoreChecked()
-                    showMessage("Google Drive-এ কোনো পূর্বের ব্যাকআপ পাওয়া যায়নি — নতুন করে শুরু করা হয়েছে")
+                    _startupDriveRestorePrompt.value = StartupDriveRestorePromptState(
+                        discovery = null,
+                        needsDriveConsentFirst = true,
+                        busy = false,
+                        error = "বর্তমান অ্যাকাউন্টে কোনো ব্যাকআপ পাওয়া যায়নি। পুরোনো অ্যাপের ডেটা অন্য ইমেইলে থাকলে নিচ থেকে আগের ইমেইল নির্বাচন করুন।"
+                    )
                 }
             }
             .onFailure { err ->
                 _startupDriveRestorePrompt.update {
-                    it?.copy(busy = false, error = err.localizedMessage ?: "Google Drive পরীক্ষা করা যায়নি")
+                    it?.copy(
+                        busy = false,
+                        statusText = null,
+                        error = err.localizedMessage ?: "Google Drive পরীক্ষা করা যায়নি"
+                    )
                 }
             }
     }
@@ -3822,7 +3908,10 @@ class ResultMakerViewModel(
         markStartupRestoreChecked()
     }
 
-    private suspend fun applyRestoredSnapshot(snapshot: RestoredSchoolSnapshot): Result<Unit> {
+    private suspend fun applyRestoredSnapshot(
+        snapshot: RestoredSchoolSnapshot,
+        clearStartupPrompt: Boolean = true
+    ): Result<Unit> {
         val school = activeSchool.value ?: return Result.failure(IllegalStateException("সক্রিয় বিদ্যালয় পাওয়া যায়নি"))
         val prevList = students.value
         relockArchivedYears()
@@ -3876,8 +3965,10 @@ class ResultMakerViewModel(
             }
         }
         onUiFontsChanged()
-        markStartupRestoreChecked()
-        _startupDriveRestorePrompt.value = null
+        if (clearStartupPrompt) {
+            markStartupRestoreChecked()
+            _startupDriveRestorePrompt.value = null
+        }
         return Result.success(Unit)
     }
 
@@ -4177,20 +4268,43 @@ class ResultMakerViewModel(
     }
 
     fun restoreAllFromDriveNow() {
-        _startupDriveRestorePrompt.update { it?.copy(busy = true, error = null) }
+        val currentPrompt = _startupDriveRestorePrompt.value
+        val sourceEmail = currentPrompt?.selectedSourceEmail?.trim().orEmpty()
+        val matchedFolder = currentPrompt?.matchedFolderName?.trim().orEmpty()
+        _startupDriveRestorePrompt.update {
+            it?.copy(busy = true, error = null, statusText = "ডেটা ও ছবি রিস্টোরের প্রস্তুতি চলছে...")
+        }
         viewModelScope.launch {
             _driveFilesLoading.value = true
             try {
-                when (val auth = GoogleDriveBackupClient.authorizeDrive(appContext)) {
+                val auth = if (sourceEmail.isNotBlank()) {
+                    GoogleDriveBackupClient.authorizeDrive(
+                        context = appContext,
+                        accountEmail = sourceEmail,
+                        readOnlyLegacy = true
+                    )
+                } else {
+                    GoogleDriveBackupClient.authorizeDrive(appContext)
+                }
+                when (auth) {
                     is DriveAuthOutcome.Authorized -> {
-                        executeRestoreAllFromDriveWithToken(auth.accessToken)
+                        executeRestoreAllFromDriveWithToken(
+                            accessToken = auth.accessToken,
+                            folderNameOverride = matchedFolder.takeIf { it.isNotBlank() }
+                        )
                     }
                     is DriveAuthOutcome.NeedsConsent -> {
-                        _pendingDriveAction.value = PendingDriveAction.RestoreAllFromDrive
+                        _pendingDriveAction.value = if (sourceEmail.isNotBlank()) {
+                            PendingDriveAction.RestoreLegacyDriveMigration(sourceEmail, matchedFolder)
+                        } else {
+                            PendingDriveAction.RestoreAllFromDrive
+                        }
                         _pendingDriveConsent.value = auth.intentSender
                     }
                     is DriveAuthOutcome.Failed -> {
-                        _startupDriveRestorePrompt.update { it?.copy(busy = false, error = auth.message) }
+                        _startupDriveRestorePrompt.update {
+                            it?.copy(busy = false, statusText = null, error = auth.message)
+                        }
                         showMessage(auth.message)
                     }
                 }
@@ -4200,31 +4314,52 @@ class ResultMakerViewModel(
         }
     }
 
-    private suspend fun executeRestoreAllFromDriveWithToken(accessToken: String) {
+    private suspend fun executeRestoreAllFromDriveWithToken(
+        accessToken: String,
+        folderNameOverride: String? = null
+    ) {
+        _startupDriveRestorePrompt.update {
+            it?.copy(busy = true, error = null, statusText = "ডেটা ও সেটিংস ডাউনলোড হচ্ছে...")
+        }
         val res = withContext(Dispatchers.IO) {
-            ModularDriveSyncManager.restoreAllFromDrive(appContext, currentUserId, accessToken)
+            ModularDriveSyncManager.restoreAllFromDrive(
+                ctx = appContext,
+                userId = currentUserId,
+                accessToken = accessToken,
+                folderNameOverride = folderNameOverride
+            )
         }
         res.onSuccess { snapshot ->
-            applyRestoredSnapshot(snapshot)
+            applyRestoredSnapshot(snapshot, clearStartupPrompt = false)
                 .onSuccess {
-                    val photoOutcome = autoBackupManager.importPhotosWithToken(
+                    _startupDriveRestorePrompt.update {
+                        it?.copy(busy = true, error = null, statusText = "শিক্ষার্থীদের ছবি ডাউনলোড হচ্ছে...")
+                    }
+                    val photoResult = autoBackupManager.importPhotosWithToken(
                         accessToken = accessToken,
                         students = snapshot.students,
                         settings = snapshot.settings,
-                        silent = true
-                    ).getOrNull()
-                    val downloadedPhotos = photoOutcome?.downloadedCount ?: 0
-                    val photoNote = if (downloadedPhotos > 0) " · ${bn(downloadedPhotos.toString())}টি ছবি" else ""
+                        silent = true,
+                        folderNameOverride = folderNameOverride
+                    )
+                    val downloadedPhotos = photoResult.getOrNull()?.downloadedCount ?: 0
+                    val photoNote = when {
+                        downloadedPhotos > 0 -> " · ${bn(downloadedPhotos.toString())}টি ছবি"
+                        photoResult.isFailure -> " (ছবি ডাউনলোডে সমস্যা হয়েছে)"
+                        else -> ""
+                    }
+                    markStartupRestoreChecked()
+                    _startupDriveRestorePrompt.value = null
                     showMessage("রিস্টোর সম্পন্ন (${snapshot.sourceLabel} · ${bn(snapshot.students.size.toString())} জন শিক্ষার্থী$photoNote)")
                 }
                 .onFailure { err ->
                     val msg = friendlyFirestoreErrorMessage(err)
-                    _startupDriveRestorePrompt.update { it?.copy(busy = false, error = msg) }
+                    _startupDriveRestorePrompt.update { it?.copy(busy = false, statusText = null, error = msg) }
                     showMessage(msg)
                 }
         }.onFailure { err ->
             val msg = err.localizedMessage ?: "Google Drive থেকে রিস্টোর করা যায়নি"
-            _startupDriveRestorePrompt.update { it?.copy(busy = false, error = msg) }
+            _startupDriveRestorePrompt.update { it?.copy(busy = false, statusText = null, error = msg) }
             showMessage(msg)
         }
     }
@@ -4924,7 +5059,8 @@ class ResultMakerViewModel(
         viewModelScope.launch {
             if (pendingAction is PendingDriveAction.ListFiles ||
                 pendingAction is PendingDriveAction.RestoreFile ||
-                pendingAction is PendingDriveAction.RestoreAllFromDrive
+                pendingAction is PendingDriveAction.RestoreAllFromDrive ||
+                pendingAction is PendingDriveAction.RestoreLegacyDriveMigration
             ) {
                 _driveFilesLoading.value = true
             }
@@ -4935,8 +5071,24 @@ class ResultMakerViewModel(
                             is PendingDriveAction.CheckStartupRestore -> {
                                 discoverDriveForStartupPromptWithToken(outcome.accessToken)
                             }
+                            is PendingDriveAction.CheckLegacyDriveMigration -> {
+                                discoverDriveForStartupPromptWithToken(
+                                    accessToken = outcome.accessToken,
+                                    legacyMode = true,
+                                    sourceEmail = pendingAction.email
+                                )
+                            }
                             is PendingDriveAction.RestoreAllFromDrive -> {
-                                executeRestoreAllFromDriveWithToken(outcome.accessToken)
+                                executeRestoreAllFromDriveWithToken(
+                                    accessToken = outcome.accessToken,
+                                    folderNameOverride = _startupDriveRestorePrompt.value?.matchedFolderName?.takeIf { it.isNotBlank() }
+                                )
+                            }
+                            is PendingDriveAction.RestoreLegacyDriveMigration -> {
+                                executeRestoreAllFromDriveWithToken(
+                                    accessToken = outcome.accessToken,
+                                    folderNameOverride = pendingAction.folderName.takeIf { it.isNotBlank() }
+                                )
                             }
                             is PendingDriveAction.ModularSyncNow -> {
                                 val school = activeSchool.value ?: return@launch

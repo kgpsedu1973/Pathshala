@@ -2,6 +2,7 @@
 
 package com.kgps.result
 
+import android.accounts.AccountManager
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.os.Build
@@ -630,6 +631,14 @@ private fun AuthenticatedWorkspaceHost(
     }
 
     val startupDriveRestorePrompt by vm.startupDriveRestorePrompt.collectAsStateWithLifecycle()
+    val legacyAccountPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val email = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)?.trim().orEmpty()
+        if (result.resultCode == android.app.Activity.RESULT_OK && email.isNotBlank()) {
+            vm.selectMigrationSourceEmail(email)
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
         when (val state = sessionState) {
@@ -750,9 +759,17 @@ private fun AuthenticatedWorkspaceHost(
                 },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (prompt.selectedSourceEmail.isNotBlank()) {
+                            Text(
+                                text = "নির্বাচিত পুরোনো ইমেইল: ${prompt.selectedSourceEmail}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TealDark
+                            )
+                        }
                         if (prompt.needsDriveConsentFirst) {
                             Text(
-                                text = "নতুন ডিভাইস বা নতুন ইনস্টল শনাক্ত হয়েছে। আপনার Google Drive-এ আগের বিদ্যালয়ের ডেটা বা ব্যাকআপ আছে কি না তা খুঁজতে অনুমতি দিন।",
+                                text = "নতুন ডিভাইস বা নতুন ইনস্টল শনাক্ত হয়েছে। বর্তমান Google Drive যাচাই করুন অথবা আগের অ্যাপের ইমেইল নির্বাচন করে ফটোসহ সব ডেটা ফিরিয়ে আনুন। (শুধু প্রথমবার রিস্টোর পর্যন্ত এটি দেখাবে)",
                                 fontSize = 13.sp,
                                 color = SlateText
                             )
@@ -761,6 +778,9 @@ private fun AuthenticatedWorkspaceHost(
                             if (discovery != null) {
                                 Text(
                                     text = buildString {
+                                        if (prompt.matchedFolderName.isNotBlank()) {
+                                            append("ফোল্ডার: ${prompt.matchedFolderName}\n")
+                                        }
                                         if (discovery.schoolName.isNotBlank()) {
                                             append("বিদ্যালয়: ${discovery.schoolName}\n")
                                         }
@@ -782,11 +802,45 @@ private fun AuthenticatedWorkspaceHost(
                                 )
                             }
                             Text(
-                                text = "আগের তথ্য ফিরিয়ে আনতে \"রিস্টোর করুন\" চাপুন। ডিভাইস পরিবর্তন করলেও পুরোনো ডিভাইসের কোনো ব্যাকআপ মুছে ফেলা হবে না।",
+                                text = "আগের তথ্য ও শিক্ষার্থীদের ছবি ফিরিয়ে আনতে নিচের বোতামটি চাপুন। একবার রিস্টোর সম্পন্ন হলে এই অপশনটি স্বয়ংক্রিয়ভাবে বন্ধ হয়ে যাবে।",
                                 fontSize = 12.sp,
                                 color = SlateMuted
                             )
                         }
+                        OutlinedButton(
+                            onClick = {
+                                @Suppress("DEPRECATION")
+                                val intent = AccountManager.newChooseAccountIntent(
+                                    null,
+                                    null,
+                                    arrayOf("com.google"),
+                                    null,
+                                    null,
+                                    null,
+                                    null
+                                )
+                                legacyAccountPickerLauncher.launch(intent)
+                            },
+                            enabled = !prompt.busy,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("startup_drive_pick_old_email_btn")
+                        ) {
+                            Text(
+                                text = if (prompt.selectedSourceEmail.isNotBlank()) {
+                                    "ইমেইল পরিবর্তন করুন"
+                                } else {
+                                    "আগের ইমেইল নির্বাচন করুন"
+                                },
+                                fontSize = 13.sp
+                            )
+                        }
+                        Text(
+                            text = "অন্য ইমেইল থেকে পুরোনো ব্যাকআপ ও ছবি আনতে drive.readonly (শুধু পড়ার) অনুমতি লাগবে।",
+                            fontSize = 11.sp,
+                            color = SlateMuted
+                        )
                         if (!prompt.error.isNullOrBlank()) {
                             Text(
                                 text = prompt.error,
@@ -800,7 +854,11 @@ private fun AuthenticatedWorkspaceHost(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = TealPrimary)
-                                Text("Google Drive যাচাই ও রিস্টোর হচ্ছে...", fontSize = 12.sp, color = TealDark)
+                                Text(
+                                    text = prompt.statusText ?: "Google Drive যাচাই ও রিস্টোর হচ্ছে...",
+                                    fontSize = 12.sp,
+                                    color = TealDark
+                                )
                             }
                         }
                     }
@@ -815,10 +873,12 @@ private fun AuthenticatedWorkspaceHost(
                             }
                         },
                         enabled = !prompt.busy,
-                        modifier = Modifier.testTag("startup_drive_restore_confirm_btn")
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("startup_drive_restore_confirm_btn")
                     ) {
                         Text(
-                            if (prompt.needsDriveConsentFirst) "Drive খুঁজুন" else "রিস্টোর করুন"
+                            if (prompt.needsDriveConsentFirst) "Drive খুঁজুন" else "সব ডেটা ও ছবি আনুন"
                         )
                     }
                 },
@@ -826,7 +886,9 @@ private fun AuthenticatedWorkspaceHost(
                     TextButton(
                         onClick = { vm.dismissStartupRestoreAndKeepCurrent() },
                         enabled = !prompt.busy,
-                        modifier = Modifier.testTag("startup_drive_restore_dismiss_btn")
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("startup_drive_restore_dismiss_btn")
                     ) {
                         Text("পরে করব")
                     }
