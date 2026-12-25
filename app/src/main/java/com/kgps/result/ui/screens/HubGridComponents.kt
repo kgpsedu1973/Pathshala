@@ -76,8 +76,8 @@ data class HubBottomTabSpec(
 )
 
 /**
- * Large 2-column grid anchored toward the bottom (thumb zone) so tools are effortless
- * to reach one-handed, even when fewer items leave calm breathing room at the top.
+ * Large 2-column grid centered vertically on screen while remaining scrollable
+ * on shorter displays with clearance above the bottom sub-tab bar.
  */
 @Composable
 fun HubThumbZoneTwoColGrid(
@@ -95,7 +95,7 @@ fun HubThumbZoneTwoColGrid(
         modifier = modifier
             .fillMaxSize()
             .background(SlateBg),
-        contentAlignment = Alignment.BottomCenter
+        contentAlignment = Alignment.Center
     ) {
         Column(
             modifier = Modifier
@@ -103,7 +103,7 @@ fun HubThumbZoneTwoColGrid(
                 .fillMaxSize()
                 .verticalScroll(scrollState)
                 .padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = bottomPaddingDp.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom)
+            verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)
         ) {
             if (showPrintPermissionBanner) {
                 Surface(
