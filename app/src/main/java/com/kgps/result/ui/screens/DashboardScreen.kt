@@ -268,110 +268,26 @@ fun DashboardScreen(
         else -> "চূড়ান্ত মূল্যায়ন"
     }
 
-    val allToolSpecs = remember(
+    val dailyQuickTools = remember(
         permissions,
-        canScanSheet,
-        onBatchEdit,
-        onAiScan,
-        onOpenBirthCertScan,
-        onOpenBlankSheetPdf,
-        onOpenSeatPlanPdf,
-        onOpenTabulationPdf,
-        onOpenAdmitCardPdf,
-        onOpenTestimonialPdf,
+        onOpenAttendance,
         onOpenMonthlyReturnPdf,
-        onOpenChildSurvey
+        onOpenAgeCalculator
     ) {
         buildList {
+            add(
+                QuickToolSpec(
+                    id = DashboardQuickToolId.ATTENDANCE,
+                    icon = Icons.AutoMirrored.Rounded.FactCheck,
+                    shortTitle = "দৈনিক হাজিরা",
+                    title = "হাজিরা ও মাসিক প্রতিবেদন",
+                    subtitle = "দৈনিক উপস্থিতি, গড় ও PDF",
+                    tint = EmeraldGrade,
+                    testTag = "dash_attendance_btn",
+                    onClick = onOpenAttendance
+                )
+            )
             if (permissions.canExportPdf) {
-                add(
-                    QuickToolSpec(
-                        id = DashboardQuickToolId.TABULATION_PDF,
-                        icon = Icons.Rounded.TableView,
-                        shortTitle = "ফলাফল টেবিল",
-                        title = "ফলাফল টেবিল",
-                        subtitle = "ট্যাবুলেশন PDF",
-                        tint = IndigoOffice,
-                        testTag = "dash_tabulation_pdf_btn",
-                        onClick = onOpenTabulationPdf
-                    )
-                )
-                add(
-                    QuickToolSpec(
-                        id = DashboardQuickToolId.ADMIT_CARD_PDF,
-                        icon = Icons.Rounded.Badge,
-                        shortTitle = "প্রবেশপত্র",
-                        title = "প্রবেশপত্র",
-                        subtitle = "রুটিনসহ Admit",
-                        tint = IndigoOffice,
-                        testTag = "dash_admit_card_pdf_btn",
-                        onClick = onOpenAdmitCardPdf
-                    )
-                )
-                add(
-                    QuickToolSpec(
-                        id = DashboardQuickToolId.BLANK_SHEET_PDF,
-                        icon = Icons.Rounded.TableChart,
-                        shortTitle = "ফাঁকা ফর্ম",
-                        title = "ফাঁকা ফর্ম PDF",
-                        subtitle = "হাতে লেখার শিট",
-                        tint = TealDark,
-                        testTag = "dash_blank_sheet_pdf_btn",
-                        onClick = onOpenBlankSheetPdf
-                    )
-                )
-            }
-            if (canScanSheet) {
-                add(
-                    QuickToolSpec(
-                        id = DashboardQuickToolId.AI_SCAN,
-                        icon = Icons.Rounded.DocumentScanner,
-                        shortTitle = "AI স্ক্যান",
-                        title = "AI ছবি স্ক্যান",
-                        subtitle = "নম্বরপত্র স্ক্যান",
-                        tint = EmeraldGrade,
-                        testTag = "dash_ai_scan_btn",
-                        onClick = onAiScan
-                    )
-                )
-            }
-            if (permissions.canExportPdf) {
-                add(
-                    QuickToolSpec(
-                        id = DashboardQuickToolId.REPORT_CARD,
-                        icon = Icons.Rounded.LibraryBooks,
-                        shortTitle = "রিপোর্ট কার্ড",
-                        title = "রিপোর্ট কার্ড",
-                        subtitle = "ব্যাচ ও সব শ্রেণির PDF",
-                        tint = AmberNotice,
-                        testTag = "dash_batch_print_btn",
-                        onClick = { showBatchDialog = true }
-                    )
-                )
-                add(
-                    QuickToolSpec(
-                        id = DashboardQuickToolId.SEAT_PLAN_PDF,
-                        icon = Icons.Rounded.EventSeat,
-                        shortTitle = "আসন বিন্যাস",
-                        title = "আসন বিন্যাস",
-                        subtitle = "সিট প্ল্যান PDF",
-                        tint = SkyInfo,
-                        testTag = "dash_seat_plan_pdf_btn",
-                        onClick = onOpenSeatPlanPdf
-                    )
-                )
-                add(
-                    QuickToolSpec(
-                        id = DashboardQuickToolId.TESTIMONIAL_PDF,
-                        icon = Icons.Rounded.WorkspacePremium,
-                        shortTitle = "প্রশংসাপত্র",
-                        title = "প্রশংসাপত্র মেকার",
-                        subtitle = "প্রশংসাপত্র ও প্রত্যয়ন",
-                        tint = EmeraldGrade,
-                        testTag = "dash_testimonial_pdf_btn",
-                        onClick = onOpenTestimonialPdf
-                    )
-                )
                 add(
                     QuickToolSpec(
                         id = DashboardQuickToolId.MONTHLY_RETURN_PDF,
@@ -385,73 +301,11 @@ fun DashboardScreen(
                     )
                 )
             }
-            if (permissions.canManageStudents) {
-                add(
-                    QuickToolSpec(
-                        id = DashboardQuickToolId.BATCH_EDIT,
-                        icon = Icons.Rounded.EditNote,
-                        shortTitle = "ব্যাচ আপডেট",
-                        title = "ব্যাচ আপডেট",
-                        subtitle = "একসাথে তথ্য",
-                        tint = SkyInfo,
-                        testTag = "dash_batch_edit_btn",
-                        onClick = onBatchEdit
-                    )
-                )
-                add(
-                    QuickToolSpec(
-                        id = DashboardQuickToolId.DATA_IMPORT,
-                        icon = Icons.Rounded.UploadFile,
-                        shortTitle = "তথ্য ইমপোর্ট",
-                        title = "তথ্য ইমপোর্ট",
-                        subtitle = "CSV ও বেসিক প্রোফাইল",
-                        tint = TealPrimary,
-                        testTag = "dash_import_tools_btn",
-                        onClick = { showImportChooserDialog = true }
-                    )
-                )
-                add(
-                    QuickToolSpec(
-                        id = DashboardQuickToolId.BIRTH_CERT_SCAN,
-                        icon = Icons.Rounded.QrCodeScanner,
-                        shortTitle = "জন্ম নিবন্ধন",
-                        title = "জন্ম নিবন্ধন স্ক্যান",
-                        subtitle = "সনদ থেকে শিক্ষার্থী যোগ",
-                        tint = SkyInfo,
-                        testTag = "dash_birth_cert_scan_btn",
-                        onClick = onOpenBirthCertScan
-                    )
-                )
-            }
-            add(
-                QuickToolSpec(
-                    id = DashboardQuickToolId.CHILD_SURVEY,
-                    icon = Icons.Rounded.FamilyRestroom,
-                    shortTitle = "শিশু জরিপ",
-                    title = "শিশু জরিপ ও খানা",
-                    subtitle = "বার্ষিক জরিপ ও সরকারি ছক",
-                    tint = TealPrimary,
-                    testTag = "dash_child_survey_btn",
-                    onClick = onOpenChildSurvey
-                )
-            )
-            add(
-                QuickToolSpec(
-                    id = DashboardQuickToolId.ATTENDANCE,
-                    icon = Icons.AutoMirrored.Rounded.FactCheck,
-                    shortTitle = "দৈনিক হাজিরা",
-                    title = "হাজিরা ও মাসিক প্রতিবেদন",
-                    subtitle = "দৈনিক উপস্থিতি, গড় ও PDF",
-                    tint = EmeraldGrade,
-                    testTag = "dash_attendance_btn",
-                    onClick = onOpenAttendance
-                )
-            )
             add(
                 QuickToolSpec(
                     id = DashboardQuickToolId.AGE_CALCULATOR,
                     icon = Icons.Rounded.DateRange,
-                    shortTitle = "বয়স হিসাব",
+                    shortTitle = "বয়স ক্যালকুলেটর",
                     title = "বয়স ও তারিখ ক্যালকুলেটর",
                     subtitle = "বয়স, তুলনা ও তারিখ ব্যবধান",
                     tint = TealPrimary,
@@ -460,16 +314,6 @@ fun DashboardScreen(
                 )
             )
         }
-    }
-
-    val (primaryTools, moreTools) = remember(allToolSpecs, sessionToolUsageStats) {
-        val specMap = allToolSpecs.associateBy { it.id }
-        val (topIds, restIds) = partitionQuickTools(
-            availableIds = allToolSpecs.map { it.id },
-            stats = sessionToolUsageStats,
-            primaryLimit = 4
-        )
-        topIds.mapNotNull { specMap[it] } to restIds.mapNotNull { specMap[it] }
     }
 
     val handleToolClick: (QuickToolSpec) -> Unit = { spec ->
@@ -564,11 +408,13 @@ fun DashboardScreen(
                         isRestricted = isRestricted,
                         permissionsSummary = permissions.summaryBn()
                     )
+                    TodayAttendanceSummaryCard(
+                        students = students,
+                        settings = settings,
+                        onOpenAttendance = onOpenAttendance
+                    )
                     QuickActionsCard(
-                        primaryTools = primaryTools,
-                        moreTools = moreTools,
-                        showMoreTools = showMoreTools,
-                        onToggleMore = { showMoreTools = !showMoreTools },
+                        primaryTools = dailyQuickTools,
                         onOpenOfficeHub = onOpenOfficeHub,
                         onToolClick = handleToolClick
                     )
@@ -639,6 +485,14 @@ fun DashboardScreen(
                     )
                 }
 
+                item(key = "today_attendance") {
+                    TodayAttendanceSummaryCard(
+                        students = students,
+                        settings = settings,
+                        onOpenAttendance = onOpenAttendance
+                    )
+                }
+
                 if (visibleClasses.isEmpty()) {
                     item(key = "no_class_access") {
                         NoClassAccessCard()
@@ -648,10 +502,7 @@ fun DashboardScreen(
 
                 item(key = "quick_tools") {
                     QuickActionsCard(
-                        primaryTools = primaryTools,
-                        moreTools = moreTools,
-                        showMoreTools = showMoreTools,
-                        onToggleMore = { showMoreTools = !showMoreTools },
+                        primaryTools = dailyQuickTools,
                         onOpenOfficeHub = onOpenOfficeHub,
                         onToolClick = handleToolClick
                     )
@@ -1198,9 +1049,6 @@ private data class QuickToolSpec(
 @Composable
 private fun QuickActionsCard(
     primaryTools: List<QuickToolSpec>,
-    moreTools: List<QuickToolSpec>,
-    showMoreTools: Boolean,
-    onToggleMore: () -> Unit,
     onOpenOfficeHub: () -> Unit,
     onToolClick: (QuickToolSpec) -> Unit
 ) {
@@ -1225,7 +1073,7 @@ private fun QuickActionsCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "দ্রুত কাজ",
+                        text = "দ্রুত টুলস",
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.5.sp,
                         color = SlateText
@@ -1234,102 +1082,56 @@ private fun QuickActionsCard(
                         color = TealSoft,
                         shape = RoundedCornerShape(50)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = TealPrimary,
-                                modifier = Modifier.size(11.dp)
-                            )
-                            Text(
-                                text = "বেশি ব্যবহৃত",
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = TealDark
-                            )
-                        }
+                        Text(
+                            text = "দৈনিক",
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TealDark,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        )
                     }
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                Surface(
+                    onClick = onOpenOfficeHub,
+                    color = TealSoft,
+                    border = BorderStroke(1.dp, TealContainer),
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 36.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("dash_open_office_hub_btn")
                 ) {
-                    Surface(
-                        onClick = onOpenOfficeHub,
-                        color = TealSoft,
-                        border = BorderStroke(1.dp, TealContainer),
-                        shape = RoundedCornerShape(50),
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 32.dp)
-                            .testTag("dash_open_office_hub_btn")
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.AccountBalance,
-                                contentDescription = null,
-                                tint = TealDark,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Text(
-                                text = "অফিস হাব",
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = TealDark
-                            )
-                            Icon(
-                                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = TealDark,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    }
-
-                    if (moreTools.isNotEmpty()) {
-                        Surface(
-                            onClick = onToggleMore,
-                            color = if (showMoreTools) TealSoft else SlateBg,
-                            border = BorderStroke(1.dp, if (showMoreTools) TealContainer else SlateOutline),
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 32.dp)
-                                .testTag("dash_more_tools_toggle")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Text(
-                                    text = if (showMoreTools) "কম" else "আরও (${bn(moreTools.size.toString())})",
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (showMoreTools) TealDark else SlateText
-                                )
-                                Icon(
-                                    if (showMoreTools) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                    contentDescription = null,
-                                    tint = if (showMoreTools) TealDark else SlateMuted,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                        }
+                        Icon(
+                            Icons.Rounded.AccountBalance,
+                            contentDescription = null,
+                            tint = TealDark,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "সব টুলস (অফিস)",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TealDark
+                        )
+                        Icon(
+                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = TealDark,
+                            modifier = Modifier.size(14.dp)
+                        )
                     }
                 }
             }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 primaryTools.forEach { spec ->
                     PrimaryToolGridItem(
@@ -1337,38 +1139,6 @@ private fun QuickActionsCard(
                         onClick = { onToolClick(spec) },
                         modifier = Modifier.weight(1f)
                     )
-                }
-                if (primaryTools.size in 1 until 4) {
-                    repeat(4 - primaryTools.size) {
-                        Spacer(Modifier.weight(1f))
-                    }
-                }
-            }
-
-            AnimatedVisibility(
-                visible = showMoreTools && moreTools.isNotEmpty(),
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HorizontalDivider(color = SlateOutline.copy(alpha = 0.6f))
-                    moreTools.chunked(2).forEach { rowItems ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            rowItems.forEach { spec ->
-                                SecondaryToolTile(
-                                    spec = spec,
-                                    onClick = { onToolClick(spec) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            if (rowItems.size == 1) {
-                                Spacer(Modifier.weight(1f))
-                            }
-                        }
-                    }
                 }
             }
         }

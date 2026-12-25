@@ -25,6 +25,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -76,6 +78,7 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.rounded.AccountBalance
@@ -90,6 +93,8 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.FactCheck
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LightMode
@@ -103,6 +108,9 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -203,6 +211,7 @@ import com.kgps.result.ui.screens.AcademicYearPromotionDialog
 import com.kgps.result.ui.screens.AdmitCardPdfScreen
 import com.kgps.result.ui.screens.AiAssistantScreen
 import com.kgps.result.ui.screens.AuthScreen
+import com.kgps.result.ui.screens.ExamHubScreen
 import com.kgps.result.ui.screens.OfficeHubScreen
 import com.kgps.result.ui.screens.BasicStudentImportDialog
 import com.kgps.result.ui.screens.BatchStudentEditDialog
@@ -341,9 +350,8 @@ private data class NavItem(
 private val PRIMARY_NAV_ITEMS = listOf(
     NavItem(NavSection.DASHBOARD, "হোম", Icons.Rounded.Home, Icons.Outlined.Home),
     NavItem(NavSection.ROSTER, "শিক্ষার্থী", Icons.Rounded.People, Icons.Outlined.People),
-    NavItem(NavSection.SHEET, "নম্বর", Icons.Rounded.EditNote, Icons.Outlined.EditNote),
-    NavItem(NavSection.OFFICE_HUB, "অফিস", Icons.Rounded.AccountBalance, Icons.Outlined.AccountBalance),
-    NavItem(NavSection.ASSISTANT, "AI সহায়ক", Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome)
+    NavItem(NavSection.SHEET, "পরীক্ষা", Icons.Rounded.FactCheck, Icons.Outlined.FactCheck),
+    NavItem(NavSection.OFFICE_HUB, "অফিস", Icons.Rounded.AccountBalance, Icons.Outlined.AccountBalance)
 )
 
 private fun isPreviewEmulator(): Boolean {
@@ -996,6 +1004,7 @@ fun ResultMakerWorkspace(
     val driveFilesLoading by vm.driveFilesLoading.collectAsStateWithLifecycle()
     val cls by vm.selectedClass.collectAsStateWithLifecycle()
     val section by vm.currentSection.collectAsStateWithLifecycle()
+    val aiStateHeader by vm.aiState.collectAsStateWithLifecycle()
     val editingStudent by vm.editingStudent.collectAsStateWithLifecycle()
     val studioStudentId by vm.studioStudentId.collectAsStateWithLifecycle()
     val csvImportState by vm.csvImportState.collectAsStateWithLifecycle()
@@ -1623,6 +1632,7 @@ fun ResultMakerWorkspace(
     val isAttendance = section == NavSection.ATTENDANCE
     val isAgeCalc = section == NavSection.AGE_CALC
     val isPersonalLedger = section == NavSection.PERSONAL_LEDGER
+    val isAssistant = section == NavSection.ASSISTANT
     var ageCalcNumeralMode by rememberSaveable { mutableStateOf(AgeCalcNumeralMode.BENGALI) }
     val secondaryTitle = when {
         isSettings -> if (showCollaborationUi) "সেটিংস, সদস্য ও ব্যাকআপ" else "সেটিংস ও ব্যাকআপ"
@@ -1638,23 +1648,54 @@ fun ResultMakerWorkspace(
         isAttendance -> "হাজিরা ও মাসিক উপস্থিতি"
         isAgeCalc -> "বয়স ও তারিখ ক্যালকুলেটর"
         isPersonalLedger -> "ব্যক্তিগত হিসাব খাতা"
+        isAssistant -> if (aiStateHeader.activeTab == 1) "নম্বরপত্র AI স্ক্যান" else "শিক্ষক চ্যাট"
         else -> null
     }
     val showPrimaryChrome = !isEditing && secondaryTitle == null
     val officeHubListState = rememberLazyListState()
     var rosterFabMenuExpanded by remember { mutableStateOf(false) }
+    var showTeacherChatFab by remember { mutableStateOf(true) }
+
+    val teacherChatFabScroll = remember {
+        var accumulatedDelta = 0f
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                val dy = consumed.y
+                if (kotlin.math.abs(dy) > 0.5f) {
+                    accumulatedDelta = if ((accumulatedDelta > 0f && dy > 0f) || (accumulatedDelta < 0f && dy < 0f)) {
+                        accumulatedDelta + dy
+                    } else {
+                        dy
+                    }
+                    if (accumulatedDelta < -22f) {
+                        showTeacherChatFab = false
+                        accumulatedDelta = 0f
+                    } else if (accumulatedDelta > 18f) {
+                        showTeacherChatFab = true
+                        accumulatedDelta = 0f
+                    }
+                }
+                return Offset.Zero
+            }
+        }
+    }
 
     LaunchedEffect(section, isEditing) {
+        showTeacherChatFab = true
         if (section != NavSection.ROSTER || isEditing) {
             rosterFabMenuExpanded = false
         }
     }
 
-    BackHandler(enabled = !isEditing && (section == NavSection.ROSTER || section == NavSection.SHEET || section == NavSection.OFFICE_HUB || section == NavSection.ASSISTANT)) {
+    BackHandler(enabled = !isEditing && (section == NavSection.ROSTER || section == NavSection.SHEET || section == NavSection.OFFICE_HUB)) {
         vm.navigate(NavSection.DASHBOARD)
     }
 
-    BackHandler(enabled = !isEditing && (section == NavSection.STUDIO || section == NavSection.BLANK_SHEET || section == NavSection.SEAT_PLAN || section == NavSection.TABULATION || section == NavSection.RESULT_SUMMARY || section == NavSection.TEMPLATE_MAKER || section == NavSection.ADMIT_CARD || section == NavSection.TESTIMONIAL || section == NavSection.MONTHLY_RETURN || section == NavSection.CHILD_SURVEY || section == NavSection.ATTENDANCE || section == NavSection.AGE_CALC || section == NavSection.PERSONAL_LEDGER || section == NavSection.SETTINGS)) {
+    BackHandler(enabled = !isEditing && (section == NavSection.STUDIO || section == NavSection.BLANK_SHEET || section == NavSection.SEAT_PLAN || section == NavSection.TABULATION || section == NavSection.RESULT_SUMMARY || section == NavSection.TEMPLATE_MAKER || section == NavSection.ADMIT_CARD || section == NavSection.TESTIMONIAL || section == NavSection.MONTHLY_RETURN || section == NavSection.CHILD_SURVEY || section == NavSection.ATTENDANCE || section == NavSection.AGE_CALC || section == NavSection.PERSONAL_LEDGER || section == NavSection.ASSISTANT || section == NavSection.SETTINGS)) {
         vm.navigateBackFromTool()
     }
 
@@ -1695,6 +1736,7 @@ fun ResultMakerWorkspace(
                             isChildSurvey -> "child_survey_back_btn"
                             isAttendance -> "attendance_back_btn"
                             isAgeCalc -> "age_calc_back_btn"
+                            isAssistant -> "assistant_back_btn"
                             else -> "settings_back_btn"
                         },
                         secondaryTrailingAction = if (isAgeCalc) {
@@ -1740,61 +1782,114 @@ fun ResultMakerWorkspace(
             floatingActionButton = {
                 val canAddStudent = permissions.canManageStudents && permissions.effectiveClasses().isNotEmpty()
                 val canBirthCertScan = permissions.canManageStudents
-                if (!isEditing && section == NavSection.ROSTER && (canAddStudent || canBirthCertScan)) {
-                    val fabRotation by animateFloatAsState(
-                        targetValue = if (rosterFabMenuExpanded) 45f else 0f,
-                        animationSpec = tween(200),
-                        label = "roster_fab_rotation"
-                    )
+                val showRosterAddFab = !isEditing && section == NavSection.ROSTER && (canAddStudent || canBirthCertScan)
+                val chatFabBottomPadding = when (section) {
+                    NavSection.DASHBOARD -> 64.dp
+                    NavSection.OFFICE_HUB -> 64.dp
+                    else -> 0.dp
+                }
+
+                if (showPrimaryChrome) {
                     Column(
                         horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(bottom = chatFabBottomPadding)
                     ) {
                         AnimatedVisibility(
-                            visible = rosterFabMenuExpanded,
-                            enter = expandVertically(tween(180)) + fadeIn(tween(150)),
-                            exit = shrinkVertically(tween(150)) + fadeOut(tween(120))
+                            visible = showTeacherChatFab && !rosterFabMenuExpanded,
+                            enter = scaleIn(tween(180)) + fadeIn(tween(160)),
+                            exit = scaleOut(tween(140)) + fadeOut(tween(120))
                         ) {
-                            Column(
-                                horizontalAlignment = Alignment.End,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                if (canBirthCertScan) {
-                                    RosterFabOptionItem(
-                                        label = "জন্ম নিবন্ধন",
-                                        icon = Icons.Rounded.QrCodeScanner,
-                                        testTag = "roster_fab_opt_birth_cert_scan",
-                                        onClick = {
-                                            rosterFabMenuExpanded = false
-                                            vm.openBirthCertScanner()
-                                        }
+                            if (showRosterAddFab) {
+                                SmallFloatingActionButton(
+                                    onClick = { vm.openAiChat() },
+                                    containerColor = IndigoOffice,
+                                    contentColor = Color.White,
+                                    shape = CircleShape,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("teacher_chat_fab")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Forum,
+                                        contentDescription = "শিক্ষক চ্যাট",
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
-                                if (canAddStudent) {
-                                    RosterFabOptionItem(
-                                        label = "নতুন শিক্ষার্থী",
-                                        icon = Icons.Rounded.PersonAdd,
-                                        testTag = "roster_fab_opt_new_student",
-                                        onClick = {
-                                            rosterFabMenuExpanded = false
-                                            vm.openNewStudentEditor(NavSection.ROSTER)
-                                        }
+                            } else {
+                                FloatingActionButton(
+                                    onClick = { vm.openAiChat() },
+                                    containerColor = IndigoOffice,
+                                    contentColor = Color.White,
+                                    shape = CircleShape,
+                                    modifier = Modifier.testTag("teacher_chat_fab")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Forum,
+                                        contentDescription = "শিক্ষক চ্যাট",
+                                        modifier = Modifier.size(24.dp)
                                     )
                                 }
                             }
                         }
 
-                        FloatingActionButton(
-                            onClick = { rosterFabMenuExpanded = !rosterFabMenuExpanded },
-                            containerColor = if (rosterFabMenuExpanded) TealContainer else TealPrimary,
-                            contentColor = if (rosterFabMenuExpanded) TealDark else Color.White,
-                            modifier = Modifier.testTag("roster_fab_menu")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = if (rosterFabMenuExpanded) "মেনু বন্ধ করুন" else "যোগ ও ইমপোর্ট মেনু",
-                                modifier = Modifier.rotate(fabRotation)
+                        if (showRosterAddFab) {
+                            val fabRotation by animateFloatAsState(
+                                targetValue = if (rosterFabMenuExpanded) 45f else 0f,
+                                animationSpec = tween(200),
+                                label = "roster_fab_rotation"
                             )
+                            Column(
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                AnimatedVisibility(
+                                    visible = rosterFabMenuExpanded,
+                                    enter = expandVertically(tween(180)) + fadeIn(tween(150)),
+                                    exit = shrinkVertically(tween(150)) + fadeOut(tween(120))
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.End,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        if (canBirthCertScan) {
+                                            RosterFabOptionItem(
+                                                label = "জন্ম নিবন্ধন",
+                                                icon = Icons.Rounded.QrCodeScanner,
+                                                testTag = "roster_fab_opt_birth_cert_scan",
+                                                onClick = {
+                                                    rosterFabMenuExpanded = false
+                                                    vm.openBirthCertScanner()
+                                                }
+                                            )
+                                        }
+                                        if (canAddStudent) {
+                                            RosterFabOptionItem(
+                                                label = "নতুন শিক্ষার্থী",
+                                                icon = Icons.Rounded.PersonAdd,
+                                                testTag = "roster_fab_opt_new_student",
+                                                onClick = {
+                                                    rosterFabMenuExpanded = false
+                                                    vm.openNewStudentEditor(NavSection.ROSTER)
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                FloatingActionButton(
+                                    onClick = { rosterFabMenuExpanded = !rosterFabMenuExpanded },
+                                    containerColor = if (rosterFabMenuExpanded) TealContainer else TealPrimary,
+                                    contentColor = if (rosterFabMenuExpanded) TealDark else Color.White,
+                                    modifier = Modifier.testTag("roster_fab_menu")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = if (rosterFabMenuExpanded) "মেনু বন্ধ করুন" else "যোগ ও ইমপোর্ট মেনু",
+                                        modifier = Modifier.rotate(fabRotation)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1811,7 +1906,23 @@ fun ResultMakerWorkspace(
                         ) {
                             PRIMARY_NAV_ITEMS.forEach { item ->
                                 val selected = section == item.section ||
-                                    (item.section == NavSection.OFFICE_HUB && section == NavSection.STUDIO)
+                                    (item.section == NavSection.SHEET && section in setOf(
+                                        NavSection.STUDIO,
+                                        NavSection.BLANK_SHEET,
+                                        NavSection.SEAT_PLAN,
+                                        NavSection.TABULATION,
+                                        NavSection.RESULT_SUMMARY,
+                                        NavSection.ADMIT_CARD
+                                    )) ||
+                                    (item.section == NavSection.OFFICE_HUB && section in setOf(
+                                        NavSection.MONTHLY_RETURN,
+                                        NavSection.TESTIMONIAL,
+                                        NavSection.CHILD_SURVEY,
+                                        NavSection.ATTENDANCE,
+                                        NavSection.AGE_CALC,
+                                        NavSection.PERSONAL_LEDGER,
+                                        NavSection.TEMPLATE_MAKER
+                                    ))
                                 NavigationBarItem(
                                     selected = selected,
                                     onClick = { vm.navigate(item.section) },
@@ -1856,7 +1967,23 @@ fun ResultMakerWorkspace(
                     NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
                         PRIMARY_NAV_ITEMS.forEach { item ->
                             val selected = section == item.section ||
-                                (item.section == NavSection.OFFICE_HUB && section == NavSection.STUDIO)
+                                (item.section == NavSection.SHEET && section in setOf(
+                                    NavSection.STUDIO,
+                                    NavSection.BLANK_SHEET,
+                                    NavSection.SEAT_PLAN,
+                                    NavSection.TABULATION,
+                                    NavSection.RESULT_SUMMARY,
+                                    NavSection.ADMIT_CARD
+                                )) ||
+                                (item.section == NavSection.OFFICE_HUB && section in setOf(
+                                    NavSection.MONTHLY_RETURN,
+                                    NavSection.TESTIMONIAL,
+                                    NavSection.CHILD_SURVEY,
+                                    NavSection.ATTENDANCE,
+                                    NavSection.AGE_CALC,
+                                    NavSection.PERSONAL_LEDGER,
+                                    NavSection.TEMPLATE_MAKER
+                                ))
                             NavigationRailItem(
                                 selected = selected,
                                 onClick = { vm.navigate(item.section) },
@@ -1903,7 +2030,12 @@ fun ResultMakerWorkspace(
                 }
 
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .nestedScroll(teacherChatFabScroll)
+                    ) {
                         val activeEdit = editingStudent
                         var lastEditingStudent by remember { mutableStateOf(activeEdit) }
                         if (activeEdit != null) {
@@ -1915,8 +2047,7 @@ fun ResultMakerWorkspace(
                                 NavSection.DASHBOARD,
                                 NavSection.ROSTER,
                                 NavSection.SHEET,
-                                NavSection.OFFICE_HUB,
-                                NavSection.ASSISTANT
+                                NavSection.OFFICE_HUB
                             )
                         }
                         AnimatedContent(
@@ -2044,12 +2175,22 @@ fun ResultMakerWorkspace(
                                     onShowMessage = vm::showMessage
                                 )
 
-                                NavSection.SHEET -> BulkSheetScreen(
+                                NavSection.SHEET -> ExamHubScreen(
                                     students = students,
                                     settings = settings,
                                     cls = cls,
                                     permissions = permissions,
                                     sheetState = bulkSheetState,
+                                    includeClassHighest = includeClassHighest,
+                                    onToggleClassHighest = vm::setIncludeClassHighestInReport,
+                                    includeSummaryTable = includeSummaryTable,
+                                    summaryColumns = summaryColumns,
+                                    onToggleSummaryTable = vm::setIncludeSummaryTableInReport,
+                                    onUpdateSummaryColumns = vm::setSummaryTableColumns,
+                                    reportDesign = reportDesign,
+                                    onChangeReportDesign = vm::setReportDesign,
+                                    singleTerm = singleTermReportTerm,
+                                    onChangeSingleTerm = vm::setSingleTermReportTerm,
                                     onChangeMode = vm::setBulkSheetMode,
                                     onChangeTerm = vm::setBulkSheetTerm,
                                     onChangeSubKey = vm::setBulkSheetSubKey,
@@ -2078,44 +2219,19 @@ fun ResultMakerWorkspace(
                                     onBatchPatchRemarks = vm::batchUpdateRemarks,
                                     onShowMessage = vm::showMessage,
                                     onAiScan = vm::openAiScanner,
-                                    onOpenTabulationPdf = {
+                                    onOpenStudio = { vm.openStudio(null) },
+                                    onOpenTabulationPdf = vm::openTabulationPdf,
+                                    onOpenTabulationPdfFromSheet = {
                                         vm.openTabulationPdfFromSheet(
                                             selectedClass = cls,
                                             mode = bulkSheetState.mode,
                                             term = bulkSheetState.term
                                         )
-                                    }
-                                )
-
-                                NavSection.OFFICE_HUB -> OfficeHubScreen(
-                                    students = students,
-                                    settings = settings,
-                                    selectedClass = cls,
-                                    permissions = permissions,
-                                    listState = officeHubListState,
-                                    includeClassHighest = includeClassHighest,
-                                    onToggleClassHighest = vm::setIncludeClassHighestInReport,
-                                    includeSummaryTable = includeSummaryTable,
-                                    summaryColumns = summaryColumns,
-                                    onToggleSummaryTable = vm::setIncludeSummaryTableInReport,
-                                    onUpdateSummaryColumns = vm::setSummaryTableColumns,
-                                    reportDesign = reportDesign,
-                                    onChangeReportDesign = vm::setReportDesign,
-                                    singleTerm = singleTermReportTerm,
-                                    onChangeSingleTerm = vm::setSingleTermReportTerm,
-                                    onOpenStudio = { vm.openStudio(null) },
-                                    onOpenTabulationPdf = vm::openTabulationPdf,
+                                    },
                                     onOpenResultSummaryPdf = vm::openResultSummaryPdf,
-                                    onOpenTemplateMaker = vm::openTemplateMaker,
                                     onOpenAdmitCardPdf = vm::openAdmitCardPdf,
                                     onOpenSeatPlanPdf = vm::openSeatPlanPdf,
                                     onOpenBlankSheetPdf = vm::openBlankSheetPdf,
-                                    onOpenMonthlyReturnPdf = vm::openMonthlyReturnPdf,
-                                    onOpenTestimonialPdf = vm::openTestimonialPdf,
-                                    onOpenChildSurvey = vm::openChildSurvey,
-                                    onOpenAttendance = vm::openAttendance,
-                                    onOpenAgeCalculator = vm::openAgeCalculator,
-                                    onOpenPersonalLedger = vm::openPersonalLedger,
                                     onPrintBatch = { batchList, jobName, stepOptions ->
                                         if (!permissions.canExportPdf) {
                                             vm.showMessage("প্রিন্ট করার অনুমতি আপনার নেই")
@@ -2131,8 +2247,21 @@ fun ResultMakerWorkspace(
                                     onEmailBatchPdf = { batchList, fileName, stepOptions ->
                                         emailReportsByDesign(batchList, fileName, stepOptions)
                                     },
-                                    onOpenSettings = { vm.navigate(NavSection.SETTINGS) },
                                     statusMessage = snackbarMessage
+                                )
+
+                                NavSection.OFFICE_HUB -> OfficeHubScreen(
+                                    settings = settings,
+                                    permissions = permissions,
+                                    listState = officeHubListState,
+                                    onOpenTemplateMaker = vm::openTemplateMaker,
+                                    onOpenMonthlyReturnPdf = vm::openMonthlyReturnPdf,
+                                    onOpenTestimonialPdf = vm::openTestimonialPdf,
+                                    onOpenChildSurvey = vm::openChildSurvey,
+                                    onOpenAttendance = vm::openAttendance,
+                                    onOpenAgeCalculator = vm::openAgeCalculator,
+                                    onOpenPersonalLedger = vm::openPersonalLedger,
+                                    onOpenSettings = { vm.navigate(NavSection.SETTINGS) }
                                 )
 
                                 NavSection.STUDIO,

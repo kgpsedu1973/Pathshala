@@ -5271,7 +5271,19 @@ class ResultMakerViewModel(
         _aiState.update { it.copy(onlyImportNewCells = enabled) }
     }
 
+    fun openAiChat() {
+        if (_currentSection.value != NavSection.ASSISTANT) {
+            captureToolReturnSection()
+        }
+        _editingStudent.value = null
+        _aiState.update { it.copy(activeTab = 0) }
+        _currentSection.value = NavSection.ASSISTANT
+    }
+
     fun openAiScanner() {
+        if (_currentSection.value != NavSection.ASSISTANT) {
+            captureToolReturnSection()
+        }
         _editingStudent.value = null
         _aiState.update { it.copy(activeTab = 1) }
         _currentSection.value = NavSection.ASSISTANT
