@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.SystemBarStyle
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.BackHandler
@@ -189,6 +190,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.kgps.result.ai.ExtractedBirthCertificate
 import com.kgps.result.backup.AutoBackupManager
@@ -302,7 +305,7 @@ class MainActivity : FragmentActivity() {
                 AppThemeMode.LIGHT -> false
                 AppThemeMode.SYSTEM -> systemDark
             }
-            SideEffect {
+            LaunchedEffect(useDarkTheme) {
                 val barStyle = if (useDarkTheme) {
                     SystemBarStyle.dark(AndroidColor.TRANSPARENT)
                 } else {
@@ -438,17 +441,49 @@ private fun AppRoot(
     }
 
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) {
+        runCatching { CredentialManager.create(context) }
+            .onFailure { Log.w("MainActivity", "CredentialManager unavailable at startup", it) }
+            .getOrNull()
+    }
+    val firebaseAuth: FirebaseAuth? = remember(context) {
+        runCatching {
+            val appCtx = context.applicationContext
+            if (FirebaseApp.getApps(appCtx).isEmpty()) {
+                FirebaseApp.initializeApp(appCtx)
+            }
+            Firebase.auth
+        }.onFailure {
+            Log.e("MainActivity", "FirebaseAuth unavailable at startup", it)
+        }.getOrNull()
+    }
 
-    val currentUser by Firebase.auth.authStateFlow().collectAsStateWithLifecycle(
-        initialValue = Firebase.auth.currentUser
-    )
-    var checkingAutoSignIn by remember { mutableStateOf(Firebase.auth.currentUser == null) }
+    if (firebaseAuth == null) {
+        AuthScreen(
+            isSigningIn = false,
+            errorMessage = "Firebase সাইন-ইন সেবা চালু করা যায়নি। দয়া করে অ্যাপটি পুনরায় খুলে দেখুন অথবা ইন্টারনেট ও Google Play Services যাচাই করুন।",
+            onGoogleSignIn = {}
+        )
+        return
+    }
+
+    val initialUser = remember(firebaseAuth) {
+        runCatching { firebaseAuth.currentUser }.getOrNull()
+    }
+    val currentUser by remember(firebaseAuth) {
+        firebaseAuth.authStateFlow()
+    }.collectAsStateWithLifecycle(initialValue = initialUser)
+    var checkingAutoSignIn by remember(firebaseAuth) { mutableStateOf(initialUser == null && credentialManager != null) }
     var isSigningIn by remember { mutableStateOf(false) }
-    var authError by remember { mutableStateOf<String?>(null) }
+    var authError by remember {
+        mutableStateOf<String?>(
+            if (credentialManager == null) "এই ডিভাইসে Google Sign-In সেবা পাওয়া যায়নি।" else null
+        )
+    }
 
-    LaunchedEffect(Unit) {
-        if (Firebase.auth.currentUser == null) {
+    LaunchedEffect(firebaseAuth, credentialManager) {
+        val existingUser = runCatching { firebaseAuth.currentUser }.getOrNull()
+        if (existingUser == null && credentialManager != null) {
             attemptAutoSignIn(
                 context = context,
                 credentialManager = credentialManager,
@@ -487,11 +522,16 @@ private fun AppRoot(
             isSigningIn = isSigningIn,
             errorMessage = authError,
             onGoogleSignIn = {
+                val cm = credentialManager
+                if (cm == null) {
+                    authError = "এই ডিভাইসে Google Sign-In সেবা পাওয়া যায়নি।"
+                    return@AuthScreen
+                }
                 isSigningIn = true
                 authError = null
                 onGoogleSignInClicked(
                     context = context,
-                    credentialManager = credentialManager,
+                    credentialManager = cm,
                     onAuthSuccess = {
                         isSigningIn = false
                         authError = null

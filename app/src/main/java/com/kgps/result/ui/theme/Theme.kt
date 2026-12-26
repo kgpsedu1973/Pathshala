@@ -248,7 +248,9 @@ private fun fontResIdFor(fontId: String): Int? = when (fontId) {
 }
 
 fun appComposeFontFamily(fontId: String): FontFamily =
-    fontResIdFor(fontId)?.let { FontFamily(Font(it, FontWeight.Normal)) } ?: FontFamily.Default
+    fontResIdFor(fontId)?.let {
+        runCatching { FontFamily(Font(it, FontWeight.Normal)) }.getOrDefault(FontFamily.Default)
+    } ?: FontFamily.Default
 
 fun appComposeFontFamily(
     bnFontId: String,
@@ -277,7 +279,7 @@ fun appComposeFontFamily(
                 }
                 return FontFamily(androidx.compose.ui.text.font.Typeface(builder.build()))
             }
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             // Fall back below
         }
     }
