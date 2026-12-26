@@ -215,6 +215,7 @@ import com.kgps.result.ui.components.TwoTierYearUnlockDialog
 import com.kgps.result.ui.screens.AcademicYearPromotionDialog
 import com.kgps.result.ui.screens.AdmitCardPdfScreen
 import com.kgps.result.ui.screens.AiAssistantScreen
+import com.kgps.result.ui.screens.AiGenderFetchDialog
 import com.kgps.result.ui.screens.AuthScreen
 import com.kgps.result.ui.screens.ExamHubScreen
 import com.kgps.result.ui.screens.OfficeHubScreen
@@ -1114,6 +1115,7 @@ fun ResultMakerWorkspace(
     var surveyBirthCertCallback by remember { mutableStateOf<((ExtractedBirthCertificate, String, String, Student?) -> Unit)?>(null) }
     val batchEditOpen by vm.batchEditOpen.collectAsStateWithLifecycle()
     val batchEditInitialClass by vm.batchEditInitialClass.collectAsStateWithLifecycle()
+    val aiGenderState by vm.aiGenderState.collectAsStateWithLifecycle()
     val aiState by vm.aiState.collectAsStateWithLifecycle()
     val draftingTerm by vm.draftingRemarkTerm.collectAsStateWithLifecycle()
     val geminiApiKey by vm.geminiApiKey.collectAsStateWithLifecycle()
@@ -2275,6 +2277,7 @@ fun ResultMakerWorkspace(
                                     onOpenCsvImport = { vm.openCsvImport("") },
                                     onOpenBasicImport = { vm.openBasicStudentImport("") },
                                     onBatchEdit = { vm.openBatchEdit(cls) },
+                                    onOpenAiGenderFetch = { vm.openAiGenderFetch(cls) },
                                     onShowMessage = vm::showMessage
                                 )
 
@@ -2966,6 +2969,27 @@ fun ResultMakerWorkspace(
                 initialClassFilter = batchEditInitialClass,
                 onDismiss = vm::closeBatchEdit,
                 onApply = vm::batchUpdateStudents
+            )
+        }
+
+        if (aiGenderState.isOpen) {
+            AiGenderFetchDialog(
+                state = aiGenderState,
+                students = students,
+                settings = settings,
+                permissions = permissions,
+                isGeminiConfigured = isGeminiConfigured && geminiOrderedModels.isNotEmpty(),
+                onDismiss = vm::closeAiGenderFetch,
+                onOpenAiSettings = { vm.navigate(NavSection.SETTINGS) },
+                onSelectClassFilter = vm::setAiGenderClassFilter,
+                onSelectOnlyMissing = vm::setAiGenderOnlyMissing,
+                onFetch = vm::runAiGenderFetch,
+                onToggleRowSelection = vm::toggleAiGenderRowSelection,
+                onChangeRowGender = vm::setAiGenderRowChoice,
+                onSelectAllConfident = { vm.selectAllAiGenderRows(selectOnlyConfident = true) },
+                onSelectAllWithPrediction = { vm.selectAllAiGenderRows(selectOnlyConfident = false) },
+                onClearSelection = vm::clearAiGenderRowSelection,
+                onApply = vm::applyAiGenderPredictions
             )
         }
 
@@ -5032,6 +5056,7 @@ private fun WorkspaceSettingsSection(
         onRemoveCustomField = vm::removeCustomField,
         onRecoverOrphanToMother = vm::recoverOrphanKeyToMotherName,
         onRestoreOrphanCustomField = vm::restoreOrphanKeyAsCustomField,
+        onCleanupDuplicateBuiltInFields = vm::cleanupDuplicateBuiltInCustomFields,
         onAddCustomClass = vm::addCustomClass,
         onRemoveCustomClass = vm::removeCustomClass,
         onOpenCsvImport = { txt -> vm.openCsvImport(txt) },

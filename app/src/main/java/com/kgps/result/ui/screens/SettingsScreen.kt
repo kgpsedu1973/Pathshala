@@ -272,6 +272,7 @@ fun SettingsScreen(
     onRemoveCustomField: (String) -> Unit,
     onRecoverOrphanToMother: (String) -> Unit = {},
     onRestoreOrphanCustomField: (String, String) -> Unit = { _, _ -> },
+    onCleanupDuplicateBuiltInFields: () -> Unit = {},
     onAddCustomClass: (String, String, Int) -> Boolean = { _, _, _ -> false },
     onRemoveCustomClass: (Int) -> Unit = {},
     onOpenCsvImport: (String) -> Unit,
@@ -2345,11 +2346,70 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "প্রয়োজনীয় ফিল্ডসমূহ (পিতার নাম, মাতার নাম, জন্মতারিখ, জন্ম নিবন্ধন নম্বর, লিঙ্গ, ইমেইল, ভর্তির তারিখ, শিক্ষার্থী আইডি ও শিক্ষাবর্ষ) এখন স্থায়ী মেইন ফিল্ড। কাস্টম ফিল্ড মুছলেও এগুলো কখনো মুছে বা লুকিয়ে যাবে না।",
+                                text = "প্রয়োজনীয় ফিল্ডসমূহ (পিতার নাম, মাতার নাম, জন্মতারিখ, জন্ম নিবন্ধন নম্বর, লিঙ্গ, ইমেইল, ভর্তির তারিখ, শিক্ষার্থী আইডি, বিশেষ চাহিদা ও শিক্ষাবর্ষ) এখন স্থায়ী মেইন ফিল্ড। কাস্টম ফিল্ড মুছলেও এগুলো কখনো মুছে বা লুকিয়ে যাবে না।",
                                 fontSize = 11.sp,
                                 color = TealDark,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                             )
+                        }
+                        val dupCleanup = remember(students, s.customFields) {
+                            StudentProfileHelper.findDuplicateBuiltInCleanupPreview(students, s)
+                        }
+                        val dupLabels = remember(dupCleanup) {
+                            buildList {
+                                dupCleanup.duplicateFields.forEach { add(it.label) }
+                                dupCleanup.legacyKeysInStudents.forEach { k ->
+                                    when {
+                                        StudentProfileHelper.isLegacyGenderHashKey(k) -> add("লিঙ্গ ($k)")
+                                        StudentProfileHelper.isLegacySpecialNeedsHashKey(k) -> add("বিশেষ চাহিদা ($k)")
+                                        else -> add(k)
+                                    }
+                                }
+                            }.distinct()
+                        }
+                        if (isAdmin && dupCleanup.hasAnything) {
+                            Surface(
+                                color = AmberBg,
+                                border = BorderStroke(1.dp, AmberBorder),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_dup_builtin_cleanup_card")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "ডুপ্লিকেট পুরোনো কাস্টম ফিল্ড পাওয়া গেছে (${bn(dupLabels.size.toString())}টি)",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = AmberNotice
+                                    )
+                                    Text(
+                                        text = buildString {
+                                            append(dupLabels.joinToString(", "))
+                                            append(" — এগুলো ইতিমধ্যে মেইন ফিল্ডে আছে।")
+                                            if (dupCleanup.affectedStudentCount > 0) {
+                                                append(" ${bn(dupCleanup.affectedStudentCount.toString())} জন শিক্ষার্থীর তথ্য মেইন ফিল্ডে মিলিয়ে স্থায়ীভাবে মুছে ফেলুন।")
+                                            }
+                                        },
+                                        fontSize = 11.sp,
+                                        color = SlateText
+                                    )
+                                    Button(
+                                        onClick = onCleanupDuplicateBuiltInFields,
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .testTag("settings_cleanup_dup_builtin_btn")
+                                    ) {
+                                        Text("মেইন ফিল্ডে নিয়ে মুছুন", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
                         }
                         val orphanSummaries = remember(students, s.customFields) {
                             StudentProfileHelper.findOrphanCustomFieldSummaries(students, s)
@@ -2462,11 +2522,14 @@ fun SettingsScreen(
                                 ) { Text("+ যোগ", fontSize = 12.sp) }
                             }
                         }
-                        if (s.customFields.isEmpty()) {
+                        val visibleCustomFieldChips = remember(s.customFields) {
+                            s.customFields.filterNot { StudentProfileHelper.isHandledProfileCustomField(it) }
+                        }
+                        if (visibleCustomFieldChips.isEmpty()) {
                             Text("এখনো কোনো কাস্টম ফিল্ড নেই।", fontSize = 12.sp, color = SlateMuted)
                         } else {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                s.customFields.forEach { cf: CustomFieldDef ->
+                                visibleCustomFieldChips.forEach { cf: CustomFieldDef ->
                                     AssistChip(
                                         onClick = { if (isAdmin) pendingRemoveField = cf },
                                         label = { Text(cf.label, fontSize = 12.sp) },

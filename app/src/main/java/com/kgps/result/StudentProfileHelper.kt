@@ -127,6 +127,14 @@ object StudentProfileHelper {
     private val STUDENT_CODE_KEYWORDS = listOf("শিক্ষার্থী আইডি", "শিক্ষার্থীর আইডি", "স্টুডেন্ট আইডি", "student id", "student_id", "stu_id")
     private val ACADEMIC_YEAR_KEYWORDS = listOf("শিক্ষাবর্ষ", "academic year", "academic_year", "acad_year")
 
+    private val SPECIAL_NEEDS_KEYWORDS = listOf(
+        "বিশেষ চাহিদা", "বিশেষচাহিদা", "special needs", "special_needs", "specialneeds", "disability", "প্রতিবন্ধী"
+    )
+    private val EXACT_STUDENT_ID_ALIASES = setOf(
+        "আইডি", "id", "শিক্ষার্থী আইডি", "শিক্ষার্থীর আইডি", "স্টুডেন্ট আইডি",
+        "student id", "student_id", "stu_id", "studentid"
+    )
+
     // Exact keys produced by Repo.makeCustomFieldKey() for common Bengali mother-name labels
     private val LEGACY_MOTHER_HASH_KEYS = setOf(
         "cf_nxhhoe",   // মাতার নাম
@@ -147,11 +155,63 @@ object StudentProfileHelper {
         "cf_lnktsn"    // মাতার নাম(বাংলা)
     )
 
+    // Legacy orphan custom keys already covered by permanent built-in fields
+    internal val LEGACY_GENDER_HASH_KEYS = setOf(
+        "cf_136est2"   // লিঙ্গ (বালক/বালিকা)
+    )
+    internal val LEGACY_SPECIAL_NEEDS_HASH_KEYS = setOf(
+        "cf_jblry6"    // বিশেষ চাহিদাসম্পন্ন (হ্যাঁ/না)
+    )
+
     fun isLegacyMotherHashKey(key: String): Boolean {
         val low = key.trim().lowercase()
         val base = low.replace(Regex("_\\d+$"), "")
         return base in LEGACY_MOTHER_HASH_KEYS
     }
+
+    fun isLegacyGenderHashKey(key: String): Boolean {
+        val low = key.trim().lowercase()
+        val base = low.replace(Regex("_\\d+$"), "")
+        return base in LEGACY_GENDER_HASH_KEYS
+    }
+
+    fun isLegacySpecialNeedsHashKey(key: String): Boolean {
+        val low = key.trim().lowercase()
+        val base = low.replace(Regex("_\\d+$"), "")
+        return base in LEGACY_SPECIAL_NEEDS_HASH_KEYS
+    }
+
+    fun isExactStudentIdAlias(label: String, key: String = ""): Boolean {
+        val normLabel = label.trim().lowercase().trimEnd(':', 'ঃ')
+        val normKey = key.trim().lowercase().trimEnd(':', 'ঃ')
+        return normLabel in EXACT_STUDENT_ID_ALIASES || normKey in EXACT_STUDENT_ID_ALIASES
+    }
+
+    fun parseLegacySpecialNeedsValue(raw: String?): Boolean? {
+        val clean = raw?.trim()?.lowercase().orEmpty()
+        if (clean.isEmpty()) return null
+        return when (clean) {
+            "হ্যাঁ", "হাঁ", "হ্যা", "yes", "y", "true", "1" -> true
+            "না", "no", "n", "false", "0" -> false
+            else -> null
+        }
+    }
+
+    data class DuplicateBuiltInCleanupPreview(
+        val duplicateFields: List<CustomFieldDef> = emptyList(),
+        val legacyKeysInStudents: Set<String> = emptySet(),
+        val affectedStudentCount: Int = 0
+    ) {
+        val hasAnything: Boolean
+            get() = duplicateFields.isNotEmpty() || legacyKeysInStudents.isNotEmpty()
+    }
+
+    data class DuplicateBuiltInCleanupResult(
+        val students: List<Student>,
+        val settings: Settings,
+        val removedLabels: List<String>,
+        val migratedStudentCount: Int
+    )
 
     data class OrphanCustomFieldSummary(
         val key: String,
@@ -318,7 +378,13 @@ object StudentProfileHelper {
      * in the custom-fields list inside Details.
      */
     fun isHandledProfileCustomField(cf: CustomFieldDef): Boolean {
-        if (isLegacyMotherHashKey(cf.key)) return true
+        if (isLegacyMotherHashKey(cf.key) ||
+            isLegacyGenderHashKey(cf.key) ||
+            isLegacySpecialNeedsHashKey(cf.key)
+        ) {
+            return true
+        }
+        if (isExactStudentIdAlias(cf.label, cf.key)) return true
         val combined = "${cf.label} ${cf.key}".lowercase()
         if (isEnglishVariantLabelOrKey(combined)) return false
         return FATHER_KEYWORDS.any { combined.contains(it) } ||
@@ -329,7 +395,8 @@ object StudentProfileHelper {
             STUDENT_CODE_KEYWORDS.any { combined.contains(it) } ||
             ACADEMIC_YEAR_KEYWORDS.any { combined.contains(it) } ||
             EMAIL_KEYWORDS.any { combined.contains(it) } ||
-            GENDER_KEYWORDS.any { combined.contains(it) }
+            GENDER_KEYWORDS.any { combined.contains(it) } ||
+            SPECIAL_NEEDS_KEYWORDS.any { combined.contains(it) }
     }
 
     private fun findMatchingCustomFieldKey(
@@ -422,9 +489,11 @@ object StudentProfileHelper {
                 if (v.isEmpty()) return@forEach
                 if (k in registeredKeys || k in textKeySet) return@forEach
                 if (k == X_KEY_SPECIAL_NEEDS) return@forEach
+                if (isLegacyGenderHashKey(k) || isLegacySpecialNeedsHashKey(k)) return@forEach
                 if (isStudentProfileXKey(k) || isPromoOrInternalXKey(k) || isSystemAuditXKey(k) || isAbsentXKey(k)) {
                     return@forEach
                 }
+                if (isHandledProfileCustomField(CustomFieldDef(k, k))) return@forEach
                 bucket.getOrPut(k) { mutableListOf() }.add(v)
             }
         }
@@ -461,8 +530,21 @@ object StudentProfileHelper {
     fun resolveAdmissionDate(student: Student): String =
         student.x[X_KEY_ADMISSION_DATE]?.trim().orEmpty()
 
-    fun resolveStudentCode(student: Student): String =
-        student.x[X_KEY_STUDENT_CODE]?.trim().orEmpty()
+    fun resolveStudentCode(student: Student, settings: Settings? = null): String {
+        val direct = student.x[X_KEY_STUDENT_CODE]?.trim().orEmpty()
+        if (direct.isNotEmpty()) return direct
+        if (settings != null) {
+            settings.customFields.forEach { cf ->
+                if (isExactStudentIdAlias(cf.label, cf.key) ||
+                    STUDENT_CODE_KEYWORDS.any { "${cf.label} ${cf.key}".lowercase().contains(it) }
+                ) {
+                    val v = student.x[cf.key]?.trim().orEmpty()
+                    if (v.isNotEmpty()) return v
+                }
+            }
+        }
+        return ""
+    }
 
     fun resolveAcademicYear(student: Student, settings: Settings): String =
         student.x[X_KEY_ACADEMIC_YEAR]?.trim()?.takeIf { it.isNotEmpty() } ?: settings.year
@@ -703,6 +785,11 @@ object StudentProfileHelper {
         directCandidates.forEach { raw ->
             StudentGender.fromRaw(raw)?.let { return it }
         }
+        student.x.entries.forEach { (k, v) ->
+            if (isLegacyGenderHashKey(k)) {
+                StudentGender.fromRaw(v)?.let { return it }
+            }
+        }
         if (settings != null) {
             val customVal = resolveCustomOrXByKeywords(student, settings, X_KEY_GENDER, GENDER_KEYWORDS)
             StudentGender.fromRaw(customVal)?.let { return it }
@@ -720,7 +807,120 @@ object StudentProfileHelper {
         } else {
             nextX[X_KEY_GENDER] = gender.id
         }
+        nextX.keys.filter { isLegacyGenderHashKey(it) }.forEach { nextX.remove(it) }
         return student.copy(x = nextX)
+    }
+
+    private fun isStudentIdCustomField(cf: CustomFieldDef): Boolean {
+        val combined = "${cf.label} ${cf.key}".lowercase()
+        return isExactStudentIdAlias(cf.label, cf.key) || STUDENT_CODE_KEYWORDS.any { combined.contains(it) }
+    }
+
+    private fun isGenderCustomField(cf: CustomFieldDef): Boolean {
+        if (isLegacyGenderHashKey(cf.key)) return true
+        val combined = "${cf.label} ${cf.key}".lowercase()
+        return GENDER_KEYWORDS.any { combined.contains(it) }
+    }
+
+    private fun isSpecialNeedsCustomField(cf: CustomFieldDef): Boolean {
+        if (isLegacySpecialNeedsHashKey(cf.key)) return true
+        val combined = "${cf.label} ${cf.key}".lowercase()
+        return SPECIAL_NEEDS_KEYWORDS.any { combined.contains(it) }
+    }
+
+    fun findDuplicateBuiltInCleanupPreview(
+        students: List<Student>,
+        settings: Settings
+    ): DuplicateBuiltInCleanupPreview {
+        val dupFields = settings.customFields.filter { cf ->
+            isStudentIdCustomField(cf) || isGenderCustomField(cf) || isSpecialNeedsCustomField(cf)
+        }
+        val dupKeys = dupFields.map { it.key }.toSet()
+        val legacyKeys = linkedSetOf<String>()
+        var affected = 0
+        students.forEach { st ->
+            var hasAny = false
+            st.x.keys.forEach { k ->
+                if (k in dupKeys || isLegacyGenderHashKey(k) || isLegacySpecialNeedsHashKey(k)) {
+                    hasAny = true
+                    if (k !in dupKeys) legacyKeys.add(k)
+                }
+            }
+            if (hasAny) affected++
+        }
+        return DuplicateBuiltInCleanupPreview(
+            duplicateFields = dupFields,
+            legacyKeysInStudents = legacyKeys,
+            affectedStudentCount = affected
+        )
+    }
+
+    fun cleanupDuplicateBuiltInCustomFields(
+        students: List<Student>,
+        settings: Settings
+    ): DuplicateBuiltInCleanupResult {
+        val preview = findDuplicateBuiltInCleanupPreview(students, settings)
+        if (!preview.hasAnything) {
+            return DuplicateBuiltInCleanupResult(students, settings, emptyList(), 0)
+        }
+        val idKeys = preview.duplicateFields.filter(::isStudentIdCustomField).map { it.key }.toSet()
+        val genderKeys = preview.duplicateFields.filter(::isGenderCustomField).map { it.key }.toSet()
+        val specialKeys = preview.duplicateFields.filter(::isSpecialNeedsCustomField).map { it.key }.toSet()
+        val removeAllKeys = idKeys + genderKeys + specialKeys + preview.legacyKeysInStudents
+
+        var migratedCount = 0
+        val nextStudents = students.map { st ->
+            if (st.x.keys.none { it in removeAllKeys }) return@map st
+            migratedCount++
+            val nextX = st.x.toMutableMap()
+
+            // 1. Student ID alias -> X_KEY_STUDENT_CODE
+            if (nextX[X_KEY_STUDENT_CODE].isNullOrBlank()) {
+                idKeys.firstNotNullOfOrNull { k -> nextX[k]?.trim()?.takeIf { it.isNotEmpty() } }
+                    ?.let { codeVal -> nextX[X_KEY_STUDENT_CODE] = codeVal }
+            }
+
+            // 2. Legacy/duplicate gender -> X_KEY_GENDER
+            if (StudentGender.fromRaw(nextX[X_KEY_GENDER]) == null) {
+                val genderSourceKeys = (genderKeys + st.x.keys.filter(::isLegacyGenderHashKey)).distinct()
+                genderSourceKeys.firstNotNullOfOrNull { k -> StudentGender.fromRaw(nextX[k]) }
+                    ?.let { g -> nextX[X_KEY_GENDER] = g.id }
+            }
+
+            // 3. Legacy/duplicate special needs -> X_KEY_SPECIAL_NEEDS
+            val specialSourceKeys = (specialKeys + st.x.keys.filter(::isLegacySpecialNeedsHashKey)).distinct()
+            val existingSpecial = nextX[X_KEY_SPECIAL_NEEDS]?.trim().orEmpty()
+            if (existingSpecial.isBlank()) {
+                val parsed = specialSourceKeys.firstNotNullOfOrNull { k -> parseLegacySpecialNeedsValue(nextX[k]) }
+                if (parsed == true) {
+                    nextX[X_KEY_SPECIAL_NEEDS] = "1"
+                }
+            }
+
+            removeAllKeys.forEach { nextX.remove(it) }
+            st.copy(x = nextX)
+        }
+
+        val removedFieldKeySet = preview.duplicateFields.map { it.key }.toSet()
+        val nextSettings = settings.copy(
+            customFields = settings.customFields.filterNot { it.key in removedFieldKeySet }
+        )
+        val removedLabels = buildList {
+            preview.duplicateFields.forEach { add(it.label) }
+            preview.legacyKeysInStudents.forEach { k ->
+                when {
+                    isLegacyGenderHashKey(k) -> add("লিঙ্গ ($k)")
+                    isLegacySpecialNeedsHashKey(k) -> add("বিশেষ চাহিদা ($k)")
+                    else -> add(k)
+                }
+            }
+        }
+        return DuplicateBuiltInCleanupResult(
+            students = nextStudents,
+            settings = nextSettings,
+            removedLabels = removedLabels,
+            migratedStudentCount = migratedCount
+        )
     }
 
     fun resolvePrePrimaryTier(
@@ -837,7 +1037,7 @@ object StudentProfileHelper {
         if (birthRegNo.isNotBlank()) {
             lines += "জন্ম নিবন্ধন নম্বর: ${bn(birthRegNo)}"
         }
-        val studentCode = resolveStudentCode(student)
+        val studentCode = resolveStudentCode(student, settings)
         if (studentCode.isNotBlank()) {
             lines += "শিক্ষার্থী আইডি: $studentCode"
         }

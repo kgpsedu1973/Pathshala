@@ -285,7 +285,7 @@ fun StudentEditorScreen(
     }
     var lastAutoCode by remember(initialStudent.id) { mutableStateOf(initialAutoCode) }
     var studentCodeManuallyEdited by remember(initialStudent.id) {
-        val existingCode = StudentProfileHelper.resolveStudentCode(prefillInit.first)
+        val existingCode = StudentProfileHelper.resolveStudentCode(prefillInit.first, settings)
         mutableStateOf(
             existingCode.isNotBlank() &&
                 initialAutoCode.isNotBlank() &&
@@ -302,7 +302,7 @@ fun StudentEditorScreen(
             config = idConfig,
             prePrimaryClassId = preIdForAuto
         )
-        val curCode = StudentProfileHelper.resolveStudentCode(s)
+        val curCode = StudentProfileHelper.resolveStudentCode(s, settings)
         val canAutoUpdate = !studentCodeManuallyEdited && (
             curCode.isBlank() ||
                 StudentIdGenerator.isSameIdIgnoringNumeralSystem(curCode, lastAutoCode)
@@ -849,7 +849,7 @@ fun StudentEditorScreen(
                             }
 
                             // শিক্ষার্থী আইডি (অটো জেনারেট — সেটিংসের কম্বিনেশন অনুযায়ী)
-                            val studentCodeValue = StudentProfileHelper.resolveStudentCode(s)
+                            val studentCodeValue = StudentProfileHelper.resolveStudentCode(s, settings)
                             val expectedAutoCode = remember(currentAcademicYear, s.cls, s.roll, idConfig, preIdForAuto) {
                                 StudentIdGenerator.format(
                                     yearRaw = currentAcademicYear,
@@ -1105,7 +1105,7 @@ fun StudentEditorScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = "পিতার নাম, মাতার নাম, জন্মতারিখ, জন্ম নিবন্ধন নম্বর, লিঙ্গ, ইমেইল, ভর্তির তারিখ, শিক্ষার্থী আইডি ও শিক্ষাবর্ষ এখন স্থায়ী মেইন ফিল্ড হিসেবে সংরক্ষিত।",
+                                    text = "পিতার নাম, মাতার নাম, জন্মতারিখ, জন্ম নিবন্ধন নম্বর, লিঙ্গ, বিশেষ চাহিদা, ইমেইল, ভর্তির তারিখ, শিক্ষার্থী আইডি ও শিক্ষাবর্ষ এখন স্থায়ী মেইন ফিল্ড হিসেবে সংরক্ষিত।",
                                     fontSize = 10.5.sp,
                                     color = TealDark,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)

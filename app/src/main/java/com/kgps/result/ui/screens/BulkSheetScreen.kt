@@ -551,7 +551,10 @@ fun BulkSheetScreen(
                     k != "UNION" &&
                     !isStudentProfileXKey(k) &&
                     !isSystemAuditXKey(k) &&
-                    !isAbsentXKey(k)
+                    !isAbsentXKey(k) &&
+                    !StudentProfileHelper.isLegacyGenderHashKey(k) &&
+                    !StudentProfileHelper.isLegacySpecialNeedsHashKey(k) &&
+                    !StudentProfileHelper.isHandledProfileCustomField(com.kgps.result.CustomFieldDef(k, k))
             }
             .map { it.key }
             .distinct()

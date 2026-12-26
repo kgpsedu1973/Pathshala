@@ -17,6 +17,9 @@ import androidx.lifecycle.viewModelScope
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.kgps.result.ui.screens.CsvBridgeSessionState
 import com.kgps.result.ai.AiChatMessage
+import com.kgps.result.ai.AiGenderBatchInput
+import com.kgps.result.ai.AiGenderConfidence
+import com.kgps.result.ai.AiGenderPrediction
 import com.kgps.result.ai.AiModelMode
 import com.kgps.result.ai.AiRepository
 import com.kgps.result.ai.AutoScanResult
@@ -84,6 +87,8 @@ import com.kgps.result.cloud.StudentSyncMeta
 import com.kgps.result.cloud.TeacherPermissions
 import com.kgps.result.cloud.UserCloudProfile
 import com.kgps.result.cloud.friendlyFirestoreErrorMessage
+import com.kgps.result.ui.screens.AiGenderModalState
+import com.kgps.result.ui.screens.AiGenderReviewRow
 import com.kgps.result.ui.screens.BatchStudentUpdatePatch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -1168,6 +1173,10 @@ class ResultMakerViewModel(
     private val _batchEditInitialClass = MutableStateFlow<Int?>(null)
     val batchEditInitialClass: StateFlow<Int?> = _batchEditInitialClass.asStateFlow()
 
+    private val _aiGenderState = MutableStateFlow(AiGenderModalState())
+    val aiGenderState: StateFlow<AiGenderModalState> = _aiGenderState.asStateFlow()
+    private var aiGenderJob: Job? = null
+
     private val reportPrefs = appContext.getSharedPreferences("kgps_report_prefs", Context.MODE_PRIVATE)
     private val _includeClassHighestInReport = MutableStateFlow(
         reportPrefs.getBoolean("include_class_highest", false)
@@ -2045,6 +2054,236 @@ class ResultMakerViewModel(
                 }
                 .onFailure { e ->
                     _suppressedSchoolId.value = null
+                    showMessage(friendlyFirestoreErrorMessage(e))
+                }
+        }
+    }
+
+    // ---------- AI Batch Gender Fetch ----------
+
+    fun openAiGenderFetch(initialCls: Int? = null) {
+        if (!ensureYearUnlockedForEdit()) return
+        if (!activePermissions.value.canManageStudents) {
+            showMessage("শিক্ষার্থীদের লিঙ্গ পরিবর্তনের অনুমতি আপনার নেই")
+            return
+        }
+        aiGenderJob?.cancel()
+        val perm = activePermissions.value
+        val validCls = initialCls?.takeIf { it > 0 && perm.canAccessClass(it) } ?: 0
+        _aiGenderState.value = AiGenderModalState(
+            isOpen = true,
+            classFilter = validCls,
+            onlyMissingGender = true
+        )
+    }
+
+    fun closeAiGenderFetch() {
+        aiGenderJob?.cancel()
+        aiGenderJob = null
+        _aiGenderState.value = AiGenderModalState()
+    }
+
+    fun setAiGenderClassFilter(cls: Int) {
+        _aiGenderState.update {
+            it.copy(
+                classFilter = cls,
+                errorMessage = null,
+                rows = emptyList(),
+                modelLabel = "",
+                wasTruncated = false
+            )
+        }
+    }
+
+    fun setAiGenderOnlyMissing(onlyMissing: Boolean) {
+        _aiGenderState.update {
+            it.copy(
+                onlyMissingGender = onlyMissing,
+                errorMessage = null,
+                rows = emptyList(),
+                modelLabel = "",
+                wasTruncated = false
+            )
+        }
+    }
+
+    fun runAiGenderFetch() {
+        if (!ensureYearUnlockedForEdit()) return
+        val cur = _aiGenderState.value
+        if (cur.isLoading) return
+        val perm = activePermissions.value
+        val currentSettings = settings.value
+        val allNamed = students.value.filter { st ->
+            st.name.isNotBlank() &&
+                perm.canAccessClass(st.cls) &&
+                (cur.classFilter == 0 || st.cls == cur.classFilter)
+        }.sortedWith(compareBy({ classSortOrder(it.cls, currentSettings) }, { it.roll }))
+
+        val targets = if (cur.onlyMissingGender) {
+            allNamed.filter { StudentProfileHelper.resolveGender(it, currentSettings) == null }
+        } else {
+            allNamed
+        }
+
+        if (targets.isEmpty()) {
+            _aiGenderState.update {
+                it.copy(
+                    errorMessage = if (cur.onlyMissingGender) {
+                        "এই ফিল্টারে লিঙ্গ ফাঁকা আছে এমন কোনো শিক্ষার্থী নেই।"
+                    } else {
+                        "এই ফিল্টারে কোনো নামযুক্ত শিক্ষার্থী পাওয়া যায়নি।"
+                    }
+                )
+            }
+            return
+        }
+
+        val batchInputs = targets.mapIndexed { idx, st ->
+            AiGenderBatchInput(index = idx, name = st.name)
+        }
+
+        _aiGenderState.update {
+            it.copy(
+                isLoading = true,
+                errorMessage = null,
+                rows = emptyList(),
+                modelLabel = "",
+                wasTruncated = false,
+                sentCount = batchInputs.size
+            )
+        }
+
+        aiGenderJob?.cancel()
+        aiGenderJob = viewModelScope.launch {
+            try {
+                val res = withContext(Dispatchers.IO) {
+                    aiRepository.inferStudentGendersBatch(batchInputs)
+                }
+                val predByIndex = res.predictions.associateBy { it.index }
+                val rows = targets.mapIndexed { idx, st ->
+                    val existing = StudentProfileHelper.resolveGender(st, currentSettings)
+                    val pred = predByIndex[idx]
+                    val suggested = pred?.gender
+                    val conf = pred?.confidence ?: AiGenderConfidence.LOW
+                    val shouldSelect = suggested != null &&
+                        conf != AiGenderConfidence.LOW &&
+                        (cur.onlyMissingGender || existing != suggested)
+                    AiGenderReviewRow(
+                        studentId = st.id,
+                        cls = st.cls,
+                        roll = st.roll,
+                        name = st.name,
+                        existingGender = existing,
+                        selectedGender = suggested,
+                        confidence = conf,
+                        selected = shouldSelect
+                    )
+                }
+                _aiGenderState.update {
+                    it.copy(
+                        isLoading = false,
+                        rows = rows,
+                        modelLabel = res.modelLabel,
+                        isPlaceholder = res.isPlaceholder,
+                        wasTruncated = res.wasTruncated,
+                        errorMessage = null
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _aiGenderState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = e.message ?: "Gemini API থেকে লিঙ্গ আনা যায়নি।"
+                    )
+                }
+            }
+        }
+    }
+
+    fun toggleAiGenderRowSelection(studentId: String) {
+        _aiGenderState.update { st ->
+            st.copy(
+                rows = st.rows.map { r ->
+                    if (r.studentId == studentId && r.selectedGender != null) {
+                        r.copy(selected = !r.selected)
+                    } else r
+                }
+            )
+        }
+    }
+
+    fun setAiGenderRowChoice(studentId: String, gender: StudentGender) {
+        _aiGenderState.update { st ->
+            st.copy(
+                rows = st.rows.map { r ->
+                    if (r.studentId == studentId) {
+                        r.copy(selectedGender = gender, selected = true)
+                    } else r
+                }
+            )
+        }
+    }
+
+    fun selectAllAiGenderRows(selectOnlyConfident: Boolean = false) {
+        _aiGenderState.update { st ->
+            st.copy(
+                rows = st.rows.map { r ->
+                    val canCheck = r.selectedGender != null &&
+                        (!selectOnlyConfident || r.confidence != AiGenderConfidence.LOW)
+                    r.copy(selected = canCheck)
+                }
+            )
+        }
+    }
+
+    fun clearAiGenderRowSelection() {
+        _aiGenderState.update { st ->
+            st.copy(rows = st.rows.map { it.copy(selected = false) })
+        }
+    }
+
+    fun applyAiGenderPredictions() {
+        if (!ensureYearUnlockedForEdit()) return
+        val school = activeSchool.value ?: return
+        val perm = school.permissionsFor(currentUserId)
+        if (!perm.canManageStudents) {
+            showMessage("শিক্ষার্থীদের লিঙ্গ পরিবর্তনের অনুমতি আপনার নেই")
+            return
+        }
+        val toApply = _aiGenderState.value.rows
+            .filter { it.selected && it.selectedGender != null }
+            .associate { it.studentId to it.selectedGender!! }
+        if (toApply.isEmpty()) {
+            showMessage("সেভ করার জন্য অন্তত ১ জন শিক্ষার্থী নির্বাচন করুন")
+            return
+        }
+        val prevList = students.value
+        var touchedCount = 0
+        val nextList = prevList.map { st ->
+            val gender = toApply[st.id]
+            if (gender == null || !perm.canAccessClass(st.cls)) {
+                st
+            } else {
+                val updated = StudentProfileHelper.withGender(st, gender)
+                if (updated != st) touchedCount++
+                updated
+            }
+        }
+        if (touchedCount == 0) {
+            closeAiGenderFetch()
+            showMessage("কোনো নতুন পরিবর্তন নেই")
+            return
+        }
+        closeAiGenderFetch()
+        viewModelScope.launch {
+            cloudRepo.syncBatchStudents(school.id, prevList, nextList, deleteRemoved = false)
+                .onSuccess {
+                    recordStudentListDiff(school.id, prevList, nextList, ChangeLogSource.BATCH_EDIT)
+                    showMessage("${bn(touchedCount.toString())} জন শিক্ষার্থীর লিঙ্গ সফলভাবে সেভ হয়েছে")
+                }
+                .onFailure { e ->
                     showMessage(friendlyFirestoreErrorMessage(e))
                 }
         }
@@ -3465,6 +3704,10 @@ class ResultMakerViewModel(
         }
         val trimmed = label.trim()
         if (trimmed.isEmpty()) return false
+        if (StudentProfileHelper.isHandledProfileCustomField(CustomFieldDef("", trimmed))) {
+            showMessage("\"$trimmed\" ইতিমধ্যে স্থায়ী মেইন ফিল্ড হিসেবে আছে")
+            return false
+        }
         val existing = settings.value.customFields
         if (existing.any { it.label.equals(trimmed, ignoreCase = true) }) {
             showMessage("এই নামে একটি ফিল্ড ইতিমধ্যে আছে")
@@ -3530,6 +3773,41 @@ class ResultMakerViewModel(
                 .onFailure { e ->
                     showMessage(friendlyFirestoreErrorMessage(e))
                 }
+        }
+    }
+
+    fun cleanupDuplicateBuiltInCustomFields() {
+        if (!ensureYearUnlockedForEdit()) return
+        val school = activeSchool.value ?: return
+        if (!school.isAdmin(currentUserId)) {
+            showMessage("ডুপ্লিকেট ফিল্ড মুছার অনুমতি শুধুমাত্র অ্যাডমিনের")
+            return
+        }
+        val prevList = students.value
+        val prevSettings = settings.value
+        val result = StudentProfileHelper.cleanupDuplicateBuiltInCustomFields(prevList, prevSettings)
+        if (result.settings.customFields == prevSettings.customFields && result.migratedStudentCount == 0) {
+            showMessage("কোনো ডুপ্লিকেট বা পুরোনো কাস্টম ফিল্ড পাওয়া যায়নি")
+            return
+        }
+        if (result.settings.customFields != prevSettings.customFields) {
+            updateSettings(result.settings)
+        }
+        if (result.migratedStudentCount > 0) {
+            viewModelScope.launch {
+                cloudRepo.syncBatchStudents(school.id, prevList, result.students, deleteRemoved = false)
+                    .onSuccess {
+                        recordStudentListDiff(school.id, prevList, result.students, ChangeLogSource.BATCH_EDIT)
+                        val countBn = bn(result.migratedStudentCount.toString())
+                        showMessage("মেইন ফিল্ডে মিলিয়ে $countBn জন শিক্ষার্থীর ডুপ্লিকেট ফিল্ড মুছে ফেলা হয়েছে")
+                    }
+                    .onFailure { e ->
+                        showMessage(friendlyFirestoreErrorMessage(e))
+                    }
+            }
+        } else {
+            val names = result.removedLabels.joinToString(", ")
+            showMessage("ডুপ্লিকেট কাস্টম ফিল্ড ($names) তালিকা থেকে মুছে ফেলা হয়েছে")
         }
     }
 

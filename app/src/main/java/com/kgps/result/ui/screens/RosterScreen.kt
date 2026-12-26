@@ -44,6 +44,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material.icons.rounded.Call
@@ -217,6 +218,7 @@ fun RosterScreen(
     onOpenCsvImport: (() -> Unit)? = null,
     onOpenBasicImport: (() -> Unit)? = null,
     onBatchEdit: (() -> Unit)? = null,
+    onOpenAiGenderFetch: (() -> Unit)? = null,
     onShowMessage: (String) -> Unit = {}
 ) {
     val availableClassIds = remember(settings.customClasses) { activeClassIds(settings) }
@@ -421,7 +423,7 @@ fun RosterScreen(
     val headerIndexByClass = flatEntriesAndIndex.second
 
     val hasTools = permissions.canManageStudents &&
-        (onOpenBirthCertScan != null || onSaveRollChangePlan != null || onBatchEdit != null || onOpenCsvImport != null || onOpenBasicImport != null)
+        (onOpenBirthCertScan != null || onSaveRollChangePlan != null || onBatchEdit != null || onOpenAiGenderFetch != null || onOpenCsvImport != null || onOpenBasicImport != null)
 
     Column(
         modifier = Modifier
@@ -642,6 +644,19 @@ fun RosterScreen(
                                         onBatchEdit()
                                     },
                                     modifier = Modifier.testTag("roster_batch_edit_btn")
+                                )
+                            }
+                            if (onOpenAiGenderFetch != null) {
+                                DropdownMenuItem(
+                                    text = { Text("AI দিয়ে লিঙ্গ নির্ণয়") },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = IndigoOffice)
+                                    },
+                                    onClick = {
+                                        toolsMenuExpanded = false
+                                        onOpenAiGenderFetch()
+                                    },
+                                    modifier = Modifier.testTag("roster_ai_gender_fetch_btn")
                                 )
                             }
                             if (onOpenCsvImport != null) {

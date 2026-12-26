@@ -721,12 +721,19 @@ fun isAbsentToken(raw: String): Boolean {
 val Student.isSpecialNeeds: Boolean
     get() {
         val raw = x[X_KEY_SPECIAL_NEEDS]?.trim()?.lowercase().orEmpty()
-        return raw == "1" || raw == "true" || raw == "yes" || raw == "হ্যাঁ"
+        if (raw.isNotEmpty()) {
+            return raw == "1" || raw == "true" || raw == "yes" || raw == "হ্যাঁ"
+        }
+        return x.entries.any { (k, v) ->
+            StudentProfileHelper.isLegacySpecialNeedsHashKey(k) &&
+                StudentProfileHelper.parseLegacySpecialNeedsValue(v) == true
+        }
     }
 
 fun Student.withSpecialNeeds(enabled: Boolean): Student {
     val nextX = x.toMutableMap()
     if (enabled) nextX[X_KEY_SPECIAL_NEEDS] = "1" else nextX.remove(X_KEY_SPECIAL_NEEDS)
+    nextX.keys.filter { StudentProfileHelper.isLegacySpecialNeedsHashKey(it) }.forEach { nextX.remove(it) }
     return copy(x = nextX)
 }
 

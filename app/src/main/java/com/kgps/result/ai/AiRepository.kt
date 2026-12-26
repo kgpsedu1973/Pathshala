@@ -11,6 +11,7 @@ import com.kgps.result.CsvHeaderStyle
 import com.kgps.result.RELIGIONS
 import com.kgps.result.Repo
 import com.kgps.result.SheetQrCodec
+import com.kgps.result.StudentGender
 import com.kgps.result.bn
 import com.kgps.result.classNameBn
 import com.kgps.result.fmtEn
@@ -568,7 +569,35 @@ interface AiRepository {
         hintNote: String = "",
         filterMode: VisionFilterMode? = null
     ): ExtractedBirthCertificate
+
+    suspend fun inferStudentGendersBatch(
+        items: List<AiGenderBatchInput>
+    ): AiGenderBatchResult
 }
+
+data class AiGenderBatchInput(
+    val index: Int,
+    val name: String
+)
+
+enum class AiGenderConfidence(val labelBn: String) {
+    HIGH("নিশ্চিত"),
+    MEDIUM("সম্ভাব্য"),
+    LOW("অনিশ্চিত")
+}
+
+data class AiGenderPrediction(
+    val index: Int,
+    val gender: StudentGender?,
+    val confidence: AiGenderConfidence = AiGenderConfidence.MEDIUM
+)
+
+data class AiGenderBatchResult(
+    val predictions: List<AiGenderPrediction>,
+    val modelLabel: String,
+    val isPlaceholder: Boolean = false,
+    val wasTruncated: Boolean = false
+)
 
 internal fun stripJsonFences(raw: String): String {
     var trimmed = raw.trim()
@@ -2035,6 +2064,67 @@ class DirectGeminiAiRepository(
         return AiDraftRemarkResult(remark = cleanRemark, isPlaceholder = false).also { result ->
             synchronized(cacheLock) { remarkCache[cacheKey] = result }
         }
+    }
+
+    override suspend fun inferStudentGendersBatch(
+        items: List<AiGenderBatchInput>
+    ): AiGenderBatchResult {
+        val validItems = items.filter { it.name.isNotBlank() }
+        if (validItems.isEmpty()) {
+            return AiGenderBatchResult(emptyList(), modelLabel = "", isPlaceholder = false)
+        }
+        val apiKey = requireApiKey()
+        val modelId = resolveModelId(AiModelMode.FAST)
+
+        val inputArray = JSONArray().apply {
+            validItems.forEach { item ->
+                put(JSONObject().apply {
+                    put("i", item.index)
+                    put("n", item.name.trim().take(80))
+                })
+            }
+        }
+
+        val prompt = buildString {
+            appendLine("আপনি বাংলাদেশের প্রাথমিক বিদ্যালয়ের শিক্ষার্থীদের নাম দেখে লিঙ্গ (ছাত্র/ছাত্রী) নির্ণয়কারী সহায়ক।")
+            appendLine("নিচের JSON অ্যারেতে প্রতিটি শিক্ষার্থীর সূচক (i) এবং নাম (n) দেওয়া আছে। সব শিক্ষার্থীর জন্য একসাথে উত্তর দিন।")
+            appendLine("নিয়ম:")
+            appendLine("1) শুধু বৈধ JSON অবজেক্ট ফেরত দিন: {\"results\":[{\"i\":0,\"g\":\"M\",\"c\":\"H\"}]}")
+            appendLine("2) \"g\" মান: \"M\" = ছাত্র (ছেলে), \"F\" = ছাত্রী (মেয়ে), \"U\" = নাম দেখে বোঝা যায় না বা উভয়লিঙ্গ নাম।")
+            appendLine("3) \"c\" মান: \"H\" = খুব নিশ্চিত, \"M\" = সম্ভাব্য, \"L\" = অনিশ্চিত।")
+            appendLine("4) বাংলা/ইংরেজি/মুসলিম/হিন্দু/বৌদ্ধ/খ্রিস্টান নামের প্রচলিত বাংলাদেশি ব্যবহার বিবেচনা করুন।")
+            appendLine("   যেমন: মো./মোঃ/মোহাম্মদ/আব্দুল/আবু/রাফি/আরিফ/শ্রী/কুমার -> সাধারণত M; মোছা./মোছাঃ/আক্তার/খাতুন/বেগম/সুলতানা/তাসনিম/ফাতেমা/রানী/দেবী -> সাধারণত F।")
+            appendLine("5) কোনো নাম বাদ দেবেন না এবং বাড়তি ব্যাখ্যা লিখবেন না।")
+            appendLine("তালিকা:")
+            append(inputArray.toString())
+        }
+
+        val outputBudget = (validItems.size * 22 + 512).coerceIn(1024, 8192)
+        val payload = JSONObject().apply {
+            put("contents", JSONArray().apply {
+                put(JSONObject().apply {
+                    put("role", "user")
+                    put("parts", JSONArray().apply {
+                        put(JSONObject().put("text", prompt))
+                    })
+                })
+            })
+            put("generationConfig", JSONObject().apply {
+                put("temperature", 0.0)
+                put("maxOutputTokens", outputBudget)
+                put("responseMimeType", "application/json")
+            })
+        }
+
+        val (rawReply, usedModel) = callGenerateContentResilient(apiKey, modelId, payload)
+        val (parsed, wasTruncated) = parseAiGenderBatchJson(rawReply, validItems.map { it.index }.toSet())
+        val fallbackNote = if (usedModel != modelId) " · বিকল্প" else ""
+        return AiGenderBatchResult(
+            predictions = parsed,
+            modelLabel = "$usedModel$fallbackNote",
+            isPlaceholder = false,
+            wasTruncated = wasTruncated
+        )
     }
 
     internal suspend fun requestVisionJson(
@@ -3571,4 +3661,99 @@ class PlaceholderAiRepository : AiRepository {
             isSample = true
         )
     }
+
+    override suspend fun inferStudentGendersBatch(
+        items: List<AiGenderBatchInput>
+    ): AiGenderBatchResult {
+        delay(350)
+        val predictions = items.map { item ->
+            val low = item.name.trim().lowercase()
+            val gender = when {
+                low.contains("মোছা") || low.contains("আক্তার") || low.contains("খাতুন") ||
+                    low.contains("বেগম") || low.contains("সুলতানা") || low.contains("ফাতেমা") ||
+                    low.contains("তাসনিম") || low.contains("দেবী") || low.contains("রানী") -> StudentGender.GIRL
+                low.contains("মোঃ") || low.contains("মো.") || low.contains("মোহাম্মদ") ||
+                    low.contains("আব্দুল") || low.contains("রহমান") || low.contains("কুমার") -> StudentGender.BOY
+                else -> null
+            }
+            AiGenderPrediction(
+                index = item.index,
+                gender = gender,
+                confidence = if (gender != null) AiGenderConfidence.MEDIUM else AiGenderConfidence.LOW
+            )
+        }
+        return AiGenderBatchResult(
+            predictions = predictions,
+            modelLabel = "Sample Mode",
+            isPlaceholder = true
+        )
+    }
+}
+
+internal fun parseAiGenderBatchJson(
+    raw: String,
+    allowedIndices: Set<Int>
+): Pair<List<AiGenderPrediction>, Boolean> {
+    val slice = extractBalancedJsonPayload(raw).trim()
+    var wasTruncated = false
+    val arr: JSONArray = when {
+        slice.startsWith("[") -> {
+            runCatching { JSONArray(slice) }.getOrElse {
+                wasTruncated = true
+                salvageCompleteJsonObjectsFromSlice(slice, 1)
+            }
+        }
+        else -> {
+            runCatching {
+                val obj = JSONObject(slice)
+                obj.optJSONArray("results")
+                    ?: obj.optJSONArray("students")
+                    ?: obj.optJSONArray("data")
+                    ?: obj.optJSONArray("items")
+                    ?: obj.optJSONArray("rows")
+                    ?: JSONArray()
+            }.getOrElse {
+                wasTruncated = true
+                val match = Regex("\"(?:results|students|data|items|rows)\"\\s*:\\s*\\[").find(slice)
+                if (match != null) {
+                    salvageCompleteJsonObjectsFromSlice(slice, match.range.last + 1)
+                } else {
+                    salvageCompleteJsonObjectsFromSlice(slice, 0)
+                }
+            }
+        }
+    }
+
+    val byIndex = linkedMapOf<Int, AiGenderPrediction>()
+    for (k in 0 until arr.length()) {
+        val o = arr.optJSONObject(k) ?: continue
+        val idx = when {
+            o.has("i") -> o.optInt("i", -1)
+            o.has("index") -> o.optInt("index", -1)
+            o.has("id") -> o.optString("id").trim().toIntOrNull() ?: -1
+            else -> -1
+        }
+        if (idx !in allowedIndices) continue
+        val rawG = (o.optString("g").ifBlank { o.optString("gender") }).trim()
+        val rawGLow = rawG.lowercase()
+        val gender = when (rawGLow) {
+            "m", "male", "boy", "b", "ছাত্র", "ছেলে", "বালক" -> StudentGender.BOY
+            "f", "female", "girl", "w", "ছাত্রী", "মেয়ে", "মেয়ে", "বালিকা" -> StudentGender.GIRL
+            "u", "unknown", "?", "", "null", "অনিশ্চিত" -> null
+            else -> StudentGender.fromRaw(rawG)
+        }
+        val rawC = (o.optString("c").ifBlank { o.optString("confidence") }).trim().lowercase()
+        val confidence = when {
+            gender == null -> AiGenderConfidence.LOW
+            rawC == "h" || rawC == "high" -> AiGenderConfidence.HIGH
+            rawC == "l" || rawC == "low" -> AiGenderConfidence.LOW
+            else -> AiGenderConfidence.MEDIUM
+        }
+        byIndex[idx] = AiGenderPrediction(
+            index = idx,
+            gender = gender,
+            confidence = confidence
+        )
+    }
+    return byIndex.values.toList() to wasTruncated
 }
