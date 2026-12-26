@@ -82,6 +82,10 @@ private val LightVioletAccent = Color(0xFF6D28D9)
 private val LightVioletSoft = Color(0xFFF5F3FF)
 private val LightOrangeAccent = Color(0xFFC2410C)
 private val LightOrangeSoft = Color(0xFFFFF7ED)
+private val LightSlateBlueAccent = Color(0xFF475569)
+private val LightSlateBlueSoft = Color(0xFFF1F5F9)
+private val LightPlumAccent = Color(0xFF864B6B)
+private val LightPlumSoft = Color(0xFFF8F2F6)
 
 // Eye-friendly soft charcoal dark palette (avoids pure #000000 / #FFFFFF halation on small text)
 private val DarkTealPrimary = Color(0xFF14857B)
@@ -110,6 +114,10 @@ private val DarkVioletAccent = Color(0xFFA78BFA)
 private val DarkVioletSoft = Color(0xFF221A36)
 private val DarkOrangeAccent = Color(0xFFFB923C)
 private val DarkOrangeSoft = Color(0xFF2E1E12)
+private val DarkSlateBlueAccent = Color(0xFF9FB0C6)
+private val DarkSlateBlueSoft = Color(0xFF202935)
+private val DarkPlumAccent = Color(0xFFD2A1BA)
+private val DarkPlumSoft = Color(0xFF2C1F27)
 
 val TealPrimary: Color get() = if (AppThemeState.isDark) DarkTealPrimary else LightTealPrimary
 val TealDark: Color get() = if (AppThemeState.isDark) DarkTealDark else LightTealDark
@@ -135,6 +143,10 @@ val VioletAccent: Color get() = if (AppThemeState.isDark) DarkVioletAccent else 
 val VioletSoft: Color get() = if (AppThemeState.isDark) DarkVioletSoft else LightVioletSoft
 val OrangeAccent: Color get() = if (AppThemeState.isDark) DarkOrangeAccent else LightOrangeAccent
 val OrangeSoft: Color get() = if (AppThemeState.isDark) DarkOrangeSoft else LightOrangeSoft
+val SlateBlueAccent: Color get() = if (AppThemeState.isDark) DarkSlateBlueAccent else LightSlateBlueAccent
+val SlateBlueSoft: Color get() = if (AppThemeState.isDark) DarkSlateBlueSoft else LightSlateBlueSoft
+val PlumAccent: Color get() = if (AppThemeState.isDark) DarkPlumAccent else LightPlumAccent
+val PlumSoft: Color get() = if (AppThemeState.isDark) DarkPlumSoft else LightPlumSoft
 
 /** Dark text on bright pastel accent buttons (AmberNotice / EmeraldGrade) in Dark Mode, white in Light Mode */
 val OnSoftAccentContent: Color get() = if (AppThemeState.isDark) Color(0xFF11161D) else Color.White

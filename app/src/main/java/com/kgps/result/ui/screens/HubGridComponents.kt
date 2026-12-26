@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -46,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import com.kgps.result.ui.theme.AmberBg
 import com.kgps.result.ui.theme.AmberBorder
 import com.kgps.result.ui.theme.AmberNotice
+import com.kgps.result.ui.theme.AppThemeState
 import com.kgps.result.ui.theme.SlateBg
 import com.kgps.result.ui.theme.SlateMuted
 import com.kgps.result.ui.theme.SlateOutline
@@ -162,7 +164,18 @@ fun HubThumbZoneTwoColGrid(
                 }
             }
 
-            items.chunked(2).forEach { rowItems ->
+            val featuredFullWidthItem = if (items.size % 2 == 1 && items.isNotEmpty()) {
+                items.maxByOrNull { it.title.length }
+            } else {
+                null
+            }
+            val pairedItems = if (featuredFullWidthItem != null) {
+                items.filterNot { it === featuredFullWidthItem }
+            } else {
+                items
+            }
+
+            pairedItems.chunked(2).forEach { rowItems ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -178,6 +191,13 @@ fun HubThumbZoneTwoColGrid(
                     }
                 }
             }
+
+            if (featuredFullWidthItem != null) {
+                HubWideGridCard(
+                    item = featuredFullWidthItem,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }
@@ -188,21 +208,35 @@ private fun HubLargeGridCard(
     modifier: Modifier = Modifier
 ) {
     val contentAlpha = if (item.enabled) 1f else 0.56f
+    val cardSurface = lerp(
+        MaterialTheme.colorScheme.surface,
+        item.softBg,
+        if (AppThemeState.isDark) 0.42f else 0.52f
+    )
+    val cardBorder = item.accent.copy(
+        alpha = if (AppThemeState.isDark) 0.24f else 0.16f
+    )
+    val iconBorder = item.accent.copy(
+        alpha = (if (AppThemeState.isDark) 0.30f else 0.20f) * contentAlpha
+    )
+    val badgeBg = item.accent.copy(
+        alpha = if (AppThemeState.isDark) 0.18f else 0.10f
+    )
     Surface(
         onClick = item.onClick,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, SlateOutline.copy(alpha = 0.85f)),
+        color = cardSurface,
+        border = BorderStroke(1.dp, cardBorder),
         shape = RoundedCornerShape(18.dp),
         shadowElevation = 1.dp,
         modifier = modifier
-            .heightIn(min = 126.dp)
+            .heightIn(min = 122.dp)
             .minimumInteractiveComponentSize()
             .testTag(item.testTag)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 14.dp)
+                .padding(horizontal = 12.dp, vertical = 13.dp)
         ) {
             if (!item.enabled) {
                 Icon(
@@ -215,7 +249,7 @@ private fun HubLargeGridCard(
                 )
             } else if (item.badgeText != null) {
                 Surface(
-                    color = item.softBg,
+                    color = badgeBg,
                     shape = RoundedCornerShape(50),
                     modifier = Modifier.align(Alignment.TopEnd)
                 ) {
@@ -236,15 +270,16 @@ private fun HubLargeGridCard(
             ) {
                 Surface(
                     color = item.softBg.copy(alpha = contentAlpha),
+                    border = BorderStroke(1.dp, iconBorder),
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.size(50.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = item.icon,
                             contentDescription = item.title,
                             tint = item.accent.copy(alpha = contentAlpha),
-                            modifier = Modifier.size(26.dp)
+                            modifier = Modifier.size(25.dp)
                         )
                     }
                 }
@@ -271,6 +306,108 @@ private fun HubLargeGridCard(
                         textAlign = TextAlign.Center,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HubWideGridCard(
+    item: HubGridModuleItem,
+    modifier: Modifier = Modifier
+) {
+    val contentAlpha = if (item.enabled) 1f else 0.56f
+    val cardSurface = lerp(
+        MaterialTheme.colorScheme.surface,
+        item.softBg,
+        if (AppThemeState.isDark) 0.42f else 0.52f
+    )
+    val cardBorder = item.accent.copy(
+        alpha = if (AppThemeState.isDark) 0.24f else 0.16f
+    )
+    val iconBorder = item.accent.copy(
+        alpha = (if (AppThemeState.isDark) 0.30f else 0.20f) * contentAlpha
+    )
+    val badgeBg = item.accent.copy(
+        alpha = if (AppThemeState.isDark) 0.18f else 0.10f
+    )
+    Surface(
+        onClick = item.onClick,
+        color = cardSurface,
+        border = BorderStroke(1.dp, cardBorder),
+        shape = RoundedCornerShape(18.dp),
+        shadowElevation = 1.dp,
+        modifier = modifier
+            .heightIn(min = 82.dp)
+            .minimumInteractiveComponentSize()
+            .testTag(item.testTag)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                color = item.softBg.copy(alpha = contentAlpha),
+                border = BorderStroke(1.dp, iconBorder),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.size(48.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = item.icon,
+                        contentDescription = item.title,
+                        tint = item.accent.copy(alpha = contentAlpha),
+                        modifier = Modifier.size(25.dp)
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = item.title,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    lineHeight = 18.sp,
+                    color = SlateText.copy(alpha = contentAlpha),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = item.subtitle,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    color = SlateMuted.copy(alpha = contentAlpha),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (!item.enabled) {
+                Icon(
+                    imageVector = Icons.Rounded.Lock,
+                    contentDescription = "সীমিত",
+                    tint = AmberNotice,
+                    modifier = Modifier.size(16.dp)
+                )
+            } else if (item.badgeText != null) {
+                Surface(
+                    color = badgeBg,
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text(
+                        text = item.badgeText,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = item.accent,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
             }

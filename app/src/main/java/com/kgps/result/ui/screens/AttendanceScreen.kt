@@ -184,8 +184,8 @@ fun AttendanceScreen(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    // 0 = দৈনিক মোট (Left), 1 = মাসিক রিপোর্ট (Middle/Default), 2 = শিক্ষার্থীভিত্তিক (Right)
-    val pagerState = rememberPagerState(initialPage = 1) { 3 }
+    // 0 = দৈনিক মোট (Default), 1 = মাসিক রিপোর্ট, 2 = শিক্ষার্থীভিত্তিক
+    val pagerState = rememberPagerState(initialPage = 0) { 3 }
 
     var activeDateIso by remember { mutableStateOf(AttendanceLocalStore.loadActiveDateIso(ctx)) }
     val activeDateTriple = remember(activeDateIso) {

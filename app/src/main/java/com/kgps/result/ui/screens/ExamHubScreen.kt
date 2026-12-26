@@ -11,7 +11,7 @@ import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.EventSeat
-import androidx.compose.material.icons.rounded.FactCheck
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Summarize
@@ -49,9 +49,12 @@ import com.kgps.result.ui.theme.IndigoSoft
 import com.kgps.result.ui.theme.SkyInfo
 import com.kgps.result.ui.theme.SkySoft
 import com.kgps.result.ui.theme.SlateBg
-import com.kgps.result.ui.theme.TealDark
+import com.kgps.result.ui.theme.SlateBlueAccent
+import com.kgps.result.ui.theme.SlateBlueSoft
 import com.kgps.result.ui.theme.TealPrimary
 import com.kgps.result.ui.theme.TealSoft
+import com.kgps.result.ui.theme.VioletAccent
+import com.kgps.result.ui.theme.VioletSoft
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -105,13 +108,18 @@ fun ExamHubScreen(
     statusMessage: String? = null
 ) {
     val scope = rememberCoroutineScope()
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 4 })
+    val pagerState = rememberPagerState(initialPage = 2, pageCount = { 3 })
     var showBatchDialog by rememberSaveable { mutableStateOf(false) }
     var showSubTabBar by remember { mutableStateOf(true) }
 
     LaunchedEffect(requestedTabIndex) {
-        if (requestedTabIndex != null && requestedTabIndex in 0..3) {
-            pagerState.animateScrollToPage(requestedTabIndex)
+        if (requestedTabIndex != null) {
+            val mappedTarget = when {
+                requestedTabIndex <= 0 -> 0
+                requestedTabIndex == 1 -> 1
+                else -> 2
+            }
+            pagerState.animateScrollToPage(mappedTarget)
             onConsumeRequestedTab()
         }
     }
@@ -163,16 +171,18 @@ fun ExamHubScreen(
         listOf(
             HubBottomTabSpec(0, "নম্বর", Icons.Rounded.EditNote, weight = 0.85f, testTag = "exam_tab_marks"),
             HubBottomTabSpec(1, "নম্বরপত্র স্ক্যান", Icons.Rounded.DocumentScanner, weight = 1.25f, testTag = "exam_tab_scan"),
-            HubBottomTabSpec(2, "প্রস্তুতি", Icons.Rounded.FactCheck, weight = 0.9f, testTag = "exam_tab_prep"),
-            HubBottomTabSpec(3, "ফলাফল ও প্রিন্ট", Icons.Rounded.LibraryBooks, weight = 1.2f, testTag = "exam_tab_results")
+            HubBottomTabSpec(2, "টুলস ও প্রিন্ট", Icons.Rounded.GridView, weight = 1.15f, testTag = "exam_tab_tools")
         )
     }
 
-    val prepModules = remember(
+    val examModules = remember(
         canPrint,
         onOpenAdmitCardPdf,
         onOpenSeatPlanPdf,
-        onOpenBlankSheetPdf
+        onOpenBlankSheetPdf,
+        onOpenStudio,
+        onOpenTabulationPdf,
+        onOpenResultSummaryPdf
     ) {
         listOf(
             HubGridModuleItem(
@@ -202,32 +212,11 @@ fun ExamHubScreen(
                 subtitle = "হাতে নম্বর তোলার প্রিন্টযোগ্য ফর্ম",
                 badgeText = "ফর্ম",
                 icon = Icons.Rounded.TableChart,
-                accent = TealDark,
-                softBg = TealSoft,
+                accent = SlateBlueAccent,
+                softBg = SlateBlueSoft,
                 enabled = canPrint,
                 testTag = "exam_blank_sheet_btn",
                 onClick = onOpenBlankSheetPdf
-            )
-        )
-    }
-
-    val resultModules = remember(
-        canPrint,
-        onOpenStudio,
-        onOpenTabulationPdf,
-        onOpenResultSummaryPdf
-    ) {
-        listOf(
-            HubGridModuleItem(
-                title = "রিপোর্ট কার্ড স্টুডিও",
-                subtitle = "একক শিক্ষার্থীর প্রিভিউ ও প্রিন্ট",
-                badgeText = "স্টুডিও",
-                icon = Icons.Rounded.LibraryBooks,
-                accent = TealPrimary,
-                softBg = TealSoft,
-                enabled = canPrint,
-                testTag = "exam_report_studio_btn",
-                onClick = onOpenStudio
             ),
             HubGridModuleItem(
                 title = "ব্যাচ রিপোর্ট কার্ড",
@@ -245,8 +234,8 @@ fun ExamHubScreen(
                 subtitle = "সম্মিলিত ট্যাবুলেশন শিট",
                 badgeText = "টেবিল",
                 icon = Icons.Rounded.TableView,
-                accent = IndigoOffice,
-                softBg = IndigoSoft,
+                accent = VioletAccent,
+                softBg = VioletSoft,
                 enabled = canPrint,
                 testTag = "exam_tabulation_btn",
                 onClick = onOpenTabulationPdf
@@ -261,6 +250,17 @@ fun ExamHubScreen(
                 enabled = canPrint,
                 testTag = "exam_result_summary_btn",
                 onClick = onOpenResultSummaryPdf
+            ),
+            HubGridModuleItem(
+                title = "রিপোর্ট কার্ড স্টুডিও",
+                subtitle = "একক শিক্ষার্থীর প্রিভিউ ও প্রিন্ট",
+                badgeText = "স্টুডিও",
+                icon = Icons.Rounded.LibraryBooks,
+                accent = TealPrimary,
+                softBg = TealSoft,
+                enabled = canPrint,
+                testTag = "exam_report_studio_btn",
+                onClick = onOpenStudio
             )
         )
     }
@@ -307,20 +307,11 @@ fun ExamHubScreen(
                     scannerContent()
                 }
 
-                2 -> HubThumbZoneTwoColGrid(
-                    headerTitle = "পরীক্ষার প্রস্তুতি",
-                    headerSubtitle = "প্রবেশপত্র, আসন বিন্যাস ও হাতে লেখার শিট",
-                    accentColor = IndigoOffice,
-                    items = prepModules,
-                    showPrintPermissionBanner = !canPrint,
-                    bottomPaddingDp = 62
-                )
-
                 else -> HubThumbZoneTwoColGrid(
-                    headerTitle = "ফলাফল ও প্রিন্ট",
-                    headerSubtitle = "রিপোর্ট কার্ড, ব্যাচ PDF, ট্যাবুলেশন ও সারসংক্ষেপ",
+                    headerTitle = "পরীক্ষার প্রস্তুতি, ফলাফল ও প্রিন্ট",
+                    headerSubtitle = "প্রবেশপত্র, আসন বিন্যাস, ফর্ম শিট, রিপোর্ট কার্ড ও সারসংক্ষেপ",
                     accentColor = TealPrimary,
-                    items = resultModules,
+                    items = examModules,
                     showPrintPermissionBanner = !canPrint,
                     bottomPaddingDp = 62
                 )

@@ -1657,7 +1657,7 @@ fun ResultMakerWorkspace(
     var showTeacherChatFab by remember { mutableStateOf(true) }
     var requestedExamTabIndex by remember { mutableStateOf<Int?>(null) }
     var requestedOfficeTabIndex by remember { mutableStateOf<Int?>(null) }
-    var examHubCurrentTab by remember { mutableStateOf(0) }
+    var examHubCurrentTab by remember { mutableStateOf(2) }
 
     val teacherChatFabScroll = remember {
         var accumulatedDelta = 0f
@@ -1790,7 +1790,7 @@ fun ResultMakerWorkspace(
                 val chatFabBottomPadding = when (section) {
                     NavSection.DASHBOARD -> 64.dp
                     NavSection.SHEET -> 56.dp
-                    NavSection.OFFICE_HUB -> 56.dp
+                    NavSection.OFFICE_HUB -> 0.dp
                     else -> 0.dp
                 }
 
