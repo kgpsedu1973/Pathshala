@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,7 +55,9 @@ fun <T> CompactOptionDropdown(
     label: String? = null,
     enabled: Boolean = true,
     testTag: String? = null,
-    optionTestTag: ((T) -> String)? = null
+    optionTestTag: ((T) -> String)? = null,
+    optionFontFamily: ((T) -> FontFamily?)? = null,
+    optionSubtitle: ((T) -> String?)? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -116,10 +119,14 @@ fun <T> CompactOptionDropdown(
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            modifier = Modifier.widthIn(min = 180.dp, max = 320.dp)
+            modifier = Modifier
+                .widthIn(min = 200.dp, max = 330.dp)
+                .heightIn(max = 360.dp)
         ) {
             options.forEach { option ->
                 val selected = isSelected(option)
+                val optFont = optionFontFamily?.invoke(option)
+                val optSub = optionSubtitle?.invoke(option)
                 DropdownMenuItem(
                     text = {
                         Row(
@@ -127,13 +134,30 @@ fun <T> CompactOptionDropdown(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
-                                text = optionLabel(option),
-                                fontSize = 13.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (selected) TealDark else SlateText,
-                                modifier = Modifier.weight(1f)
-                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                            ) {
+                                Text(
+                                    text = optionLabel(option),
+                                    fontSize = 13.sp,
+                                    fontFamily = optFont,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (selected) TealDark else SlateText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (!optSub.isNullOrBlank()) {
+                                    Text(
+                                        text = optSub,
+                                        fontSize = 10.5.sp,
+                                        lineHeight = 13.5.sp,
+                                        color = SlateMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                             if (selected) {
                                 Icon(
                                     imageVector = Icons.Rounded.Check,

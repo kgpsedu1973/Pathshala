@@ -1600,53 +1600,29 @@ fun SettingsRulesTab(
                 fontSize = 11.sp,
                 color = SlateMuted
             )
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                RollOrderSequence.entries.forEach { seq ->
-                    val selected = rules.rollOrderSequence == seq
-                    Surface(
-                        color = if (selected) TealSoft else SlateBg,
-                        border = BorderStroke(1.dp, if (selected) TealPrimary else SlateOutline),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = isAdmin) {
-                                applyRulesUpdate(rules.copy(rollOrderSequence = seq))
-                            }
-                            .testTag("rule_roll_seq_${seq.id}")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            RadioButton(
-                                selected = selected,
-                                onClick = {
-                                    if (isAdmin) {
-                                        applyRulesUpdate(rules.copy(rollOrderSequence = seq))
-                                    }
-                                },
-                                enabled = isAdmin
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = seq.labelBn,
-                                    fontSize = 12.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                    color = if (selected) TealDark else SlateText
-                                )
-                                Text(
-                                    text = seq.descriptionBn,
-                                    fontSize = 10.5.sp,
-                                    color = SlateMuted,
-                                    lineHeight = 14.sp
-                                )
-                            }
-                        }
-                    }
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                CompactOptionDropdown(
+                    label = "রোল বিন্যাস ক্রম",
+                    valueText = rules.rollOrderSequence.labelBn,
+                    options = RollOrderSequence.entries,
+                    isSelected = { it == rules.rollOrderSequence },
+                    optionLabel = { it.labelBn },
+                    optionSubtitle = { it.descriptionBn },
+                    enabled = isAdmin,
+                    onSelect = { seq ->
+                        applyRulesUpdate(rules.copy(rollOrderSequence = seq))
+                    },
+                    testTag = "rule_roll_seq_dropdown",
+                    optionTestTag = { "rule_roll_seq_${it.id}" },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    text = rules.rollOrderSequence.descriptionBn,
+                    fontSize = 11.sp,
+                    color = SlateMuted,
+                    lineHeight = 14.5.sp,
+                    modifier = Modifier.padding(horizontal = 2.dp)
+                )
             }
         }
         }
@@ -2380,20 +2356,26 @@ internal fun MarkDecimalPrecisionSelectorBody(
     val cleanZeroDemo1 = fmt(84.80, selectedPrecision)
     val cleanZeroDemo2 = fmt(84.00, selectedPrecision)
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ChromePreferenceGroup {
-            MarkDecimalPrecision.entries.forEachIndexed { idx, prec ->
-                if (idx > 0) ChromeRadioDivider()
-                ChromeRadioOptionRow(
-                    title = prec.labelBn,
-                    subtitle = prec.descriptionBn,
-                    selected = selectedPrecision == prec,
-                    enabled = enabled,
-                    testTag = "mark_precision_${prec.id}",
-                    onClick = { onSelect(prec) }
-                )
-            }
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        CompactOptionDropdown(
+            label = "দশমিক ঘর নির্ধারণ",
+            valueText = selectedPrecision.labelBn,
+            options = MarkDecimalPrecision.entries,
+            isSelected = { it == selectedPrecision },
+            optionLabel = { it.labelBn },
+            optionSubtitle = { it.descriptionBn },
+            enabled = enabled,
+            onSelect = onSelect,
+            testTag = "mark_precision_dropdown",
+            optionTestTag = { "mark_precision_${it.id}" },
+            modifier = Modifier.fillMaxWidth()
+        )
+        Text(
+            text = selectedPrecision.descriptionBn,
+            fontSize = 11.sp,
+            color = SlateMuted,
+            modifier = Modifier.padding(horizontal = 2.dp)
+        )
         Surface(
             color = TealSoft.copy(alpha = 0.65f),
             border = BorderStroke(0.75.dp, TealPrimary.copy(alpha = 0.25f)),

@@ -380,8 +380,6 @@ fun SettingsScreen(
     var browseLockEnabled by remember { mutableStateOf(false) }
     var pendingScrollGroupKey by remember { mutableStateOf<String?>(null) }
     var focusedRuleGroupRequest by remember { mutableStateOf<Pair<String, Long>?>(null) }
-    var appFontScriptTab by remember { mutableStateOf("bn") }
-    var pdfFontScriptTab by remember { mutableStateOf("bn") }
     var searchOpen by remember { mutableStateOf(false) }
     var settingsSearchQuery by remember { mutableStateOf("") }
     val onBrowseLockedTap: () -> Unit = {
@@ -412,22 +410,8 @@ fun SettingsScreen(
             selectedTab = 0
             val resolvedKey = when (key) {
                 "classes", "teachers", "signatures" -> "signatures"
-                "app_font_en" -> {
-                    appFontScriptTab = "en"
-                    "app_font"
-                }
-                "app_font", "app_font_bn", "fonts", "fonts_menu" -> {
-                    appFontScriptTab = "bn"
-                    "app_font"
-                }
-                "pdf_font_en" -> {
-                    pdfFontScriptTab = "en"
-                    "font"
-                }
-                "font", "pdf_font", "pdf_font_bn" -> {
-                    pdfFontScriptTab = "bn"
-                    "font"
-                }
+                "app_font", "app_font_bn", "app_font_en", "fonts", "fonts_menu" -> "app_font"
+                "font", "pdf_font", "pdf_font_bn", "pdf_font_en" -> "font"
                 "reports", "reports_menu" -> "mark_precision"
                 "ai", "ai_models", "aiproxy" -> "aiproxy"
                 "" -> null
@@ -1769,32 +1753,72 @@ fun SettingsScreen(
                 headerTestTag = "settings_group_theme"
             ) {
                 val themeOptions = listOf(
-                    com.kgps.result.ui.theme.AppThemeMode.SYSTEM to "settings_theme_mode_system",
-                    com.kgps.result.ui.theme.AppThemeMode.LIGHT to "settings_theme_mode_light",
-                    com.kgps.result.ui.theme.AppThemeMode.DARK to "settings_theme_mode_dark"
+                    Triple(com.kgps.result.ui.theme.AppThemeMode.SYSTEM, Icons.Rounded.BrightnessAuto, "settings_theme_mode_system"),
+                    Triple(com.kgps.result.ui.theme.AppThemeMode.LIGHT, Icons.Rounded.LightMode, "settings_theme_mode_light"),
+                    Triple(com.kgps.result.ui.theme.AppThemeMode.DARK, Icons.Rounded.DarkMode, "settings_theme_mode_dark")
                 )
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        themeOptions.forEachIndexed { idx, (modeOption, modeTag) ->
-                            if (idx > 0) ChromeRadioDivider()
-                            ChromeRadioOptionRow(
-                                title = modeOption.labelBn,
-                                subtitle = modeOption.descriptionBn,
-                                selected = appThemeMode == modeOption,
-                                testTag = modeTag,
-                                onClick = { onSelectAppThemeMode(modeOption) }
-                            )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        themeOptions.forEach { (modeOption, modeIcon, modeTag) ->
+                            val selected = appThemeMode == modeOption
+                            Surface(
+                                onClick = { onSelectAppThemeMode(modeOption) },
+                                color = if (selected) TealContainer.copy(alpha = 0.72f) else SlateBg,
+                                border = BorderStroke(
+                                    width = if (selected) 1.5.dp else 1.dp,
+                                    color = if (selected) TealPrimary else SlateOutline
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag(modeTag)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 6.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
+                                ) {
+                                    Icon(
+                                        imageVector = modeIcon,
+                                        contentDescription = modeOption.labelBn,
+                                        tint = if (selected) TealDark else SlateMuted,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = modeOption.labelBn,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) TealDark else SlateText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
+                    Text(
+                        text = appThemeMode.descriptionBn,
+                        fontSize = 11.sp,
+                        color = SlateMuted,
+                        modifier = Modifier.padding(horizontal = 2.dp)
+                    )
                 }
             }
 
             val activeAppBnFamily = remember(appFontId) { appComposeFontFamily(appFontId) }
             val activeAppEnFamily = remember(appEnglishFontId) { appComposeFontFamily(appEnglishFontId) }
+            val activeAppBnFontInfo = remember(appFontId) {
+                BENGALI_APP_FONT_LIST.find { it.id == appFontId }
+            }
+            val activeAppEnFontInfo = remember(appEnglishFontId) {
+                ENGLISH_APP_FONT_LIST.find { it.id == appEnglishFontId }
+            }
 
             SettingsTrackedGroup(
                 groupKey = "app_font",
@@ -1805,16 +1829,37 @@ fun SettingsScreen(
                 headerTestTag = "settings_group_app_font"
             ) {
                 TreeBranchItem(isLast = true) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            "বাংলার জন্য আলাদা বাংলা ফন্ট এবং ইংরেজি/সংখ্যা/কোডের জন্য আলাদা ইংরেজি ফন্ট নির্বাচন করুন — একই স্ক্রিনে উভয় ফন্ট একসাথে প্রযোজ্য হবে।",
-                            fontSize = 11.5.sp,
-                            color = SlateMuted
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CompactOptionDropdown(
+                            label = "বাংলা ফন্ট (অ্যাপ UI)",
+                            valueText = activeAppBnFontInfo?.labelBn ?: activeAppBnFontLabel,
+                            options = BENGALI_APP_FONT_LIST,
+                            isSelected = { it.id == appFontId },
+                            optionLabel = { it.labelBn },
+                            optionSubtitle = { it.descriptionBn },
+                            optionFontFamily = { appComposeFontFamily(it.id) },
+                            onSelect = { onSelectAppFont(it.id) },
+                            testTag = "settings_app_font_bn_dropdown",
+                            optionTestTag = { "settings_app_font_${it.id}" },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        CompactOptionDropdown(
+                            label = "ইংরেজি ফন্ট (সংখ্যা ও কোড)",
+                            valueText = activeAppEnFontInfo?.labelBn ?: activeAppEnFontLabel,
+                            options = ENGLISH_APP_FONT_LIST,
+                            isSelected = { it.id == appEnglishFontId },
+                            optionLabel = { it.labelBn },
+                            optionSubtitle = { it.descriptionBn },
+                            optionFontFamily = { appComposeFontFamily(it.id) },
+                            onSelect = { onSelectAppEnglishFont(it.id) },
+                            testTag = "settings_app_font_en_dropdown",
+                            optionTestTag = { "settings_app_font_${it.id}" },
+                            modifier = Modifier.fillMaxWidth()
                         )
                         Surface(
                             color = TealSoft,
                             border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.25f)),
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -1822,10 +1867,10 @@ fun SettingsScreen(
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
-                                    "লাইভ মিশ্র প্রিভিউ (অ্যাপ UI): বাংলা = $activeAppBnFontLabel · ইংরেজি = $activeAppEnFontLabel",
-                                    fontSize = 10.5.sp,
+                                    "লাইভ মিশ্র প্রিভিউ (অ্যাপ UI)",
+                                    fontSize = 10.sp,
                                     color = TealDark,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
                                     text = buildMixedScriptAnnotatedString(
@@ -1838,101 +1883,6 @@ fun SettingsScreen(
                                 )
                             }
                         }
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            FilterChip(
-                                selected = appFontScriptTab == "bn",
-                                onClick = { appFontScriptTab = "bn" },
-                                colors = appFilterChipColors(),
-                                border = appFilterChipBorder(appFontScriptTab == "bn"),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("settings_app_font_tab_bn"),
-                                label = {
-                                    Text(
-                                        "বাংলা ফন্ট",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            )
-                            FilterChip(
-                                selected = appFontScriptTab == "en",
-                                onClick = { appFontScriptTab = "en" },
-                                colors = appFilterChipColors(),
-                                border = appFilterChipBorder(appFontScriptTab == "en"),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("settings_app_font_tab_en"),
-                                label = {
-                                    Text(
-                                        "ইংরেজি ফন্ট",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            )
-                        }
-
-                        val activeAppList = if (appFontScriptTab == "bn") BENGALI_APP_FONT_LIST else ENGLISH_APP_FONT_LIST
-                        val selectedAppFontForTab = if (appFontScriptTab == "bn") appFontId else appEnglishFontId
-                        activeAppList.forEach { font ->
-                            val selected = selectedAppFontForTab == font.id
-                            val sampleFamily = remember(font.id) {
-                                appComposeFontFamily(font.id)
-                            }
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("settings_app_font_${font.id}")
-                                    .clickable {
-                                        if (appFontScriptTab == "bn") {
-                                            onSelectAppFont(font.id)
-                                        } else {
-                                            onSelectAppEnglishFont(font.id)
-                                        }
-                                    },
-                                color = if (selected) TealContainer.copy(alpha = 0.65f) else SlateBg,
-                                border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) TealPrimary else SlateOutline),
-                                shape = RoundedCornerShape(16.dp)
-                            ) {
-                                Row(
-                                    Modifier.padding(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    RadioButton(
-                                        selected = selected,
-                                        onClick = {
-                                            if (appFontScriptTab == "bn") {
-                                                onSelectAppFont(font.id)
-                                            } else {
-                                                onSelectAppEnglishFont(font.id)
-                                            }
-                                        }
-                                    )
-                                    Column(Modifier.weight(1f)) {
-                                        Text(font.labelBn, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
-                                        Text(font.descriptionBn, fontSize = 11.sp, color = SlateMuted)
-                                        Text(
-                                            if (appFontScriptTab == "en") {
-                                                "Pathshala Dashboard · Class 1–5 · Roll 01 (2026)"
-                                            } else {
-                                                "ড্যাশবোর্ড, শ্রেণি ও শিক্ষার্থী তালিকা — ২০২৬"
-                                            },
-                                            fontSize = 12.5.sp,
-                                            fontFamily = sampleFamily,
-                                            color = SlateText,
-                                            modifier = Modifier.padding(top = 2.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -1942,6 +1892,12 @@ fun SettingsScreen(
             }
             val activePdfEnFamily = remember(s.pdfEnglishFont) {
                 FontFamily(androidx.compose.ui.text.font.Typeface(PdfGen.resolveTypeface(ctx, s.pdfEnglishFont, false)))
+            }
+            val activePdfBnFontInfo = remember(s.pdfFont) {
+                BENGALI_PDF_FONT_LIST.find { it.id == s.pdfFont }
+            }
+            val activePdfEnFontInfo = remember(s.pdfEnglishFont) {
+                ENGLISH_PDF_FONT_LIST.find { it.id == s.pdfEnglishFont }
             }
 
             SettingsTrackedGroup(
@@ -1953,20 +1909,49 @@ fun SettingsScreen(
                 headerTestTag = "settings_group_font"
             ) {
                 TreeBranchItem(isLast = true) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            if (isAdmin) {
-                                "একই ডকুমেন্ট বা ফাঁকা শিটে বাংলা অংশ নির্বাচিত বাংলা ফন্টে এবং ইংরেজি অক্ষর/সংখ্যা/রেফারেন্স কোড নির্বাচিত ইংরেজি ফন্টে মুদ্রিত হবে।"
-                            } else {
-                                "একই ডকুমেন্ট বা ফাঁকা শিটে বাংলা ও ইংরেজি উভয় ফন্ট একসাথে কাজ করবে (নিজের ডিভাইসের PDF ফন্ট পরিবর্তন করতে পারবেন)।"
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CompactOptionDropdown(
+                            label = "বাংলা ফন্ট (PDF)",
+                            valueText = activePdfBnFontInfo?.labelBn ?: activePdfBnFontLabel,
+                            options = BENGALI_PDF_FONT_LIST,
+                            isSelected = { it.id == s.pdfFont },
+                            optionLabel = { it.labelBn },
+                            optionSubtitle = { it.descriptionBn },
+                            optionFontFamily = {
+                                FontFamily(androidx.compose.ui.text.font.Typeface(PdfGen.resolveTypeface(ctx, it.id, false)))
                             },
-                            fontSize = 11.5.sp,
-                            color = SlateMuted
+                            onSelect = { font ->
+                                val next = s.copy(pdfFont = font.id)
+                                s = next
+                                onUpdateSettings(next)
+                            },
+                            testTag = "settings_pdf_font_bn_dropdown",
+                            optionTestTag = { "settings_font_${it.id}" },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        CompactOptionDropdown(
+                            label = "ইংরেজি ফন্ট (PDF ও রেফারেন্স কোড)",
+                            valueText = activePdfEnFontInfo?.labelBn ?: activePdfEnFontLabel,
+                            options = ENGLISH_PDF_FONT_LIST,
+                            isSelected = { it.id == s.pdfEnglishFont },
+                            optionLabel = { it.labelBn },
+                            optionSubtitle = { it.descriptionBn },
+                            optionFontFamily = {
+                                FontFamily(androidx.compose.ui.text.font.Typeface(PdfGen.resolveTypeface(ctx, it.id, false)))
+                            },
+                            onSelect = { font ->
+                                val next = s.copy(pdfEnglishFont = font.id)
+                                s = next
+                                onUpdateSettings(next)
+                            },
+                            testTag = "settings_pdf_font_en_dropdown",
+                            optionTestTag = { "settings_font_${it.id}" },
+                            modifier = Modifier.fillMaxWidth()
                         )
                         Surface(
                             color = TealSoft,
                             border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.25f)),
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -1974,10 +1959,10 @@ fun SettingsScreen(
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
-                                    "লাইভ মিশ্র প্রিভিউ (PDF): বাংলা = $activePdfBnFontLabel · ইংরেজি = $activePdfEnFontLabel",
-                                    fontSize = 10.5.sp,
+                                    "লাইভ মিশ্র প্রিভিউ (PDF)",
+                                    fontSize = 10.sp,
                                     color = TealDark,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
                                     text = buildMixedScriptAnnotatedString(
@@ -1988,105 +1973,6 @@ fun SettingsScreen(
                                     fontSize = 13.sp,
                                     color = SlateText
                                 )
-                            }
-                        }
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            FilterChip(
-                                selected = pdfFontScriptTab == "bn",
-                                onClick = { pdfFontScriptTab = "bn" },
-                                colors = appFilterChipColors(),
-                                border = appFilterChipBorder(pdfFontScriptTab == "bn"),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("settings_pdf_font_tab_bn"),
-                                label = {
-                                    Text(
-                                        "বাংলা ফন্ট (PDF)",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            )
-                            FilterChip(
-                                selected = pdfFontScriptTab == "en",
-                                onClick = { pdfFontScriptTab = "en" },
-                                colors = appFilterChipColors(),
-                                border = appFilterChipBorder(pdfFontScriptTab == "en"),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("settings_pdf_font_tab_en"),
-                                label = {
-                                    Text(
-                                        "ইংরেজি ফন্ট (PDF)",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            )
-                        }
-
-                        val activePdfList = if (pdfFontScriptTab == "bn") BENGALI_PDF_FONT_LIST else ENGLISH_PDF_FONT_LIST
-                        val selectedPdfFontForTab = if (pdfFontScriptTab == "bn") s.pdfFont else s.pdfEnglishFont
-                        activePdfList.forEach { font ->
-                            val selected = selectedPdfFontForTab == font.id
-                            val sampleFamily = remember(font.id) {
-                                FontFamily(androidx.compose.ui.text.font.Typeface(PdfGen.resolveTypeface(ctx, font.id, false)))
-                            }
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("settings_font_${font.id}")
-                                    .clickable {
-                                        val next = if (pdfFontScriptTab == "bn") {
-                                            s.copy(pdfFont = font.id)
-                                        } else {
-                                            s.copy(pdfEnglishFont = font.id)
-                                        }
-                                        s = next
-                                        onUpdateSettings(next)
-                                    },
-                                color = if (selected) TealContainer.copy(alpha = 0.65f) else SlateBg,
-                                border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) TealPrimary else SlateOutline),
-                                shape = RoundedCornerShape(16.dp)
-                            ) {
-                                Row(
-                                    Modifier.padding(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    RadioButton(
-                                        selected = selected,
-                                        onClick = {
-                                            val next = if (pdfFontScriptTab == "bn") {
-                                                s.copy(pdfFont = font.id)
-                                            } else {
-                                                s.copy(pdfEnglishFont = font.id)
-                                            }
-                                            s = next
-                                            onUpdateSettings(next)
-                                        }
-                                    )
-                                    Column(Modifier.weight(1f)) {
-                                        Text(font.labelBn, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
-                                        Text(font.descriptionBn, fontSize = 11.sp, color = SlateMuted)
-                                        Text(
-                                            if (pdfFontScriptTab == "en") {
-                                                "Progress Report Card & Blank Sheet · Class V (2026)"
-                                            } else {
-                                                "শিখন অগ্রগতি প্রতিবেদন ও নম্বরপত্র — ২০২৬"
-                                            },
-                                            fontSize = 12.5.sp,
-                                            fontFamily = sampleFamily,
-                                            color = SlateText,
-                                            modifier = Modifier.padding(top = 2.dp)
-                                        )
-                                    }
-                                }
                             }
                         }
                     }
@@ -2370,50 +2256,73 @@ fun SettingsScreen(
             ) {
                 TreeBranchItem(isLast = true) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        DPE_LOGO_LIST.forEach { logo ->
-                            val selected = s.dpeLogo == logo.id
-                            val thumbBmp = remember(logo.id) { PdfGen.resolveLogoBitmap(ctx, logo.id) }
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("settings_logo_${logo.id}")
-                                    .clickable(enabled = isAdmin) {
+                        val selectedLogoInfo = DPE_LOGO_LIST.find { it.id == s.dpeLogo }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            DPE_LOGO_LIST.forEach { logo ->
+                                val selected = s.dpeLogo == logo.id
+                                val thumbBmp = remember(logo.id) { PdfGen.resolveLogoBitmap(ctx, logo.id) }
+                                Surface(
+                                    onClick = {
                                         val next = s.copy(dpeLogo = logo.id)
                                         s = next
                                         onUpdateSettings(next)
                                     },
-                                color = if (selected) TealContainer.copy(alpha = 0.65f) else SlateBg,
-                                border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) TealPrimary else SlateOutline),
-                                shape = RoundedCornerShape(16.dp)
-                            ) {
-                                Row(
-                                    Modifier.padding(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    enabled = isAdmin,
+                                    color = if (selected) TealContainer.copy(alpha = 0.65f) else SlateBg,
+                                    border = BorderStroke(
+                                        width = if (selected) 1.5.dp else 1.dp,
+                                        color = if (selected) TealPrimary else SlateOutline
+                                    ),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 56.dp)
+                                        .testTag("settings_logo_${logo.id}")
                                 ) {
-                                    RadioButton(
-                                        selected = selected,
-                                        enabled = isAdmin,
-                                        onClick = {
-                                            val next = s.copy(dpeLogo = logo.id)
-                                            s = next
-                                            onUpdateSettings(next)
+                                    Row(
+                                        Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        if (thumbBmp != null) {
+                                            Image(
+                                                bitmap = thumbBmp.asImageBitmap(),
+                                                contentDescription = logo.labelBn,
+                                                contentScale = ContentScale.Fit,
+                                                modifier = Modifier.size(30.dp)
+                                            )
                                         }
-                                    )
-                                    if (thumbBmp != null) {
-                                        Image(
-                                            bitmap = thumbBmp.asImageBitmap(),
-                                            contentDescription = logo.labelBn,
-                                            contentScale = ContentScale.Fit,
-                                            modifier = Modifier.size(34.dp)
+                                        Text(
+                                            text = logo.labelBn.substringBefore(" ("),
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                            fontSize = 12.sp,
+                                            color = if (selected) TealDark else SlateText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
                                         )
-                                    }
-                                    Column(Modifier.weight(1f)) {
-                                        Text(logo.labelBn, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
-                                        Text(logo.descriptionBn, fontSize = 11.sp, color = SlateMuted)
+                                        if (selected) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = "নির্বাচিত",
+                                                tint = TealPrimary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
+                        }
+                        if (selectedLogoInfo != null) {
+                            Text(
+                                text = selectedLogoInfo.descriptionBn,
+                                fontSize = 11.sp,
+                                color = SlateMuted,
+                                modifier = Modifier.padding(horizontal = 2.dp)
+                            )
                         }
                     }
                 }
