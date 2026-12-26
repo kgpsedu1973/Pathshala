@@ -146,7 +146,16 @@ object LocalSensitiveVaultResolver {
             NAV_ONLY_HINTS.any { lower.contains(it) } &&
             query.length <= 72
 
-        if (!sensitive && !wantsExplicitLocal && !isPureNavQuery) return null
+        if (!sensitive && !wantsExplicitLocal && !isPureNavQuery) {
+            return LocalStudentProfileQueryResolver.tryResolve(
+                query = query,
+                plan = plan,
+                settings = settings,
+                students = students,
+                permissions = permissions,
+                focusedStudentId = focusedStudentId
+            )
+        }
 
         val sensitiveItems = mutableListOf<AiSensitiveItem>()
         val links = linkedMapOf<AiLinkTarget, AiActionLink>()
@@ -314,9 +323,25 @@ object LocalSensitiveVaultResolver {
                 targets.forEachIndexed { idx, s ->
                     val group = "${s.name} (${classShortBn(s.cls, settings)}, রোল ${bn(s.roll.toString())})"
                     val brn = StudentProfileHelper.resolveBirthRegNo(s, settings)
-                    val stuId = StudentProfileHelper.resolveStudentCode(s)
+                    val stuId = StudentProfileHelper.resolveStudentCode(s, settings)
                     val dob = StudentProfileHelper.resolveDob(s, settings)
                     val email = StudentProfileHelper.resolveEmail(s, settings)
+                    if (lower.contains("পিতা") || lower.contains("বাবা") || lower.contains("father")) {
+                        val father = StudentProfileHelper.resolveFatherName(s, settings)
+                        if (father.isNotBlank()) {
+                            sensitiveItems.add(
+                                AiSensitiveItem("stu_father_$idx", group, "পিতার নাম", father, father, requiresUnlock = false)
+                            )
+                        }
+                    }
+                    if (lower.contains("মাতা") || lower.contains("মায়ের") || lower.contains("মায়ের") || lower.contains("mother")) {
+                        val mother = StudentProfileHelper.resolveMotherName(s, settings)
+                        if (mother.isNotBlank()) {
+                            sensitiveItems.add(
+                                AiSensitiveItem("stu_mother_$idx", group, "মাতার নাম", mother, mother, requiresUnlock = false)
+                            )
+                        }
+                    }
                     if (brn.isNotBlank()) {
                         sensitiveItems.add(
                             AiSensitiveItem("stu_brn_$idx", group, "জন্ম নিবন্ধন নম্বর (BRN)", brn, maskValue(brn, 4), requiresUnlock = true)
@@ -592,19 +617,32 @@ object LocalSensitiveVaultResolver {
         }
     }
 
+    fun normalizeBnForSearch(text: String): String = text
+        .replace("\u200B", "")
+        .replace("\u200C", "")
+        .replace("\u200D", "")
+        .replace("\uFEFF", "")
+        .replace("য়", "য়")
+        .replace("ড়", "ড়")
+        .replace("ঢ়", "ঢ়")
+        .trim()
+        .lowercase()
+        .replace(Regex("\\s+"), " ")
+
+    private fun containsTokenBoundary(haystack: String, token: String): Boolean {
+        if (token.isEmpty()) return false
+        val pattern = Regex("(?<![\\u0980-\\u09FFa-z0-9])" + Regex.escape(token))
+        return pattern.containsMatchIn(haystack)
+    }
+
     fun findMatchingStudents(
         query: String,
         plan: AiQueryPlan,
         students: List<Student>,
         focusedStudentId: String?
     ): List<Student> {
-        if (!focusedStudentId.isNullOrBlank()) {
-            students.firstOrNull { it.id == focusedStudentId }?.let { st ->
-                if (plan.roll == null && plan.classIds.isEmpty()) return listOf(st)
-            }
-        }
-        val lower = query.lowercase()
-        val ascii = fromBn(lower)
+        val normQuery = normalizeBnForSearch(query)
+        val ascii = fromBn(normQuery)
 
         // ১) শ্রেণি ও রোল দিয়ে খোঁজা
         if (plan.roll != null) {
@@ -614,30 +652,47 @@ object LocalSensitiveVaultResolver {
             if (byRoll.isNotEmpty()) return byRoll
         }
 
-        // ২) পূর্ণ বা আংশিক নাম ম্যাচ (বাংলা ও ইংরেজি)
+        // ২) পূর্ণ বা আংশিক নাম ম্যাচ (বাংলা ও ইংরেজি — বিভক্তি যেমন "-র", "-এর" সহ)
         val exactOrContains = students.filter { s ->
-            val nm = s.name.trim().lowercase()
+            val nm = normalizeBnForSearch(s.name)
             if (nm.length < 3) return@filter false
-            lower.contains(nm) || ascii.contains(fromBn(nm))
+            containsTokenBoundary(normQuery, nm) || containsTokenBoundary(ascii, fromBn(nm))
         }
         if (exactOrContains.isNotEmpty()) return exactOrContains.take(10)
 
         // ৩) নামের প্রতিটি অংশ (টোকেন) দিয়ে খোঁজা — কমপক্ষে ৩ অক্ষরের শব্দ
         val ignoredTokens = setOf(
-            "শিক্ষক", "শিক্ষার্থী", "ছাত্র", "ছাত্রী", "ফলাফল", "রেজাল্ট", "হাজিরা", "নম্বর",
+            "শিক্ষক", "শিক্ষিকা", "শিক্ষার্থী", "ছাত্র", "ছাত্রী", "ফলাফল", "রেজাল্ট", "হাজিরা", "নম্বর",
             "তালিকা", "দেখাও", "দাও", "বলো", "জানতে", "চাই", "নিবন্ধন", "জন্ম", "মোবাইল",
-            "ঠিকানা", "শ্রেণি", "শ্রেণির", "রোল", "প্রোফাইল", "খোলো", "সম্পর্কে", "কেমন", "কত", "এর"
-        )
+            "ঠিকানা", "শ্রেণি", "শ্রেণির", "রোল", "প্রোফাইল", "খোলো", "সম্পর্কে", "কেমন", "কত", "এর",
+            "পিতা", "পিতার", "বাবা", "বাবার", "আব্বা", "আব্বু", "মাতা", "মাতার", "মায়ের", "মায়ের",
+            "আম্মা", "আম্মু", "অভিভাবক", "অভিভাবকের", "নাম", "আইডি", "কোড", "বয়স", "বয়স",
+            "জন্মতারিখ", "তারিখ", "ইমেইল", "লিঙ্গ", "ধর্ম", "গ্রাম", "ইউনিয়ন", "উপজেলা",
+            "থানা", "জেলা", "ডাকঘর", "পোস্ট", "বিশেষ", "চাহিদা", "ভর্তি", "ভর্তির", "সেশন",
+            "ফোন", "নাম্বার", "যোগাযোগ", "কন্টাক্ট", "ক্লাস", "গ্রুপ", "রক্ত", "রক্তের",
+            "সবার", "সকল", "সবাই", "কোথায়", "থাকে", "কবে", "কোন", "পড়ে", "সম্পূর্ণ",
+            "বিস্তারিত", "তথ্য", "আছে", "কিনা", "কি", "কী", "দেখতে", "খুঁজে", "প্রশ্ন",
+            "md", "mst", "mohammad", "মোঃ", "মোছাঃ", "মোসাঃ", "মিসেস", "শ্রী", "শ্রীমতী"
+        ).map(::normalizeBnForSearch).toSet()
+
         val scored = students.mapNotNull { s ->
-            val nameTokens = s.name.trim().lowercase()
-                .split(Regex("[\\s.,'-]+"))
+            val nameTokens = normalizeBnForSearch(s.name)
+                .split(Regex("[\\s.,'\"\\-]+"))
                 .filter { it.length >= 3 && it !in ignoredTokens }
             if (nameTokens.isEmpty()) return@mapNotNull null
-            val hits = nameTokens.count { tk -> lower.contains(tk) }
+            val hits = nameTokens.count { tk -> containsTokenBoundary(normQuery, tk) }
             if (hits > 0) s to hits else null
         }.sortedByDescending { it.second }
 
-        return scored.map { it.first }.take(8)
+        if (scored.isNotEmpty()) return scored.map { it.first }.take(8)
+
+        // ৪) প্রশ্নে কোনো নাম বা রোল না থাকলে ফোকাসড শিক্ষার্থী ব্যবহার করো
+        if (!focusedStudentId.isNullOrBlank() && plan.roll == null && plan.classIds.isEmpty()) {
+            students.firstOrNull { it.id == focusedStudentId }?.let { st ->
+                return listOf(st)
+            }
+        }
+        return emptyList()
     }
 
     private fun findMatchingTeachers(

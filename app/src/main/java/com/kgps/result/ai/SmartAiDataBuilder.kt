@@ -293,10 +293,30 @@ object SmartAiDataBuilder {
                 else -> 35
             }
             if (orderedRows.isNotEmpty() && rowLimit > 0) {
+                val queryNorm = LocalSensitiveVaultResolver.normalizeBnForSearch(plan.rawQuery)
+                val asksProfileDetail = listOf(
+                    "পিতা", "বাবা", "মাতা", "মায়ের", "মায়ের", "অভিভাবক", "জন্ম", "বয়স", "বয়স",
+                    "ভর্তি", "father", "mother", "guardian", "dob", "age", "admission"
+                ).any { queryNorm.contains(LocalSensitiveVaultResolver.normalizeBnForSearch(it)) }
+                val includeProfileFields = asksProfileDetail || nameMatched.isNotEmpty() || snapshot.focusedStudentId != null
+                val matchedIdSet = nameMatched.map { it.id }.toSet()
+
                 sb.appendLine("নির্বাচিত শিক্ষার্থী নমুনা (${minOf(orderedRows.size, rowLimit)}/${orderedRows.size}):")
                 orderedRows.take(rowLimit).forEach { s ->
                     val ev = evalMap[s.id]
                     val genderLbl = StudentProfileHelper.resolveGender(s, settings)?.labelBn ?: ""
+                    val profilePart = if (includeProfileFields && (asksProfileDetail || s.id in matchedIdSet || s.id == snapshot.focusedStudentId)) {
+                        val father = StudentProfileHelper.resolveFatherName(s, settings)
+                        val mother = StudentProfileHelper.resolveMotherName(s, settings)
+                        val dob = StudentProfileHelper.resolveDob(s, settings)
+                        val adm = StudentProfileHelper.resolveAdmissionDate(s)
+                        buildString {
+                            if (father.isNotBlank()) append(" | পিতা:$father")
+                            if (mother.isNotBlank()) append(" | মাতা:$mother")
+                            if (dob.isNotBlank()) append(" | জন্মতারিখ:$dob")
+                            if (adm.isNotBlank()) append(" | ভর্তির তারিখ:$adm")
+                        }
+                    } else ""
                     val contactPart = if (plan.includeContactInfo) {
                         val addr = listOf(s.village, s.union, s.post, s.upazila, s.district).filter { it.isNotBlank() }.joinToString(", ")
                         val mob = s.mobile.ifBlank { "নেই" }
@@ -308,7 +328,7 @@ object SmartAiDataBuilder {
                         " | গড়:${fmtEn(ev.pct)}% (${ev.grade}) | ${if (ev.isPromoted) "উত্তীর্ণ" else "অনুত্তীর্ণ"}" +
                             (if (ev.failedSubjectKeys.isNotEmpty()) " [ফেল:${ev.failedSubjectKeys.joinToString("/")}]" else "")
                     } else ""
-                    sb.appendLine("• ${classShortBn(s.cls, settings)} রোল ${s.roll}: ${s.name} ($genderLbl, ${s.religion})$evalPart$attPart$contactPart")
+                    sb.appendLine("• ${classShortBn(s.cls, settings)} রোল ${s.roll}: ${s.name} ($genderLbl, ${s.religion})$profilePart$evalPart$attPart$contactPart")
                 }
             }
 
