@@ -811,7 +811,7 @@ private fun AuthenticatedWorkspaceHost(
                                 )
                             }
                             Text(
-                                text = "আগের তথ্য ও শিক্ষার্থীদের ছবি ফিরিয়ে আনতে নিচের বোতামটি চাপুন। একবার রিস্টোর সম্পন্ন হলে এই অপশনটি স্বয়ংক্রিয়ভাবে বন্ধ হয়ে যাবে।",
+                                text = "আগের তথ্য ও শিক্ষার্থীদের ছবি ফিরিয়ে আনতে নিচের বোতামটি চাপুন। একবার রিস্টোর সম্পন্ন হলে এই অপশনটি স্বয়ংক্রিয়ভাবে সেটিংস → অটো ব্যাকআপ ও সিঙ্ক → 'উন্নত রিস্টোর অপশন'-এ লুকানো থাকবে।",
                                 fontSize = 12.sp,
                                 color = SlateMuted
                             )
@@ -4873,6 +4873,7 @@ private fun WorkspaceSettingsSection(
 ) {
     val driveFiles by vm.driveFiles.collectAsStateWithLifecycle()
     val driveFilesLoading by vm.driveFilesLoading.collectAsStateWithLifecycle()
+    val legacyMigrationHidden by vm.legacyDriveMigrationHidden.collectAsStateWithLifecycle()
     val geminiApiKey by vm.geminiApiKey.collectAsStateWithLifecycle()
     val geminiOrderedModels by vm.geminiOrderedModels.collectAsStateWithLifecycle()
     val geminiAvailableModels by vm.geminiAvailableModels.collectAsStateWithLifecycle()
@@ -4960,6 +4961,9 @@ private fun WorkspaceSettingsSection(
         onSelectDriveSyncIdleDelaySec = vm::setDriveSyncIdleDelaySec,
         onSyncDriveNow = vm::syncDriveNow,
         onRestoreAllFromDrive = vm::restoreAllFromDriveNow,
+        legacyMigrationHidden = legacyMigrationHidden,
+        onOpenLegacyDriveMigration = vm::openLegacyDriveMigrationDialog,
+        onSetLegacyMigrationHidden = vm::setLegacyDriveMigrationHidden,
         photoArchiveOpen = photoArchiveOpen,
         photoArchiveLoading = photoArchiveLoading,
         photoArchiveError = photoArchiveError,

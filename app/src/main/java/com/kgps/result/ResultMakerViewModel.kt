@@ -3730,6 +3730,37 @@ class ResultMakerViewModel(
         Context.MODE_PRIVATE
     )
 
+    private val _legacyDriveMigrationHidden = MutableStateFlow(false)
+    val legacyDriveMigrationHidden: StateFlow<Boolean> = _legacyDriveMigrationHidden.asStateFlow()
+
+    private fun refreshLegacyDriveMigrationHidden() {
+        _legacyDriveMigrationHidden.value =
+            restoreCheckPrefs().getBoolean("legacy_migration_hidden", false)
+    }
+
+    fun setLegacyDriveMigrationHidden(hidden: Boolean) {
+        restoreCheckPrefs().edit().putBoolean("legacy_migration_hidden", hidden).apply()
+        _legacyDriveMigrationHidden.value = hidden
+        if (hidden) {
+            showMessage("অন্য ড্রাইভ রিস্টোর অপশনটি সেটিংস → অটো ব্যাকআপ ও সিঙ্ক → 'উন্নত রিস্টোর অপশন'-এ লুকানো হয়েছে।")
+        }
+    }
+
+    fun openLegacyDriveMigrationDialog() {
+        if (activeSchool.value?.isAdmin(currentUserId) == false) {
+            showMessage("অন্য ড্রাইভ থেকে রিস্টোর শুধুমাত্র বিদ্যালয়ের অ্যাডমিন করতে পারবেন")
+            return
+        }
+        _startupDriveRestorePrompt.value = StartupDriveRestorePromptState(
+            discovery = null,
+            needsDriveConsentFirst = true,
+            busy = false,
+            error = null,
+            selectedSourceEmail = "",
+            statusText = null
+        )
+    }
+
     private fun markStartupRestoreChecked() {
         restoreCheckPrefs().edit().putBoolean("startup_checked", true).apply()
         (cloudRepo as? LocalUserSchoolGateway)?.markUserInitialized()
@@ -3737,6 +3768,7 @@ class ResultMakerViewModel(
     }
 
     private suspend fun checkStartupDriveRestoreIfNeeded() {
+        refreshLegacyDriveMigrationHidden()
         if (restoreCheckPrefs().getBoolean("startup_checked", false)) return
         if (isBlankSeedInstall) {
             autoBackupManager.setRestoreGuardPending(true)
@@ -4349,9 +4381,18 @@ class ResultMakerViewModel(
                         photoResult.isFailure -> " (ছবি ডাউনলোডে সমস্যা হয়েছে)"
                         else -> ""
                     }
+                    val wasLegacyMigration = _startupDriveRestorePrompt.value?.selectedSourceEmail?.isNotBlank() == true ||
+                        !folderNameOverride.isNullOrBlank()
                     markStartupRestoreChecked()
+                    if (wasLegacyMigration) {
+                        restoreCheckPrefs().edit().putBoolean("legacy_migration_hidden", true).apply()
+                        _legacyDriveMigrationHidden.value = true
+                    }
                     _startupDriveRestorePrompt.value = null
-                    showMessage("রিস্টোর সম্পন্ন (${snapshot.sourceLabel} · ${bn(snapshot.students.size.toString())} জন শিক্ষার্থী$photoNote)")
+                    val hiddenNote = if (wasLegacyMigration) {
+                        " · অপশনটি এখন সেটিংস → অটো ব্যাকআপ ও সিঙ্ক → 'উন্নত রিস্টোর অপশন'-এ লুকানো আছে"
+                    } else ""
+                    showMessage("রিস্টোর সম্পন্ন (${snapshot.sourceLabel} · ${bn(snapshot.students.size.toString())} জন শিক্ষার্থী$photoNote$hiddenNote)")
                 }
                 .onFailure { err ->
                     val msg = friendlyFirestoreErrorMessage(err)

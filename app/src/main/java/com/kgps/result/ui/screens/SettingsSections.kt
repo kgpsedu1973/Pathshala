@@ -775,6 +775,10 @@ private fun AutoBackupTierCard(
 @Composable
 internal fun SettingsAutoBackupContent(
     backupStatus: AutoBackupStatus,
+    isAdmin: Boolean = true,
+    legacyMigrationHidden: Boolean = false,
+    onOpenLegacyDriveMigration: () -> Unit = {},
+    onSetLegacyMigrationHidden: (Boolean) -> Unit = {},
     onBackupNowAll: () -> Unit,
     onBackupLocalNow: () -> Unit,
     onToggleDriveSync: (Boolean) -> Unit = {},
@@ -1197,6 +1201,15 @@ internal fun SettingsAutoBackupContent(
             onSelectRetentionDays = onSelectRawImportRetentionDays,
             onSyncNow = onSyncRawImportBackup,
             formatTime = formatTime
+        )
+
+        // Legacy / Other Google Drive Restore (with Photos) — auto-hides into collapsible row after completion
+        LegacyDriveMigrationCollapsibleCard(
+            isAdmin = isAdmin,
+            isHidden = legacyMigrationHidden,
+            busy = anyDriveBusy,
+            onOpenMigration = onOpenLegacyDriveMigration,
+            onSetHidden = onSetLegacyMigrationHidden
         )
                     }
                     1 -> {
@@ -2711,4 +2724,169 @@ internal fun SettingsGeminiAiContent(
         )
     }
 }
+
+@Composable
+private fun LegacyDriveMigrationCollapsibleCard(
+    isAdmin: Boolean,
+    isHidden: Boolean,
+    busy: Boolean,
+    onOpenMigration: () -> Unit,
+    onSetHidden: (Boolean) -> Unit
+) {
+    var expanded by remember(isHidden) { mutableStateOf(!isHidden) }
+
+    Surface(
+        color = if (isHidden && !expanded) {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isHidden && !expanded) {
+                MaterialTheme.colorScheme.outlineVariant
+            } else {
+                TealPrimary.copy(alpha = 0.35f)
+            }
+        ),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_legacy_drive_card")
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .testTag("settings_legacy_drive_toggle_row"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (isHidden) MaterialTheme.colorScheme.surfaceVariant else TealSoft),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CloudDownload,
+                        contentDescription = null,
+                        tint = if (isHidden) SlateMuted else TealPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isHidden) {
+                            "উন্নত রিস্টোর অপশন (লুকানো)"
+                        } else {
+                            "অন্য ড্রাইভ থেকে রিস্টোর (ছবি সহ)"
+                        },
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isHidden && !expanded) SlateText else TealDark
+                    )
+                    Text(
+                        text = if (isHidden) {
+                            "অন্য ড্রাইভ থেকে রিস্টোর (ছবি সহ) এখানে লুকানো আছে — ট্যাপ করে খুলুন"
+                        } else {
+                            "পূর্বের Result Maker বা অন্য ইমেইলের Drive থেকে ডেটা ও ছবি ফিরিয়ে আনুন"
+                        },
+                        fontSize = 10.5.sp,
+                        color = SlateMuted,
+                        lineHeight = 14.sp
+                    )
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = if (expanded) "সংকুচিত করুন" else "বিস্তারিত দেখুন",
+                    tint = SlateMuted,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "যেকোনো Google ইমেইলের ড্রাইভে থাকা \"Result Maker Backups\" বা \"PathShala Backups\" ফোল্ডার ও \"student_photos\" থেকে সব ডেটা ও ছবি একসাথে আনা যাবে (শুধু পড়ার অনুমতি / drive.readonly)।",
+                        fontSize = 11.5.sp,
+                        color = SlateText,
+                        lineHeight = 16.sp
+                    )
+                    Surface(
+                        color = TealSoft.copy(alpha = 0.6f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "নির্দেশনা: রিস্টোর সম্পন্ন হলে এই অপশনটি স্বয়ংক্রিয়ভাবে এখানেই লুকানো থাকবে। ভবিষ্যতে আবার দরকার হলে যান: সেটিংস → অটো ব্যাকআপ ও সিঙ্ক → সিঙ্ক ট্যাব → 'উন্নত রিস্টোর অপশন'।",
+                            fontSize = 10.5.sp,
+                            color = TealDark,
+                            lineHeight = 15.sp,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp)
+                        )
+                    }
+                    if (!isAdmin) {
+                        Text(
+                            text = "নোট: অন্য ড্রাইভ থেকে রিস্টোর শুধুমাত্র বিদ্যালয়ের অ্যাডমিন করতে পারবেন।",
+                            fontSize = 10.5.sp,
+                            color = AmberNotice
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilledTonalButton(
+                            onClick = onOpenMigration,
+                            enabled = isAdmin && !busy,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_legacy_drive_restore_btn")
+                        ) {
+                            Icon(
+                                Icons.Rounded.CloudDownload,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.size(6.dp))
+                            Text(
+                                "অন্য ড্রাইভ থেকে রিস্টোর",
+                                fontSize = 11.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        TextButton(
+                            onClick = { onSetHidden(!isHidden) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_legacy_drive_hide_btn")
+                        ) {
+                            Text(
+                                text = if (isHidden) "সবসময় দেখান" else "লুকান",
+                                fontSize = 11.5.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 
