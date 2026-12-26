@@ -155,6 +155,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -272,17 +273,24 @@ import kotlin.math.roundToInt
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         StartupCrashGuard.install(applicationContext)
+        StartupCrashGuard.markStage(applicationContext, "main_onCreate")
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(
-                AndroidColor.TRANSPARENT,
-                AndroidColor.TRANSPARENT
-            ),
-            navigationBarStyle = SystemBarStyle.light(
-                AndroidColor.TRANSPARENT,
-                AndroidColor.TRANSPARENT
+        StartupCrashGuard.markStage(applicationContext, "main_edge_to_edge")
+        runCatching {
+            enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.light(
+                    AndroidColor.TRANSPARENT,
+                    AndroidColor.TRANSPARENT
+                ),
+                navigationBarStyle = SystemBarStyle.light(
+                    AndroidColor.TRANSPARENT,
+                    AndroidColor.TRANSPARENT
+                )
             )
-        )
+        }.onFailure {
+            Log.w("MainActivity", "enableEdgeToEdge failed in onCreate", it)
+        }
+        StartupCrashGuard.markStage(applicationContext, "main_set_content")
         setContent {
             val rootContext = LocalContext.current
             var pendingCrashReport by remember {
@@ -290,6 +298,9 @@ class MainActivity : FragmentActivity() {
             }
             val savedCrash = pendingCrashReport
             if (savedCrash != null) {
+                LaunchedEffect(Unit) {
+                    StartupCrashGuard.markStartupComplete(rootContext)
+                }
                 com.kgps.result.ui.screens.CrashReportScreen(
                     report = savedCrash,
                     onContinue = {
@@ -298,6 +309,10 @@ class MainActivity : FragmentActivity() {
                     }
                 )
                 return@setContent
+            }
+            LaunchedEffect(Unit) {
+                withFrameNanos { }
+                StartupCrashGuard.markStartupComplete(rootContext)
             }
             LaunchedEffect(Unit) {
                 withContext(Dispatchers.IO) {
@@ -321,15 +336,22 @@ class MainActivity : FragmentActivity() {
                 AppThemeMode.SYSTEM -> systemDark
             }
             LaunchedEffect(useDarkTheme) {
-                val barStyle = if (useDarkTheme) {
-                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
-                } else {
-                    SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                runCatching {
+                    val barStyle = if (useDarkTheme) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    }
+                    enableEdgeToEdge(
+                        statusBarStyle = barStyle,
+                        navigationBarStyle = barStyle
+                    )
+                }.onFailure {
+                    Log.w("MainActivity", "enableEdgeToEdge failed on theme update", it)
                 }
-                enableEdgeToEdge(
-                    statusBarStyle = barStyle,
-                    navigationBarStyle = barStyle
-                )
+            }
+            SideEffect {
+                StartupCrashGuard.markStage(rootContext, "theme_init")
             }
             ResultMakerTheme(
                 themeMode = appThemeMode,
@@ -416,10 +438,14 @@ private fun AppRoot(
 
     if (previewEmulator) {
         val appContext = context.applicationContext
+        SideEffect {
+            StartupCrashGuard.markStage(appContext, "app_root_preview")
+        }
         val vm: ResultMakerViewModel = viewModel(
             key = LocalPreviewSchoolGateway.PREVIEW_UID,
             factory = viewModelFactory {
                 initializer {
+                    StartupCrashGuard.markStage(appContext, "vm_creating_preview")
                     val localGateway = LocalPreviewSchoolGateway(appContext)
                     val autoBackupManager = AutoBackupManager(appContext, LocalPreviewSchoolGateway.PREVIEW_UID)
                     val localSeed = Repo.load(appContext)
@@ -436,7 +462,9 @@ private fun AppRoot(
                         isLocalPreviewMode = true,
                         onUiFontsChanged = onRefreshAppFonts,
                         savedStateHandle = savedStateHandle
-                    )
+                    ).also {
+                        StartupCrashGuard.markStage(appContext, "vm_created_preview")
+                    }
                 }
             }
         )
@@ -456,6 +484,9 @@ private fun AppRoot(
     }
 
     val scope = rememberCoroutineScope()
+    SideEffect {
+        StartupCrashGuard.markStage(context, "app_root_firebase")
+    }
     val credentialManager = remember(context) {
         runCatching { CredentialManager.create(context) }
             .onFailure { Log.w("MainActivity", "CredentialManager unavailable at startup", it) }
@@ -471,6 +502,9 @@ private fun AppRoot(
         }.onFailure {
             Log.e("MainActivity", "FirebaseAuth unavailable at startup", it)
         }.getOrNull()
+    }
+    SideEffect {
+        StartupCrashGuard.markStage(context, "firebase_auth_checked")
     }
 
     if (firebaseAuth == null) {
@@ -571,6 +605,7 @@ private fun AppRoot(
             key = user.uid,
             factory = viewModelFactory {
                 initializer {
+                    StartupCrashGuard.markStage(appContext, "vm_creating_user")
                     val localGateway = LocalUserSchoolGateway(
                         appContext = appContext,
                         userId = user.uid,
@@ -593,7 +628,9 @@ private fun AppRoot(
                         isBlankSeedInstall = localGateway.isBlankSeedInstall,
                         onUiFontsChanged = onRefreshAppFonts,
                         savedStateHandle = savedStateHandle
-                    )
+                    ).also {
+                        StartupCrashGuard.markStage(appContext, "vm_created_user")
+                    }
                 }
             }
         )
@@ -1050,6 +1087,9 @@ fun ResultMakerWorkspace(
     onSignOut: () -> Unit
 ) {
     val ctx = LocalContext.current
+    SideEffect {
+        StartupCrashGuard.markStage(ctx, "workspace_composed")
+    }
     val students by vm.students.collectAsStateWithLifecycle()
     val syncMeta by vm.studentSyncMeta.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()

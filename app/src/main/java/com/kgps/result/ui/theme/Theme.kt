@@ -259,6 +259,9 @@ fun appComposeFontFamily(
 ): FontFamily {
     val cleanBn = bnFontId.trim().ifBlank { "system" }
     val cleanEn = enFontId.trim().ifBlank { "system" }
+    if (cleanBn == "system" && cleanEn == "system") {
+        return FontFamily.Default
+    }
     val resolvedBn = if (cleanBn == "system") "hind_siliguri" else cleanBn
     val resolvedEn = if (cleanEn == "system") "plus_jakarta_sans" else cleanEn
 
@@ -287,7 +290,7 @@ fun appComposeFontFamily(
     return when {
         cleanBn != "system" -> appComposeFontFamily(cleanBn)
         cleanEn != "system" -> appComposeFontFamily(cleanEn)
-        else -> appComposeFontFamily("hind_siliguri")
+        else -> FontFamily.Default
     }
 }
 
