@@ -6,4 +6,9 @@
     <string name="nav_assistant">AI সহায়ক</string>
     <string name="nav_settings">সেটিংস</string>
     <string name="ai_gemini_key_notice">নোট: লাইভ Gemini AI (চ্যাট, নম্বরপত্র ছবি স্ক্যান ও মতামত খসড়া) ব্যবহারের জন্য সেটিংস থেকে আপনার Gemini API Key যুক্ত করুন।</string>
+    <string name="crash_report_title">অ্যাপের ত্রুটি রিপোর্ট পাওয়া গেছে</string>
+    <string name="crash_report_subtitle">আগের বার অ্যাপটি হঠাৎ বন্ধ হয়ে গিয়েছিল। নিচের রিপোর্টটি কপি করে পাঠালে সঠিক সমাধান করা যাবে।</string>
+    <string name="crash_report_copy">কপি করুন</string>
+    <string name="crash_report_copied">কপি হয়েছে</string>
+    <string name="crash_report_continue">অ্যাপ চালু করুন</string>
 </resources>

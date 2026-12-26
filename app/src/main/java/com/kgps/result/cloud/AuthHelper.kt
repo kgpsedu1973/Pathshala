@@ -69,10 +69,30 @@ private fun getAppSigningSha1(context: Context): String? = try {
 
 fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
     val listener = FirebaseAuth.AuthStateListener { auth ->
-        trySend(auth.currentUser)
+        val user = try {
+            auth.currentUser
+        } catch (e: Throwable) {
+            Log.w(AUTH_TAG, "Failed to read currentUser in AuthStateListener", e)
+            null
+        }
+        trySend(user)
     }
-    addAuthStateListener(listener)
-    awaitClose { removeAuthStateListener(listener) }
+    val registered = try {
+        addAuthStateListener(listener)
+        true
+    } catch (e: Throwable) {
+        Log.e(AUTH_TAG, "Failed to register AuthStateListener", e)
+        trySend(null)
+        false
+    }
+    awaitClose {
+        if (registered) {
+            try {
+                removeAuthStateListener(listener)
+            } catch (_: Throwable) {
+            }
+        }
+    }
 }
 
 fun attemptAutoSignIn(
@@ -116,7 +136,8 @@ fun attemptAutoSignIn(
             } else {
                 onUnauthenticated()
             }
-        } catch (_: Exception) {
+        } catch (e: Throwable) {
+            Log.w(AUTH_TAG, "Auto sign-in unavailable: ${e.message}", e)
             onUnauthenticated()
         }
     }

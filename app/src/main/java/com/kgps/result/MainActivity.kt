@@ -271,6 +271,7 @@ import kotlin.math.roundToInt
 
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        StartupCrashGuard.install(applicationContext)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(
@@ -284,6 +285,20 @@ class MainActivity : FragmentActivity() {
         )
         setContent {
             val rootContext = LocalContext.current
+            var pendingCrashReport by remember {
+                mutableStateOf(StartupCrashGuard.readLastCrash(rootContext))
+            }
+            val savedCrash = pendingCrashReport
+            if (savedCrash != null) {
+                com.kgps.result.ui.screens.CrashReportScreen(
+                    report = savedCrash,
+                    onContinue = {
+                        StartupCrashGuard.clearLastCrash(rootContext)
+                        pendingCrashReport = null
+                    }
+                )
+                return@setContent
+            }
             LaunchedEffect(Unit) {
                 withContext(Dispatchers.IO) {
                     MonthlyReturnLocalStore.restoreShahnazParvinIfNeeded(rootContext)
