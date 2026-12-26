@@ -339,6 +339,15 @@ class ResultMakerViewModel(
     private val _startupDriveRestorePrompt = MutableStateFlow<StartupDriveRestorePromptState?>(null)
     val startupDriveRestorePrompt: StateFlow<StartupDriveRestorePromptState?> = _startupDriveRestorePrompt.asStateFlow()
 
+    private val _legacyDriveMigrationHidden = MutableStateFlow(false)
+    val legacyDriveMigrationHidden: StateFlow<Boolean> = _legacyDriveMigrationHidden.asStateFlow()
+
+    private val _snackbarMessage = MutableStateFlow<String?>(null)
+    val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
+
+    private val _snackbarCanUndo = MutableStateFlow(false)
+    val snackbarCanUndo: StateFlow<Boolean> = _snackbarCanUndo.asStateFlow()
+
     private val _driveFiles = MutableStateFlow<List<DriveBackupFile>>(emptyList())
     val driveFiles: StateFlow<List<DriveBackupFile>> = _driveFiles.asStateFlow()
 
@@ -1235,12 +1244,6 @@ class ResultMakerViewModel(
         )
     )
     val bulkSheetState: StateFlow<BulkSheetUiState> = _bulkSheetState.asStateFlow()
-
-    private val _snackbarMessage = MutableStateFlow<String?>(null)
-    val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
-
-    private val _snackbarCanUndo = MutableStateFlow(false)
-    val snackbarCanUndo: StateFlow<Boolean> = _snackbarCanUndo.asStateFlow()
 
     private var pendingUndoSnapshot: BatchCommitUndoSnapshot? = null
 
@@ -3729,9 +3732,6 @@ class ResultMakerViewModel(
         "rm_drive_restore_check_${currentUserId.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").ifBlank { "user" }}",
         Context.MODE_PRIVATE
     )
-
-    private val _legacyDriveMigrationHidden = MutableStateFlow(false)
-    val legacyDriveMigrationHidden: StateFlow<Boolean> = _legacyDriveMigrationHidden.asStateFlow()
 
     private fun refreshLegacyDriveMigrationHidden() {
         _legacyDriveMigrationHidden.value =
