@@ -39,11 +39,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.automirrored.rounded.Logout
@@ -75,6 +78,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonRemove
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
@@ -1625,148 +1629,167 @@ fun SettingsScreen(
                                 }
 
                                 SettingsChromePage.SCHOOL_AGE_FISCAL -> {
-                                    ChromeSubpageCard {
-                                        val effectiveAgeBaseDate = remember(s) {
-                                            StudentProfileHelper.resolveEffectiveAgeBaseDate(s)
-                                        }
-                                        val isCustomAgeBaseDate = remember(s.resultRules.ageBaseDate) {
-                                            StudentProfileHelper.parseDateTriple(s.resultRules.ageBaseDate) != null
-                                        }
-                                        val academicYearNum = remember(s.year) {
-                                            StudentProfileHelper.resolveAcademicYearNumber(s)
-                                        }
-                                        Surface(
-                                            color = TealSoft,
-                                            border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.25f)),
-                                            shape = RoundedCornerShape(16.dp),
-                                            modifier = Modifier.fillMaxWidth().testTag("settings_age_base_date_card")
+                                    val effectiveAgeBaseDate = remember(s) {
+                                        StudentProfileHelper.resolveEffectiveAgeBaseDate(s)
+                                    }
+                                    val isCustomAgeBaseDate = remember(s.resultRules.ageBaseDate) {
+                                        StudentProfileHelper.parseDateTriple(s.resultRules.ageBaseDate) != null
+                                    }
+                                    val academicYearNum = remember(s.year) {
+                                        StudentProfileHelper.resolveAcademicYearNumber(s)
+                                    }
+                                    val todayDate = remember { StudentProfileHelper.todayLocalDate() }
+                                    val todaySelected = isCustomAgeBaseDate && effectiveAgeBaseDate == todayDate
+
+                                    ChromeSectionTitle("বয়স গণনার বেস তারিখ")
+                                    ChromeSubpageCard(
+                                        verticalSpacing = 14.dp,
+                                        modifier = Modifier.testTag("settings_age_base_date_card")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(14.dp)
                                         ) {
-                                            Column(
-                                                modifier = Modifier.padding(10.dp),
-                                                verticalArrangement = Arrangement.spacedBy(7.dp)
+                                            Surface(
+                                                color = TealSoft,
+                                                shape = CircleShape,
+                                                modifier = Modifier.size(46.dp)
                                             ) {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                ) {
-                                                    Icon(Icons.Rounded.Cake, contentDescription = null, tint = TealDark, modifier = Modifier.size(18.dp))
-                                                    Column(Modifier.weight(1f)) {
-                                                        Text("বয়স গণনার বেস তারিখ", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TealDark)
-                                                        Text(
-                                                            text = "বর্তমান বেস তারিখ: ${effectiveAgeBaseDate.toBnDdMmYyyy()} " +
-                                                                if (isCustomAgeBaseDate) "(নির্ধারিত)" else "(স্বয়ংক্রিয়: ১ জানুয়ারি)",
-                                                            fontSize = 11.sp,
-                                                            color = SlateText
-                                                        )
-                                                    }
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        Icons.Rounded.Cake,
+                                                        contentDescription = null,
+                                                        tint = TealDark,
+                                                        modifier = Modifier.size(24.dp)
+                                                    )
                                                 }
+                                            }
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
                                                 Text(
-                                                    text = "এই তারিখের উপর ভিত্তি করে শিক্ষার্থী কার্ডে ৪+, ৫+... এবং বিস্তারিতে পূর্ণ বয়স (বছর/মাস/দিন) দেখাবে।",
-                                                    fontSize = 10.5.sp,
+                                                    text = effectiveAgeBaseDate.toBnDdMmYyyy(),
+                                                    fontSize = 20.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = TealDark
+                                                )
+                                                Text(
+                                                    text = if (isCustomAgeBaseDate) "নির্ধারিত কাস্টম তারিখ" else "স্বয়ংক্রিয় · ১ জানুয়ারি ${bn(academicYearNum.toString())}",
+                                                    fontSize = 12.5.sp,
                                                     color = SlateMuted
                                                 )
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    FilledTonalButton(
-                                                        onClick = { showAgeBaseDatePicker = true },
-                                                        enabled = isAdmin,
-                                                        shape = RoundedCornerShape(50),
-                                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                                        modifier = Modifier.heightIn(min = 48.dp).testTag("settings_pick_age_base_date_btn")
-                                                    ) {
-                                                        Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
-                                                        Spacer(Modifier.size(5.dp))
-                                                        Text("তারিখ বাছাই", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            FilledTonalButton(
+                                                onClick = { showAgeBaseDatePicker = true },
+                                                enabled = isAdmin,
+                                                shape = RoundedCornerShape(50),
+                                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("settings_pick_age_base_date_btn")
+                                            ) {
+                                                Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = TealDark, modifier = Modifier.size(18.dp))
+                                                Spacer(Modifier.width(6.dp))
+                                                Text("তারিখ বাছাই", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                            }
+                                            Surface(
+                                                color = if (!isCustomAgeBaseDate) TealPrimary else MaterialTheme.colorScheme.surfaceVariant,
+                                                shape = RoundedCornerShape(50),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .clip(RoundedCornerShape(50))
+                                                    .clickable(enabled = isAdmin) {
+                                                        val updatedRules = s.resultRules.copy(ageBaseDate = "")
+                                                        s = s.copy(resultRules = updatedRules)
+                                                        onUpdateResultRules(updatedRules)
+                                                        val autoDate = StudentProfileHelper.resolveEffectiveAgeBaseDate(s)
+                                                        onShowMessage("বেস তারিখ স্বয়ংক্রিয় (${autoDate.toBnDdMmYyyy()}) করা হয়েছে")
                                                     }
-                                                    FilterChip(
-                                                        selected = !isCustomAgeBaseDate,
-                                                        enabled = isAdmin,
-                                                        onClick = {
-                                                            val updatedRules = s.resultRules.copy(ageBaseDate = "")
-                                                            s = s.copy(resultRules = updatedRules)
-                                                            onUpdateResultRules(updatedRules)
-                                                            val autoDate = StudentProfileHelper.resolveEffectiveAgeBaseDate(s)
-                                                            onShowMessage("বেস তারিখ স্বয়ংক্রিয় (${autoDate.toBnDdMmYyyy()}) করা হয়েছে")
-                                                        },
-                                                        label = { Text("১ জানু ${bn(academicYearNum.toString())}", fontSize = 10.5.sp) },
-                                                        colors = appFilterChipColors(),
-                                                        border = appFilterChipBorder(!isCustomAgeBaseDate),
-                                                        modifier = Modifier.heightIn(min = 48.dp).testTag("settings_age_base_jan1_btn")
+                                                    .testTag("settings_age_base_jan1_btn")
+                                            ) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "১ জানু ${bn(academicYearNum.toString())}",
+                                                        fontSize = 13.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = if (!isCustomAgeBaseDate) MaterialTheme.colorScheme.onPrimary else SlateText
                                                     )
-                                                    val todayDate = remember { StudentProfileHelper.todayLocalDate() }
-                                                    val todaySelected = isCustomAgeBaseDate && effectiveAgeBaseDate == todayDate
-                                                    FilterChip(
-                                                        selected = todaySelected,
-                                                        enabled = isAdmin,
-                                                        onClick = {
-                                                            val pickedStr = todayDate.toAsciiDdMmYyyy()
-                                                            val updatedRules = s.resultRules.copy(ageBaseDate = pickedStr)
-                                                            s = s.copy(resultRules = updatedRules)
-                                                            onUpdateResultRules(updatedRules)
-                                                            onShowMessage("বেস তারিখ আজকের তারিখ (${todayDate.toBnDdMmYyyy()}) নির্ধারিত হয়েছে")
-                                                        },
-                                                        label = { Text("আজ", fontSize = 10.5.sp) },
-                                                        colors = appFilterChipColors(),
-                                                        border = appFilterChipBorder(todaySelected),
-                                                        modifier = Modifier.heightIn(min = 48.dp).testTag("settings_age_base_today_btn")
+                                                }
+                                            }
+                                            Surface(
+                                                color = if (todaySelected) TealPrimary else MaterialTheme.colorScheme.surfaceVariant,
+                                                shape = RoundedCornerShape(50),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .clip(RoundedCornerShape(50))
+                                                    .clickable(enabled = isAdmin) {
+                                                        val pickedStr = todayDate.toAsciiDdMmYyyy()
+                                                        val updatedRules = s.resultRules.copy(ageBaseDate = pickedStr)
+                                                        s = s.copy(resultRules = updatedRules)
+                                                        onUpdateResultRules(updatedRules)
+                                                        onShowMessage("বেস তারিখ আজকের তারিখ (${todayDate.toBnDdMmYyyy()}) নির্ধারিত হয়েছে")
+                                                    }
+                                                    .testTag("settings_age_base_today_btn")
+                                            ) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "আজ",
+                                                        fontSize = 13.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = if (todaySelected) MaterialTheme.colorScheme.onPrimary else SlateText
                                                     )
                                                 }
                                             }
                                         }
+                                    }
 
-                                        Surface(
-                                            color = TealSoft,
-                                            border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.25f)),
-                                            shape = RoundedCornerShape(16.dp),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Column(
-                                                modifier = Modifier.padding(10.dp),
-                                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.SpaceBetween
-                                                ) {
-                                                    Column(Modifier.weight(1f)) {
-                                                        Text("মাসিক রিটার্নের সরকারি অর্থবছর", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TealDark)
-                                                        Text("বর্তমান হিসাব: ${fiscalYearRangeLabelBn(fiscalStartMonth)} (নৈমিত্তিক ছুটি ও বছর হিসাব)", fontSize = 10.5.sp, color = SlateMuted)
-                                                    }
-                                                    if (fiscalStartMonth != DEFAULT_FISCAL_YEAR_START_MONTH) {
-                                                        TextButton(
-                                                            onClick = {
-                                                                fiscalStartMonth = DEFAULT_FISCAL_YEAR_START_MONTH
-                                                                MonthlyReturnLocalStore.saveFiscalYearStartMonth(ctx, DEFAULT_FISCAL_YEAR_START_MONTH)
-                                                                onShowMessage("সরকারি বছর নির্ধারিত হয়েছে: ${fiscalYearRangeLabelBn(DEFAULT_FISCAL_YEAR_START_MONTH)}")
-                                                            },
-                                                            modifier = Modifier.testTag("settings_fiscal_reset_july_btn")
-                                                        ) {
-                                                            Text("জুলাই–জুন", fontSize = 11.sp)
-                                                        }
-                                                    }
+                                    ChromeSectionTitle("মাসিক রিটার্নের সরকারি অর্থবছর")
+                                    ChromePreferenceGroup {
+                                        ChromeOptionDropdownRow(
+                                            title = "অর্থবছরের শুরু মাস",
+                                            valueText = "${RETURN_MONTH_NAMES_BN[(fiscalStartMonth - 1).coerceIn(0, 11)]} (${fiscalYearRangeLabelBn(fiscalStartMonth)})",
+                                            subtitle = "নৈমিত্তিক ছুটি ও বার্ষিক রিটার্নের হিসাব",
+                                            icon = Icons.Rounded.CalendarMonth,
+                                            options = (1..12).toList(),
+                                            isSelected = { fiscalStartMonth == it },
+                                            optionLabel = { monthNum ->
+                                                "${RETURN_MONTH_NAMES_BN[monthNum - 1]} (${fiscalYearRangeLabelBn(monthNum)})"
+                                            },
+                                            enabled = isAdmin,
+                                            onSelect = { monthNum ->
+                                                fiscalStartMonth = monthNum
+                                                MonthlyReturnLocalStore.saveFiscalYearStartMonth(ctx, monthNum)
+                                                onShowMessage("অর্থবছরের শুরু মাস: ${fiscalYearRangeLabelBn(monthNum)}")
+                                            },
+                                            testTag = "settings_fiscal_year_dropdown",
+                                            optionTestTag = { monthNum -> "settings_fiscal_month_$monthNum" }
+                                        )
+                                        if (fiscalStartMonth != DEFAULT_FISCAL_YEAR_START_MONTH && isAdmin) {
+                                            ChromeRowDivider()
+                                            ChromePreferenceRow(
+                                                title = "ডিফল্ট অর্থবছরে ফিরুন",
+                                                subtitle = "জুলাই–জুন নির্ধারণ করুন",
+                                                icon = Icons.Rounded.Refresh,
+                                                testTag = "settings_fiscal_reset_july_btn",
+                                                onClick = {
+                                                    fiscalStartMonth = DEFAULT_FISCAL_YEAR_START_MONTH
+                                                    MonthlyReturnLocalStore.saveFiscalYearStartMonth(ctx, DEFAULT_FISCAL_YEAR_START_MONTH)
+                                                    onShowMessage("সরকারি বছর নির্ধারিত হয়েছে: ${fiscalYearRangeLabelBn(DEFAULT_FISCAL_YEAR_START_MONTH)}")
                                                 }
-                                                CompactOptionDropdown(
-                                                    label = "অর্থবছরের শুরু মাস",
-                                                    valueText = "${RETURN_MONTH_NAMES_BN[(fiscalStartMonth - 1).coerceIn(0, 11)]} (${fiscalYearRangeLabelBn(fiscalStartMonth)})",
-                                                    options = (1..12).toList(),
-                                                    isSelected = { fiscalStartMonth == it },
-                                                    optionLabel = { monthNum ->
-                                                        "${RETURN_MONTH_NAMES_BN[monthNum - 1]} (${fiscalYearRangeLabelBn(monthNum)})"
-                                                    },
-                                                    onSelect = { monthNum ->
-                                                        fiscalStartMonth = monthNum
-                                                        MonthlyReturnLocalStore.saveFiscalYearStartMonth(ctx, monthNum)
-                                                        onShowMessage("অর্থবছরের শুরু মাস: ${fiscalYearRangeLabelBn(monthNum)}")
-                                                    },
-                                                    testTag = "settings_fiscal_year_dropdown",
-                                                    optionTestTag = { monthNum -> "settings_fiscal_month_$monthNum" }
-                                                )
-                                            }
+                                            )
                                         }
                                     }
                                 }
@@ -1774,106 +1797,153 @@ fun SettingsScreen(
                                 SettingsChromePage.COLLAB -> {
                                     if (activeSchool != null) {
                                         ChromeSectionTitle("আমন্ত্রণ কোড")
-                                        ChromeSubpageCard(verticalSpacing = 10.dp) {
-                                            Surface(
-                                                color = TealSoft,
-                                                border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.35f)),
-                                                shape = RoundedCornerShape(16.dp),
-                                                modifier = Modifier.fillMaxWidth()
+                                        Surface(
+                                            color = TealContainer.copy(alpha = 0.5f),
+                                            shape = RoundedCornerShape(28.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 20.dp, vertical = 20.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(12.dp)
                                             ) {
-                                                Row(
-                                                    modifier = Modifier.padding(12.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                Text(
+                                                    text = "নতুন শিক্ষককে যুক্ত করতে এই কোডটি দিন",
+                                                    fontSize = 12.5.sp,
+                                                    color = SlateMuted
+                                                )
+                                                Surface(
+                                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                                                    shape = RoundedCornerShape(18.dp)
                                                 ) {
-                                                    Column(Modifier.weight(1f)) {
-                                                        Text("আমন্ত্রণ কোড (অন্য শিক্ষককে দিন)", fontSize = 11.5.sp, color = SlateMuted)
-                                                        Text(
-                                                            activeSchool.joinCode,
-                                                            fontSize = 20.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = TealDark,
-                                                            letterSpacing = 2.sp,
-                                                            modifier = Modifier.testTag("settings_join_code_text")
-                                                        )
-                                                    }
-                                                    FilledTonalButton(
+                                                    Text(
+                                                        text = activeSchool.joinCode,
+                                                        fontSize = 26.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = TealDark,
+                                                        letterSpacing = 4.sp,
+                                                        modifier = Modifier
+                                                            .padding(horizontal = 24.dp, vertical = 12.dp)
+                                                            .testTag("settings_join_code_text")
+                                                    )
+                                                }
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Button(
                                                         onClick = {
                                                             clipboard.setText(AnnotatedString(activeSchool.joinCode))
                                                             onShowMessage("স্কুল কোড কপি হয়েছে: ${activeSchool.joinCode}")
                                                         },
                                                         shape = RoundedCornerShape(50),
-                                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                                        modifier = Modifier.heightIn(min = 48.dp).testTag("settings_copy_code_btn")
+                                                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                                                        modifier = Modifier
+                                                            .heightIn(min = 48.dp)
+                                                            .testTag("settings_copy_code_btn")
                                                     ) {
-                                                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                        Spacer(Modifier.size(4.dp))
-                                                        Text("কপি", fontSize = 12.sp)
+                                                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(17.dp))
+                                                        Spacer(Modifier.width(6.dp))
+                                                        Text("কোড কপি", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                                     }
                                                     if (isAdmin) {
-                                                        IconButton(
+                                                        FilledTonalButton(
                                                             onClick = { askRegenerateCode = true },
-                                                            modifier = Modifier.size(48.dp).testTag("settings_regen_code_btn")
+                                                            shape = RoundedCornerShape(50),
+                                                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                                            modifier = Modifier
+                                                                .heightIn(min = 48.dp)
+                                                                .testTag("settings_regen_code_btn")
                                                         ) {
-                                                            Icon(Icons.Rounded.Refresh, contentDescription = "নতুন কোড তৈরি করুন", tint = TealPrimary)
+                                                            Icon(Icons.Rounded.Refresh, contentDescription = "নতুন কোড তৈরি করুন", tint = TealDark, modifier = Modifier.size(18.dp))
+                                                            Spacer(Modifier.width(6.dp))
+                                                            Text("নতুন কোড", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TealDark)
                                                         }
                                                     }
                                                 }
                                             }
-                                            Surface(
-                                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                                shape = RoundedCornerShape(16.dp),
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                                                    Text("অ্যাডমিন অনুমোদন: সর্বদা চালু", fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, color = TealDark)
-                                                    Text(
-                                                        "নতুন শিক্ষক কোড পাঠানোর পর অ্যাডমিন তার শ্রেণি ও বিষয়ের অনুমতি নির্ধারণ করে অনুমোদন করবেন। একজন ব্যবহারকারী একটিমাত্র বিদ্যালয়ে যুক্ত থাকতে পারবেন।",
-                                                        fontSize = 11.sp,
-                                                        color = SlateMuted,
-                                                        lineHeight = 15.sp
-                                                    )
-                                                }
-                                            }
+                                        }
+
+                                        ChromePreferenceGroup {
+                                            ChromePreferenceRow(
+                                                title = "অ্যাডমিন অনুমোদন",
+                                                subtitle = "সর্বদা চালু · অনুমোদন ছাড়া কেউ যুক্ত হতে পারবে না",
+                                                icon = Icons.Rounded.Security,
+                                                badgeText = "সক্রিয়",
+                                                testTag = "settings_collab_approval_status",
+                                                onClick = {}
+                                            )
                                         }
 
                                         if (isAdmin && joinRequests.isNotEmpty()) {
                                             ChromeSectionTitle("অপেক্ষমান যোগদানের অনুরোধ (${bn(joinRequests.size.toString())})")
-                                            ChromeSubpageCard(verticalSpacing = 8.dp) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                                 joinRequests.forEach { req ->
                                                     Surface(
-                                                        color = AmberBg,
-                                                        border = BorderStroke(1.dp, AmberBorder),
-                                                        shape = RoundedCornerShape(16.dp),
+                                                        color = MaterialTheme.colorScheme.surface,
+                                                        shape = RoundedCornerShape(24.dp),
                                                         modifier = Modifier.fillMaxWidth()
                                                     ) {
                                                         Column(
-                                                            modifier = Modifier.padding(10.dp),
-                                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                            modifier = Modifier.padding(16.dp),
+                                                            verticalArrangement = Arrangement.spacedBy(12.dp)
                                                         ) {
-                                                            Column {
-                                                                Text(req.displayName.ifBlank { "শিক্ষক" }, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                                                if (req.email.isNotBlank()) {
-                                                                    Text(req.email, fontSize = 11.sp, color = SlateMuted)
+                                                            Row(
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                                            ) {
+                                                                Surface(
+                                                                    color = AmberBg,
+                                                                    shape = CircleShape,
+                                                                    modifier = Modifier.size(42.dp)
+                                                                ) {
+                                                                    Box(contentAlignment = Alignment.Center) {
+                                                                        Text(
+                                                                            text = req.displayName.firstOrNull()?.toString() ?: "শ",
+                                                                            fontSize = 17.sp,
+                                                                            fontWeight = FontWeight.Bold,
+                                                                            color = AmberNotice
+                                                                        )
+                                                                    }
+                                                                }
+                                                                Column(Modifier.weight(1f)) {
+                                                                    Text(
+                                                                        text = req.displayName.ifBlank { "শিক্ষক" },
+                                                                        fontWeight = FontWeight.SemiBold,
+                                                                        fontSize = 15.sp,
+                                                                        color = SlateText
+                                                                    )
+                                                                    if (req.email.isNotBlank()) {
+                                                                        Text(req.email, fontSize = 12.5.sp, color = SlateMuted)
+                                                                    }
                                                                 }
                                                             }
                                                             Row(
                                                                 modifier = Modifier.fillMaxWidth(),
-                                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                                                             ) {
-                                                                OutlinedButton(
-                                                                    onClick = { onRejectJoinRequest(req.uid) },
-                                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                                Surface(
+                                                                    color = RoseBg,
                                                                     shape = RoundedCornerShape(50),
-                                                                    border = BorderStroke(1.dp, RoseDanger.copy(alpha = 0.5f)),
-                                                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                                                                ) { Text("বাতিল", fontSize = 11.5.sp, color = RoseDanger) }
+                                                                    modifier = Modifier
+                                                                        .weight(1f)
+                                                                        .heightIn(min = 48.dp)
+                                                                        .clip(RoundedCornerShape(50))
+                                                                        .clickable { onRejectJoinRequest(req.uid) }
+                                                                ) {
+                                                                    Box(contentAlignment = Alignment.Center) {
+                                                                        Text("বাতিল", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = RoseDanger)
+                                                                    }
+                                                                }
                                                                 Button(
                                                                     onClick = { pendingApproveRequest = req },
-                                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                                                     shape = RoundedCornerShape(50),
-                                                                    modifier = Modifier.weight(1.4f).heightIn(min = 48.dp)
-                                                                ) { Text("অনুমোদন ও অ্যাক্সেস দিন", fontSize = 11.5.sp) }
+                                                                    modifier = Modifier.weight(1.5f).heightIn(min = 48.dp)
+                                                                ) {
+                                                                    Text("অনুমোদন ও অ্যাক্সেস", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                                }
                                                             }
                                                         }
                                                     }
@@ -2091,30 +2161,134 @@ fun SettingsScreen(
                                         Triple(com.kgps.result.ui.theme.AppThemeMode.LIGHT, Icons.Rounded.LightMode, "settings_theme_mode_light"),
                                         Triple(com.kgps.result.ui.theme.AppThemeMode.DARK, Icons.Rounded.DarkMode, "settings_theme_mode_dark")
                                     )
-                                    ChromePreferenceGroup {
-                                        themeOptions.forEachIndexed { idx, (modeOption, modeIcon, modeTag) ->
-                                            if (idx > 0) ChromeRadioDivider()
-                                            val selected = appThemeMode == modeOption
-                                            ChromeRadioOptionRow(
-                                                title = modeOption.labelBn,
-                                                subtitle = modeOption.descriptionBn,
-                                                selected = selected,
-                                                testTag = modeTag,
-                                                leadingContent = {
+                                    val activeThemeIcon = themeOptions.firstOrNull { it.first == appThemeMode }?.second ?: Icons.Rounded.BrightnessAuto
+
+                                    // Visual theme swatch preview
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surface,
+                                        shape = RoundedCornerShape(26.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(18.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                        ) {
+                                            Surface(
+                                                color = TealContainer,
+                                                shape = RoundedCornerShape(18.dp),
+                                                modifier = Modifier.size(56.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
                                                     Icon(
-                                                        imageVector = modeIcon,
+                                                        imageVector = activeThemeIcon,
                                                         contentDescription = null,
-                                                        tint = if (selected) TealDark else SlateMuted,
-                                                        modifier = Modifier.size(20.dp)
+                                                        tint = TealDark,
+                                                        modifier = Modifier.size(28.dp)
                                                     )
-                                                },
-                                                onClick = { onSelectAppThemeMode(modeOption) }
+                                                }
+                                            }
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                Text(
+                                                    text = appThemeMode.labelBn,
+                                                    fontSize = 17.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = SlateText
+                                                )
+                                                Text(
+                                                    text = appThemeMode.descriptionBn,
+                                                    fontSize = 12.5.sp,
+                                                    color = SlateMuted,
+                                                    lineHeight = 17.sp
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    ChromeDropdownCard(
+                                        title = "অ্যাপ থিম নির্বাচন",
+                                        valueText = appThemeMode.labelBn,
+                                        icon = activeThemeIcon,
+                                        options = themeOptions,
+                                        isSelected = { it.first == appThemeMode },
+                                        optionLabel = { it.first.labelBn },
+                                        optionSubtitle = { it.first.descriptionBn },
+                                        optionLeadingContent = { (_, modeIcon, _) ->
+                                            Icon(
+                                                imageVector = modeIcon,
+                                                contentDescription = null,
+                                                tint = TealDark,
+                                                modifier = Modifier.size(20.dp)
                                             )
+                                        },
+                                        onSelect = { (modeOption, _, _) -> onSelectAppThemeMode(modeOption) },
+                                        testTag = "settings_theme_mode_dropdown",
+                                        optionTestTag = { it.third }
+                                    )
+
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surface,
+                                        shape = RoundedCornerShape(24.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(8.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            themeOptions.forEach { (modeOption, modeIcon, modeTag) ->
+                                                val selected = appThemeMode == modeOption
+                                                Surface(
+                                                    color = if (selected) TealPrimary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                                                    shape = RoundedCornerShape(18.dp),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .heightIn(min = 58.dp)
+                                                        .clip(RoundedCornerShape(18.dp))
+                                                        .clickable { onSelectAppThemeMode(modeOption) }
+                                                        .testTag("${modeTag}_pill")
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+                                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = modeIcon,
+                                                            contentDescription = null,
+                                                            tint = if (selected) MaterialTheme.colorScheme.onPrimary else SlateMuted,
+                                                            modifier = Modifier.size(20.dp)
+                                                        )
+                                                        Text(
+                                                            text = modeOption.labelBn,
+                                                            fontSize = 11.5.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else SlateText,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
 
                                 SettingsChromePage.FONTS_MENU -> {
+                                    ChromeScriptShowcaseCard(
+                                        badgeLabel = "মিশ্র ফন্ট প্রিভিউ (অ্যাপ)",
+                                        headline = "পাঠশালা · Class 3 (2026)",
+                                        subline = "রোল 01 — মিতু · প্রাপ্ত নম্বর 92 · GPA A+",
+                                        bnFamily = activeAppBnFamily,
+                                        enFamily = activeAppEnFamily,
+                                        buildMixedText = ::buildMixedScriptAnnotatedString
+                                    )
                                     ChromePreferenceGroup {
                                         ChromePreferenceRow(
                                             title = "অ্যাপ ফন্ট",
@@ -2135,243 +2309,211 @@ fun SettingsScreen(
                                 }
 
                                 SettingsChromePage.APP_FONTS_MENU -> {
+                                    ChromeScriptShowcaseCard(
+                                        badgeLabel = "লাইভ মিশ্র প্রিভিউ (অ্যাপ UI)",
+                                        headline = "শ্রেণি: Class 3 · রোল 01",
+                                        subline = "মিতু আক্তার — GPA A+ · শিক্ষাবর্ষ 2026",
+                                        bnFamily = activeAppBnFamily,
+                                        enFamily = activeAppEnFamily,
+                                        buildMixedText = ::buildMixedScriptAnnotatedString
+                                    )
                                     ChromePreferenceGroup {
-                                        ChromePreferenceRow(
-                                            title = "বাংলা",
-                                            subtitle = activeAppBnFontLabel,
+                                        ChromeOptionDropdownRow(
+                                            title = "বাংলা ফন্ট",
+                                            valueText = activeAppBnFontLabel,
                                             icon = Icons.Rounded.TextFields,
+                                            valueFontFamily = activeAppBnFamily,
+                                            options = BENGALI_APP_FONT_LIST,
+                                            isSelected = { it.id == appFontId },
+                                            optionLabel = { it.labelBn },
+                                            optionSubtitle = { "নমুনা: পাঠশালা — ১ম থেকে ৫ম শ্রেণি" },
+                                            optionFontFamily = { appComposeFontFamily(it.id) },
                                             testTag = "settings_menu_app_font_bn",
-                                            onClick = { pushChromePage(SettingsChromePage.APP_FONT_BN) }
+                                            optionTestTag = { "settings_app_font_${it.id}" },
+                                            onSelect = { font -> onSelectAppFont(font.id) }
                                         )
                                         ChromeRowDivider()
-                                        ChromePreferenceRow(
-                                            title = "ইংরেজি",
-                                            subtitle = activeAppEnFontLabel,
+                                        ChromeOptionDropdownRow(
+                                            title = "ইংরেজি ও সংখ্যা ফন্ট",
+                                            valueText = activeAppEnFontLabel,
                                             icon = Icons.Rounded.TextFields,
+                                            valueFontFamily = activeAppEnFamily,
+                                            options = ENGLISH_APP_FONT_LIST,
+                                            isSelected = { it.id == appEnglishFontId },
+                                            optionLabel = { it.labelBn },
+                                            optionSubtitle = { "Sample: Roll 05 · Grade A+ · 2026" },
+                                            optionFontFamily = { appComposeFontFamily(it.id) },
                                             testTag = "settings_menu_app_font_en",
-                                            onClick = { pushChromePage(SettingsChromePage.APP_FONT_EN) }
-                                        )
-                                    }
-                                    ChromeSubpageCard(verticalSpacing = 4.dp) {
-                                        Text("লাইভ মিশ্র প্রিভিউ (অ্যাপ UI)", fontSize = 11.sp, color = TealDark, fontWeight = FontWeight.SemiBold)
-                                        Text(
-                                            text = buildMixedScriptAnnotatedString(
-                                                "শ্রেণি: Class 3 · রোল 01 — মিতু (GPA A+ 2026)",
-                                                bnFamily = activeAppBnFamily,
-                                                enFamily = activeAppEnFamily
-                                            ),
-                                            fontSize = 14.sp,
-                                            color = SlateText
+                                            optionTestTag = { "settings_app_font_${it.id}" },
+                                            onSelect = { font -> onSelectAppEnglishFont(font.id) }
                                         )
                                     }
                                 }
 
                                 SettingsChromePage.PDF_FONTS_MENU -> {
+                                    ChromeScriptShowcaseCard(
+                                        badgeLabel = "লাইভ মিশ্র প্রিভিউ (PDF)",
+                                        headline = "ফাঁকা শিট / Progress Report",
+                                        subline = "Roll 05 · REF:C3-BAN · Grade A+",
+                                        bnFamily = activePdfBnFamily,
+                                        enFamily = activePdfEnFamily,
+                                        buildMixedText = ::buildMixedScriptAnnotatedString
+                                    )
                                     ChromePreferenceGroup {
-                                        ChromePreferenceRow(
-                                            title = "বাংলা",
-                                            subtitle = activePdfBnFontLabel,
+                                        ChromeOptionDropdownRow(
+                                            title = "PDF বাংলা ফন্ট",
+                                            valueText = activePdfBnFontLabel,
                                             icon = Icons.Rounded.FontDownload,
+                                            valueFontFamily = activePdfBnFamily,
+                                            options = BENGALI_PDF_FONT_LIST,
+                                            isSelected = { it.id == s.pdfFont },
+                                            optionLabel = { it.labelBn },
+                                            optionSubtitle = { "নমুনা: প্রগতি প্রতিবেদন ও মূল্যায়ন ফলাফল" },
+                                            optionFontFamily = { font ->
+                                                FontFamily(androidx.compose.ui.text.font.Typeface(PdfGen.resolveTypeface(ctx, font.id, false)))
+                                            },
                                             testTag = "settings_menu_pdf_font_bn",
-                                            onClick = { pushChromePage(SettingsChromePage.PDF_FONT_BN) }
+                                            optionTestTag = { "settings_font_${it.id}" },
+                                            onSelect = { font ->
+                                                val next = s.copy(pdfFont = font.id)
+                                                s = next
+                                                onUpdateSettings(next)
+                                            }
                                         )
                                         ChromeRowDivider()
-                                        ChromePreferenceRow(
-                                            title = "ইংরেজি",
-                                            subtitle = activePdfEnFontLabel,
+                                        ChromeOptionDropdownRow(
+                                            title = "PDF ইংরেজি ও কোড ফন্ট",
+                                            valueText = activePdfEnFontLabel,
                                             icon = Icons.Rounded.FontDownload,
+                                            valueFontFamily = activePdfEnFamily,
+                                            options = ENGLISH_PDF_FONT_LIST,
+                                            isSelected = { it.id == s.pdfEnglishFont },
+                                            optionLabel = { it.labelBn },
+                                            optionSubtitle = { "Sample: REF:C3-BAN · Roll 05 · A+" },
+                                            optionFontFamily = { font ->
+                                                FontFamily(androidx.compose.ui.text.font.Typeface(PdfGen.resolveTypeface(ctx, font.id, false)))
+                                            },
                                             testTag = "settings_menu_pdf_font_en",
-                                            onClick = { pushChromePage(SettingsChromePage.PDF_FONT_EN) }
-                                        )
-                                    }
-                                    ChromeSubpageCard(verticalSpacing = 4.dp) {
-                                        Text("লাইভ মিশ্র প্রিভিউ (PDF)", fontSize = 11.sp, color = TealDark, fontWeight = FontWeight.SemiBold)
-                                        Text(
-                                            text = buildMixedScriptAnnotatedString(
-                                                "ফাঁকা শিট / Progress Report · Roll 05 · REF:C3-BAN · Grade A+",
-                                                bnFamily = activePdfBnFamily,
-                                                enFamily = activePdfEnFamily
-                                            ),
-                                            fontSize = 14.sp,
-                                            color = SlateText
+                                            optionTestTag = { "settings_font_${it.id}" },
+                                            onSelect = { font ->
+                                                val next = s.copy(pdfEnglishFont = font.id)
+                                                s = next
+                                                onUpdateSettings(next)
+                                            }
                                         )
                                     }
                                 }
 
                                 SettingsChromePage.APP_FONT_BN -> {
-                                    ChromeSubpageCard(verticalSpacing = 4.dp) {
-                                        Text("লাইভ প্রিভিউ (অ্যাপ বাংলা)", fontSize = 11.sp, color = TealDark, fontWeight = FontWeight.SemiBold)
-                                        Text(
-                                            text = buildMixedScriptAnnotatedString("শ্রেণি: Class 3 · রোল 01 — মিতু (GPA A+ 2026)", bnFamily = activeAppBnFamily, enFamily = activeAppEnFamily),
-                                            fontSize = 14.sp,
-                                            color = SlateText
-                                        )
-                                    }
-                                    if (BENGALI_APP_FONT_LIST.size >= 6) {
-                                        ChromeInlineFilterBar(
-                                            query = fontFilterQuery,
-                                            placeholder = "বাংলা ফন্ট খুঁজুন...",
-                                            testTag = "settings_font_search_input",
-                                            onQueryChange = { fontFilterQuery = it }
-                                        )
-                                    }
-                                    val filtered = remember(fontFilterQuery) {
-                                        val q = fontFilterQuery.trim().lowercase()
-                                        if (q.isEmpty()) BENGALI_APP_FONT_LIST else BENGALI_APP_FONT_LIST.filter {
-                                            it.labelBn.lowercase().contains(q) || it.descriptionBn.lowercase().contains(q)
-                                        }
-                                    }
-                                    ChromePreferenceGroup {
-                                        filtered.forEachIndexed { idx, font ->
-                                            if (idx > 0) ChromeRadioDivider()
-                                            val previewFamily = remember(font.id) { appComposeFontFamily(font.id) }
-                                            ChromeRadioOptionRow(
-                                                title = font.labelBn,
-                                                subtitle = font.descriptionBn,
-                                                selected = font.id == appFontId,
-                                                testTag = "settings_app_font_${font.id}",
-                                                extraContent = {
-                                                    Text("নমুনা: পাঠশালা — ১ম থেকে ৫ম শ্রেণি", fontFamily = previewFamily, fontSize = 12.5.sp, color = SlateText)
-                                                },
-                                                onClick = { onSelectAppFont(font.id) }
-                                            )
-                                        }
-                                    }
+                                    ChromeScriptShowcaseCard(
+                                        badgeLabel = "লাইভ প্রিভিউ (অ্যাপ বাংলা)",
+                                        headline = "পাঠশালা — ১ম থেকে ৫ম শ্রেণি",
+                                        subline = "শ্রেণি: Class 3 · রোল 01 — মিতু (GPA A+ 2026)",
+                                        bnFamily = activeAppBnFamily,
+                                        enFamily = activeAppEnFamily,
+                                        buildMixedText = ::buildMixedScriptAnnotatedString
+                                    )
+                                    ChromeDropdownCard(
+                                        title = "অ্যাপ বাংলা ফন্ট নির্বাচন",
+                                        valueText = activeAppBnFontLabel,
+                                        icon = Icons.Rounded.TextFields,
+                                        valueFontFamily = activeAppBnFamily,
+                                        options = BENGALI_APP_FONT_LIST,
+                                        isSelected = { it.id == appFontId },
+                                        optionLabel = { it.labelBn },
+                                        optionSubtitle = { it.descriptionBn },
+                                        optionFontFamily = { appComposeFontFamily(it.id) },
+                                        testTag = "settings_app_font_bn_dropdown",
+                                        optionTestTag = { "settings_app_font_${it.id}" },
+                                        onSelect = { font -> onSelectAppFont(font.id) }
+                                    )
                                 }
 
                                 SettingsChromePage.APP_FONT_EN -> {
-                                    ChromeSubpageCard(verticalSpacing = 4.dp) {
-                                        Text("লাইভ প্রিভিউ (অ্যাপ ইংরেজি ও সংখ্যা)", fontSize = 11.sp, color = TealDark, fontWeight = FontWeight.SemiBold)
-                                        Text(
-                                            text = buildMixedScriptAnnotatedString("শ্রেণি: Class 3 · Roll 01 — GPA A+ 2026", bnFamily = activeAppBnFamily, enFamily = activeAppEnFamily),
-                                            fontSize = 14.sp,
-                                            color = SlateText
-                                        )
-                                    }
-                                    if (ENGLISH_APP_FONT_LIST.size >= 6) {
-                                        ChromeInlineFilterBar(
-                                            query = fontFilterQuery,
-                                            placeholder = "ইংরেজি ফন্ট খুঁজুন...",
-                                            testTag = "settings_font_search_input",
-                                            onQueryChange = { fontFilterQuery = it }
-                                        )
-                                    }
-                                    val filtered = remember(fontFilterQuery) {
-                                        val q = fontFilterQuery.trim().lowercase()
-                                        if (q.isEmpty()) ENGLISH_APP_FONT_LIST else ENGLISH_APP_FONT_LIST.filter {
-                                            it.labelBn.lowercase().contains(q) || it.descriptionBn.lowercase().contains(q)
-                                        }
-                                    }
-                                    ChromePreferenceGroup {
-                                        filtered.forEachIndexed { idx, font ->
-                                            if (idx > 0) ChromeRadioDivider()
-                                            val previewFamily = remember(font.id) { appComposeFontFamily(font.id) }
-                                            ChromeRadioOptionRow(
-                                                title = font.labelBn,
-                                                subtitle = font.descriptionBn,
-                                                selected = font.id == appEnglishFontId,
-                                                testTag = "settings_app_font_${font.id}",
-                                                extraContent = {
-                                                    Text("Sample: Roll 05 · Grade A+ · 2026", fontFamily = previewFamily, fontSize = 12.5.sp, color = SlateText)
-                                                },
-                                                onClick = { onSelectAppEnglishFont(font.id) }
-                                            )
-                                        }
-                                    }
+                                    ChromeScriptShowcaseCard(
+                                        badgeLabel = "লাইভ প্রিভিউ (অ্যাপ ইংরেজি ও সংখ্যা)",
+                                        headline = "Roll 05 · Grade A+ · 2026",
+                                        subline = "শ্রেণি: Class 3 · GPA 5.00",
+                                        bnFamily = activeAppBnFamily,
+                                        enFamily = activeAppEnFamily,
+                                        buildMixedText = ::buildMixedScriptAnnotatedString
+                                    )
+                                    ChromeDropdownCard(
+                                        title = "অ্যাপ ইংরেজি ফন্ট নির্বাচন",
+                                        valueText = activeAppEnFontLabel,
+                                        icon = Icons.Rounded.TextFields,
+                                        valueFontFamily = activeAppEnFamily,
+                                        options = ENGLISH_APP_FONT_LIST,
+                                        isSelected = { it.id == appEnglishFontId },
+                                        optionLabel = { it.labelBn },
+                                        optionSubtitle = { it.descriptionBn },
+                                        optionFontFamily = { appComposeFontFamily(it.id) },
+                                        testTag = "settings_app_font_en_dropdown",
+                                        optionTestTag = { "settings_app_font_${it.id}" },
+                                        onSelect = { font -> onSelectAppEnglishFont(font.id) }
+                                    )
                                 }
 
                                 SettingsChromePage.PDF_FONT_BN -> {
-                                    ChromeSubpageCard(verticalSpacing = 4.dp) {
-                                        Text("লাইভ প্রিভিউ (PDF বাংলা)", fontSize = 11.sp, color = TealDark, fontWeight = FontWeight.SemiBold)
-                                        Text(
-                                            text = buildMixedScriptAnnotatedString("ফাঁকা শিট / Progress Report · Roll 05 · Grade A+", bnFamily = activePdfBnFamily, enFamily = activePdfEnFamily),
-                                            fontSize = 14.sp,
-                                            color = SlateText
-                                        )
-                                    }
-                                    if (BENGALI_PDF_FONT_LIST.size >= 6) {
-                                        ChromeInlineFilterBar(
-                                            query = fontFilterQuery,
-                                            placeholder = "PDF বাংলা ফন্ট খুঁজুন...",
-                                            testTag = "settings_font_search_input",
-                                            onQueryChange = { fontFilterQuery = it }
-                                        )
-                                    }
-                                    val filtered = remember(fontFilterQuery) {
-                                        val q = fontFilterQuery.trim().lowercase()
-                                        if (q.isEmpty()) BENGALI_PDF_FONT_LIST else BENGALI_PDF_FONT_LIST.filter {
-                                            it.labelBn.lowercase().contains(q) || it.descriptionBn.lowercase().contains(q)
+                                    ChromeScriptShowcaseCard(
+                                        badgeLabel = "লাইভ প্রিভিউ (PDF বাংলা)",
+                                        headline = "প্রগতি প্রতিবেদন ও মূল্যায়ন ফলাফল",
+                                        subline = "ফাঁকা শিট / Progress Report · Roll 05 · Grade A+",
+                                        bnFamily = activePdfBnFamily,
+                                        enFamily = activePdfEnFamily,
+                                        buildMixedText = ::buildMixedScriptAnnotatedString
+                                    )
+                                    ChromeDropdownCard(
+                                        title = "PDF বাংলা ফন্ট নির্বাচন",
+                                        valueText = activePdfBnFontLabel,
+                                        icon = Icons.Rounded.FontDownload,
+                                        valueFontFamily = activePdfBnFamily,
+                                        options = BENGALI_PDF_FONT_LIST,
+                                        isSelected = { it.id == s.pdfFont },
+                                        optionLabel = { it.labelBn },
+                                        optionSubtitle = { it.descriptionBn },
+                                        optionFontFamily = { font ->
+                                            FontFamily(androidx.compose.ui.text.font.Typeface(PdfGen.resolveTypeface(ctx, font.id, false)))
+                                        },
+                                        testTag = "settings_pdf_font_bn_dropdown",
+                                        optionTestTag = { "settings_font_${it.id}" },
+                                        onSelect = { font ->
+                                            val next = s.copy(pdfFont = font.id)
+                                            s = next
+                                            onUpdateSettings(next)
                                         }
-                                    }
-                                    ChromePreferenceGroup {
-                                        filtered.forEachIndexed { idx, font ->
-                                            if (idx > 0) ChromeRadioDivider()
-                                            val previewFamily = remember(font.id) {
-                                                FontFamily(androidx.compose.ui.text.font.Typeface(PdfGen.resolveTypeface(ctx, font.id, false)))
-                                            }
-                                            ChromeRadioOptionRow(
-                                                title = font.labelBn,
-                                                subtitle = font.descriptionBn,
-                                                selected = font.id == s.pdfFont,
-                                                testTag = "settings_font_${font.id}",
-                                                extraContent = {
-                                                    Text("নমুনা: প্রগতি প্রতিবেদন ও মূল্যায়ন ফলাফল", fontFamily = previewFamily, fontSize = 12.5.sp, color = SlateText)
-                                                },
-                                                onClick = {
-                                                    val next = s.copy(pdfFont = font.id)
-                                                    s = next
-                                                    onUpdateSettings(next)
-                                                }
-                                            )
-                                        }
-                                    }
+                                    )
                                 }
 
                                 SettingsChromePage.PDF_FONT_EN -> {
-                                    ChromeSubpageCard(verticalSpacing = 4.dp) {
-                                        Text("লাইভ প্রিভিউ (PDF ইংরেজি ও কোড)", fontSize = 11.sp, color = TealDark, fontWeight = FontWeight.SemiBold)
-                                        Text(
-                                            text = buildMixedScriptAnnotatedString("Progress Report · Roll 05 · REF:C3-BAN · Grade A+", bnFamily = activePdfBnFamily, enFamily = activePdfEnFamily),
-                                            fontSize = 14.sp,
-                                            color = SlateText
-                                        )
-                                    }
-                                    if (ENGLISH_PDF_FONT_LIST.size >= 6) {
-                                        ChromeInlineFilterBar(
-                                            query = fontFilterQuery,
-                                            placeholder = "PDF ইংরেজি ফন্ট খুঁজুন...",
-                                            testTag = "settings_font_search_input",
-                                            onQueryChange = { fontFilterQuery = it }
-                                        )
-                                    }
-                                    val filtered = remember(fontFilterQuery) {
-                                        val q = fontFilterQuery.trim().lowercase()
-                                        if (q.isEmpty()) ENGLISH_PDF_FONT_LIST else ENGLISH_PDF_FONT_LIST.filter {
-                                            it.labelBn.lowercase().contains(q) || it.descriptionBn.lowercase().contains(q)
+                                    ChromeScriptShowcaseCard(
+                                        badgeLabel = "লাইভ প্রিভিউ (PDF ইংরেজি ও কোড)",
+                                        headline = "REF:C3-BAN · Roll 05 · A+",
+                                        subline = "Progress Report · Academic Year 2026",
+                                        bnFamily = activePdfBnFamily,
+                                        enFamily = activePdfEnFamily,
+                                        buildMixedText = ::buildMixedScriptAnnotatedString
+                                    )
+                                    ChromeDropdownCard(
+                                        title = "PDF ইংরেজি ফন্ট নির্বাচন",
+                                        valueText = activePdfEnFontLabel,
+                                        icon = Icons.Rounded.FontDownload,
+                                        valueFontFamily = activePdfEnFamily,
+                                        options = ENGLISH_PDF_FONT_LIST,
+                                        isSelected = { it.id == s.pdfEnglishFont },
+                                        optionLabel = { it.labelBn },
+                                        optionSubtitle = { it.descriptionBn },
+                                        optionFontFamily = { font ->
+                                            FontFamily(androidx.compose.ui.text.font.Typeface(PdfGen.resolveTypeface(ctx, font.id, false)))
+                                        },
+                                        testTag = "settings_pdf_font_en_dropdown",
+                                        optionTestTag = { "settings_font_${it.id}" },
+                                        onSelect = { font ->
+                                            val next = s.copy(pdfEnglishFont = font.id)
+                                            s = next
+                                            onUpdateSettings(next)
                                         }
-                                    }
-                                    ChromePreferenceGroup {
-                                        filtered.forEachIndexed { idx, font ->
-                                            if (idx > 0) ChromeRadioDivider()
-                                            val previewFamily = remember(font.id) {
-                                                FontFamily(androidx.compose.ui.text.font.Typeface(PdfGen.resolveTypeface(ctx, font.id, false)))
-                                            }
-                                            ChromeRadioOptionRow(
-                                                title = font.labelBn,
-                                                subtitle = font.descriptionBn,
-                                                selected = font.id == s.pdfEnglishFont,
-                                                testTag = "settings_font_${font.id}",
-                                                extraContent = {
-                                                    Text("Sample: REF:C3-BAN · Roll 05 · Grade A+", fontFamily = previewFamily, fontSize = 12.5.sp, color = SlateText)
-                                                },
-                                                onClick = {
-                                                    val next = s.copy(pdfEnglishFont = font.id)
-                                                    s = next
-                                                    onUpdateSettings(next)
-                                                }
-                                            )
-                                        }
-                                    }
+                                    )
                                 }
 
                                 SettingsChromePage.REPORTS_MENU -> {
@@ -2439,132 +2581,161 @@ fun SettingsScreen(
                                 }
 
                                 SettingsChromePage.PASSPORT_PHOTO_SIZE -> {
-                                    ChromeSubpageCard {
+                                    // Proportional visual preview card
+                                    Surface(
+                                        color = TealContainer.copy(alpha = 0.42f),
+                                        shape = RoundedCornerShape(26.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
                                         Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 20.dp, vertical = 20.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(18.dp)
                                         ) {
-                                            PassportPhotoSize.entries.forEach { sizeOption ->
-                                                val selected = activePassportSize == sizeOption
-                                                Surface(
-                                                    color = if (selected) TealContainer.copy(alpha = 0.65f) else SlateBg,
-                                                    border = BorderStroke(
-                                                        width = if (selected) 2.dp else 1.dp,
-                                                        color = if (selected) TealPrimary else SlateOutline
-                                                    ),
-                                                    shape = RoundedCornerShape(14.dp),
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .heightIn(min = 76.dp)
-                                                        .testTag("settings_passport_size_${sizeOption.id}")
-                                                        .clickable {
-                                                            PassportPhotoPrefsStore.setSize(ctx, sizeOption)
-                                                            onShowMessage("পাসপোর্ট ছবির সাইজ '${sizeOption.labelBn}' নির্ধারিত হয়েছে")
-                                                        }
-                                                ) {
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .padding(horizontal = 10.dp, vertical = 10.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                                    ) {
-                                                        val frameH = 44.dp
-                                                        val frameW = (44f * sizeOption.aspect).dp
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(width = frameW, height = frameH)
-                                                                .background(
-                                                                    color = if (selected) TealPrimary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface,
-                                                                    shape = RoundedCornerShape(4.dp)
-                                                                )
-                                                                .border(
-                                                                    width = 1.4.dp,
-                                                                    color = if (selected) TealPrimary else SlateMuted,
-                                                                    shape = RoundedCornerShape(4.dp)
-                                                                ),
-                                                            contentAlignment = Alignment.Center
-                                                        ) {
-                                                            if (selected) {
-                                                                Icon(Icons.Rounded.Check, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
-                                                            }
-                                                        }
-                                                        Column(
-                                                            modifier = Modifier.weight(1f),
-                                                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                                                        ) {
-                                                            Text(sizeOption.labelBn, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (selected) TealDark else SlateText, maxLines = 1)
-                                                            Text(sizeOption.subtitleBn, fontSize = 10.sp, color = SlateMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                        }
-                                                    }
+                                            val frameH = 84.dp
+                                            val frameW = (84f * activePassportSize.aspect).dp
+                                            Surface(
+                                                color = MaterialTheme.colorScheme.surface,
+                                                shape = RoundedCornerShape(10.dp),
+                                                shadowElevation = 2.dp,
+                                                modifier = Modifier.size(width = frameW, height = frameH)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.PhotoCamera,
+                                                        contentDescription = null,
+                                                        tint = TealDark.copy(alpha = 0.6f),
+                                                        modifier = Modifier.size(28.dp)
+                                                    )
                                                 }
+                                            }
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Surface(
+                                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                                                    shape = RoundedCornerShape(999.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "নির্বাচিত সাইজ",
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = TealDark,
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                    )
+                                                }
+                                                Text(
+                                                    text = activePassportSize.labelBn,
+                                                    fontSize = 19.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = SlateText
+                                                )
+                                                Text(
+                                                    text = activePassportSize.subtitleBn,
+                                                    fontSize = 12.5.sp,
+                                                    color = SlateMuted,
+                                                    lineHeight = 17.sp
+                                                )
                                             }
                                         }
                                     }
+
+                                    ChromeDropdownCard(
+                                        title = "পাসপোর্ট ছবির সাইজ",
+                                        valueText = activePassportSize.labelBn,
+                                        subtitle = activePassportSize.subtitleBn,
+                                        icon = Icons.Rounded.PhotoCamera,
+                                        options = PassportPhotoSize.entries,
+                                        isSelected = { activePassportSize == it },
+                                        optionLabel = { it.labelBn },
+                                        optionSubtitle = { it.subtitleBn },
+                                        optionLeadingContent = { opt ->
+                                            val h = 30.dp
+                                            val w = (30f * opt.aspect).dp
+                                            Surface(
+                                                color = if (activePassportSize == opt) TealContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                                shape = RoundedCornerShape(4.dp),
+                                                modifier = Modifier.size(width = w, height = h)
+                                            ) {}
+                                        },
+                                        testTag = "settings_passport_size_dropdown",
+                                        optionTestTag = { "settings_passport_size_${it.id}" },
+                                        onSelect = { sizeOption ->
+                                            PassportPhotoPrefsStore.setSize(ctx, sizeOption)
+                                            onShowMessage("পাসপোর্ট ছবির সাইজ '${sizeOption.labelBn}' নির্ধারিত হয়েছে")
+                                        }
+                                    )
                                 }
 
                                 SettingsChromePage.STUDENT_ID_FORMAT -> {
-                                    ChromeSubpageCard(verticalSpacing = 10.dp) {
-                                        var patternDraft by remember(activeStudentIdConfig.pattern) {
-                                            mutableStateOf(activeStudentIdConfig.pattern)
-                                        }
-                                        val draftConfig = StudentIdConfig(
-                                            pattern = patternDraft,
-                                            useBanglaDigits = activeStudentIdConfig.useBanglaDigits
-                                        )
-                                        val livePreview = StudentIdGenerator.preview(
-                                            config = draftConfig,
-                                            yearRaw = s.year.ifBlank { "২০২৬" },
-                                            cls = 5,
-                                            roll = 3,
-                                            prePrimaryClassId = prePrimaryClassIdFor(s.customClasses)
-                                        )
-                                        Surface(
-                                            color = TealSoft,
-                                            border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.35f)),
-                                            shape = RoundedCornerShape(14.dp),
-                                            modifier = Modifier.fillMaxWidth()
+                                    var patternDraft by remember(activeStudentIdConfig.pattern) {
+                                        mutableStateOf(activeStudentIdConfig.pattern)
+                                    }
+                                    val draftConfig = StudentIdConfig(
+                                        pattern = patternDraft,
+                                        useBanglaDigits = activeStudentIdConfig.useBanglaDigits
+                                    )
+                                    val livePreview = StudentIdGenerator.preview(
+                                        config = draftConfig,
+                                        yearRaw = s.year.ifBlank { "২০২৬" },
+                                        cls = 5,
+                                        roll = 3,
+                                        prePrimaryClassId = prePrimaryClassIdFor(s.customClasses)
+                                    )
+                                    val matchedPreset = StudentIdGenerator.PRESETS.firstOrNull {
+                                        StudentIdGenerator.normalizedPattern(patternDraft) == it.pattern
+                                    }
+
+                                    // Hero live preview card
+                                    Surface(
+                                        color = TealContainer.copy(alpha = 0.45f),
+                                        shape = RoundedCornerShape(26.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 20.dp, vertical = 18.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text(
+                                                    text = "প্রিভিউ (${s.year.ifBlank { "২০২৬" }} · পঞ্চম · রোল ০৩)",
+                                                    fontSize = 12.sp,
+                                                    color = SlateMuted
+                                                )
+                                                Text(
+                                                    text = livePreview.ifBlank { "—" },
+                                                    fontSize = 24.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = TealDark,
+                                                    modifier = Modifier.testTag("settings_student_id_preview")
+                                                )
+                                            }
+                                            Surface(
+                                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                                                shape = RoundedCornerShape(999.dp)
                                             ) {
-                                                Column(Modifier.weight(1f)) {
-                                                    Text("প্রিভিউ (${s.year.ifBlank { "২০২৬" }} · পঞ্চম · রোল ০৩)", fontSize = 11.sp, color = SlateMuted)
-                                                    Text(livePreview.ifBlank { "—" }, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TealDark, modifier = Modifier.testTag("settings_student_id_preview"))
-                                                }
-                                                Text(if (activeStudentIdConfig.useBanglaDigits) "বাংলা" else "English", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
+                                                Text(
+                                                    text = if (activeStudentIdConfig.useBanglaDigits) "বাংলা সংখ্যা" else "English",
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = TealDark,
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                                )
                                             }
                                         }
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            ChromeTextField(
-                                                value = patternDraft,
-                                                onValueChange = { patternDraft = it },
-                                                label = { Text("আইডি ফরম্যাট কম্বিনেশন") },
-                                                placeholder = { Text("{YY}{C}{RR}") },
-                                                singleLine = true,
-                                                modifier = Modifier.weight(1f).testTag("settings_student_id_pattern_input")
-                                            )
-                                            Button(
-                                                onClick = {
-                                                    StudentIdPrefsStore.update(ctx, draftConfig)
-                                                    onShowMessage("আইডি ফরম্যাট সংরক্ষিত: $livePreview")
-                                                },
-                                                shape = RoundedCornerShape(50),
-                                                modifier = Modifier.heightIn(min = 48.dp).testTag("settings_student_id_save_btn")
-                                            ) { Text("সংরক্ষণ", fontSize = 12.sp) }
-                                        }
-                                        val matchedPreset = StudentIdGenerator.PRESETS.firstOrNull {
-                                            StudentIdGenerator.normalizedPattern(patternDraft) == it.pattern
-                                        }
-                                        CompactOptionDropdown(
-                                            label = "দ্রুত আইডি প্রিসেট",
+                                    }
+
+                                    ChromePreferenceGroup {
+                                        ChromeOptionDropdownRow(
+                                            title = "দ্রুত আইডি প্রিসেট",
                                             valueText = matchedPreset?.labelBn ?: "কাস্টম ($patternDraft)",
+                                            icon = Icons.Rounded.Badge,
                                             options = StudentIdGenerator.PRESETS,
                                             isSelected = { StudentIdGenerator.normalizedPattern(patternDraft) == it.pattern },
                                             optionLabel = { "${it.labelBn} (${it.pattern})" },
@@ -2584,182 +2755,258 @@ fun SettingsScreen(
                                                 onShowMessage("আইডি প্রিসেট নির্ধারিত: $pv")
                                             }
                                         )
-                                        Text("টোকেন যোগ করুন (ট্যাপ করলে প্যাটার্নে যুক্ত হবে):", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = SlateMuted)
-                                        FlowRow(
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            StudentIdGenerator.TOKENS.forEach { (tok, desc) ->
-                                                AssistChip(
-                                                    onClick = { patternDraft += tok },
-                                                    label = { Text("$tok · $desc", fontSize = 10.5.sp) },
-                                                    modifier = Modifier.heightIn(min = 48.dp)
+                                        ChromeRowDivider()
+                                        ChromeSwitchRow(
+                                            title = "বাংলা সংখ্যায় আইডি",
+                                            subtitle = "বন্ধ থাকলে ইংরেজি সংখ্যা (যেমন: 26503) তৈরি হবে",
+                                            icon = Icons.Rounded.TextFields,
+                                            checked = activeStudentIdConfig.useBanglaDigits,
+                                            testTag = "settings_student_id_bangla_switch",
+                                            onCheckedChange = { useBn ->
+                                                val nextCfg = StudentIdConfig(
+                                                    pattern = StudentIdGenerator.normalizedPattern(patternDraft),
+                                                    useBanglaDigits = useBn
                                                 )
+                                                StudentIdPrefsStore.update(ctx, nextCfg)
                                             }
-                                        }
+                                        )
+                                    }
+
+                                    ChromeSectionTitle("কাস্টম প্যাটার্ন ও টোকেন")
+                                    ChromeSubpageCard(verticalSpacing = 12.dp) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                                                Text("বাংলা সংখ্যায় আইডি", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                                                Text("বন্ধ থাকলে ইংরেজি সংখ্যা (যেমন: 26503) তৈরি হবে", fontSize = 10.5.sp, color = SlateMuted)
-                                            }
-                                            Switch(
-                                                checked = activeStudentIdConfig.useBanglaDigits,
-                                                onCheckedChange = { useBn ->
-                                                    val nextCfg = StudentIdConfig(
-                                                        pattern = StudentIdGenerator.normalizedPattern(patternDraft),
-                                                        useBanglaDigits = useBn
-                                                    )
-                                                    StudentIdPrefsStore.update(ctx, nextCfg)
-                                                },
-                                                modifier = Modifier.testTag("settings_student_id_bangla_switch")
+                                            ChromeTextField(
+                                                value = patternDraft,
+                                                onValueChange = { patternDraft = it },
+                                                label = { Text("আইডি ফরম্যাট কম্বিনেশন") },
+                                                placeholder = { Text("{YY}{C}{RR}") },
+                                                singleLine = true,
+                                                modifier = Modifier.weight(1f).testTag("settings_student_id_pattern_input")
                                             )
+                                            Button(
+                                                onClick = {
+                                                    StudentIdPrefsStore.update(ctx, draftConfig)
+                                                    onShowMessage("আইডি ফরম্যাট সংরক্ষিত: $livePreview")
+                                                },
+                                                shape = RoundedCornerShape(50),
+                                                modifier = Modifier.heightIn(min = 48.dp).testTag("settings_student_id_save_btn")
+                                            ) { Text("সংরক্ষণ", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                                        }
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            StudentIdGenerator.TOKENS.forEach { (tok, desc) ->
+                                                Surface(
+                                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                                                    shape = RoundedCornerShape(999.dp),
+                                                    modifier = Modifier
+                                                        .heightIn(min = 48.dp)
+                                                        .clip(RoundedCornerShape(999.dp))
+                                                        .clickable { patternDraft += tok }
+                                                ) {
+                                                    Box(
+                                                        contentAlignment = Alignment.Center,
+                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                                    ) {
+                                                        Text("$tok · $desc", fontSize = 12.sp, color = SlateText)
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
 
                                 SettingsChromePage.LOGO -> {
-                                    ChromePreferenceGroup {
-                                        DPE_LOGO_LIST.forEachIndexed { idx, logo ->
-                                            if (idx > 0) ChromeRadioDivider()
-                                            val selected = s.dpeLogo == logo.id
-                                            val thumbBmp = remember(logo.id) { PdfGen.resolveLogoBitmap(ctx, logo.id) }
-                                            ChromeRadioOptionRow(
-                                                title = logo.labelBn,
-                                                subtitle = logo.descriptionBn,
-                                                selected = selected,
-                                                enabled = isAdmin,
-                                                testTag = "settings_logo_${logo.id}",
-                                                leadingContent = if (thumbBmp != null) {
-                                                    {
-                                                        Image(
-                                                            bitmap = thumbBmp.asImageBitmap(),
-                                                            contentDescription = logo.labelBn,
-                                                            contentScale = ContentScale.Fit,
-                                                            modifier = Modifier.size(34.dp)
-                                                        )
-                                                    }
-                                                } else null,
-                                                onClick = {
-                                                    val next = s.copy(dpeLogo = logo.id)
-                                                    s = next
-                                                    onUpdateSettings(next)
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
+                                    val activeLogo = DPE_LOGO_LIST.firstOrNull { it.id == s.dpeLogo } ?: DPE_LOGO_LIST.first()
+                                    val activeLogoBmp = remember(activeLogo.id) { PdfGen.resolveLogoBitmap(ctx, activeLogo.id) }
 
-                                SettingsChromePage.CUSTOM_FIELDS -> {
-                                    ChromeSubpageCard(verticalSpacing = 8.dp) {
-                                        val dupCleanup = remember(students, s.customFields) {
-                                            StudentProfileHelper.findDuplicateBuiltInCleanupPreview(students, s)
-                                        }
-                                        val dupLabels = remember(dupCleanup) {
-                                            buildList {
-                                                dupCleanup.duplicateFields.forEach { add(it.label) }
-                                                dupCleanup.legacyKeysInStudents.forEach { k ->
-                                                    when {
-                                                        StudentProfileHelper.isLegacyGenderHashKey(k) -> add("লিঙ্গ ($k)")
-                                                        StudentProfileHelper.isLegacySpecialNeedsHashKey(k) -> add("বিশেষ চাহিদা ($k)")
-                                                        else -> add(k)
-                                                    }
-                                                }
-                                            }.distinct()
-                                        }
-                                        if (isAdmin && dupCleanup.hasAnything) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surface,
+                                        shape = RoundedCornerShape(28.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 20.dp, vertical = 22.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
                                             Surface(
-                                                color = AmberBg,
-                                                border = BorderStroke(1.dp, AmberBorder),
-                                                shape = RoundedCornerShape(12.dp),
-                                                modifier = Modifier.fillMaxWidth().testTag("settings_dup_builtin_cleanup_card")
+                                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                                shape = CircleShape,
+                                                modifier = Modifier.size(96.dp)
                                             ) {
-                                                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    Text("ডুপ্লিকেট পুরোনো কাস্টম ফিল্ড পাওয়া গেছে (${bn(dupLabels.size.toString())}টি)", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AmberNotice)
-                                                    Text(
-                                                        text = buildString {
-                                                            append(dupLabels.joinToString(", "))
-                                                            append(" — এগুলো ইতিমধ্যে মেইন ফিল্ডে আছে।")
-                                                            if (dupCleanup.affectedStudentCount > 0) {
-                                                                append(" ${bn(dupCleanup.affectedStudentCount.toString())} জন শিক্ষার্থীর তথ্য মেইন ফিল্ডে মিলিয়ে স্থায়ীভাবে মুছে ফেলুন।")
-                                                            }
-                                                        },
-                                                        fontSize = 11.sp,
-                                                        color = SlateText
-                                                    )
-                                                    Button(
-                                                        onClick = onCleanupDuplicateBuiltInFields,
-                                                        shape = RoundedCornerShape(8.dp),
-                                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("settings_cleanup_dup_builtin_btn")
-                                                    ) {
-                                                        Text("মেইন ফিল্ডে নিয়ে মুছুন", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(14.dp)) {
+                                                    if (activeLogoBmp != null) {
+                                                        Image(
+                                                            bitmap = activeLogoBmp.asImageBitmap(),
+                                                            contentDescription = activeLogo.labelBn,
+                                                            contentScale = ContentScale.Fit,
+                                                            modifier = Modifier.fillMaxSize()
+                                                        )
+                                                    } else {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.Image,
+                                                            contentDescription = null,
+                                                            tint = TealDark,
+                                                            modifier = Modifier.size(38.dp)
+                                                        )
                                                     }
                                                 }
                                             }
+                                            Text(
+                                                text = activeLogo.labelBn,
+                                                fontSize = 16.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = SlateText
+                                            )
+                                            Text(
+                                                text = activeLogo.descriptionBn,
+                                                fontSize = 12.5.sp,
+                                                color = SlateMuted
+                                            )
                                         }
-                                        val orphanSummaries = remember(students, s.customFields) {
-                                            StudentProfileHelper.findOrphanCustomFieldSummaries(students, s)
+                                    }
+
+                                    ChromeDropdownCard(
+                                        title = "অধিদপ্তর লোগো নির্বাচন",
+                                        valueText = activeLogo.labelBn,
+                                        subtitle = activeLogo.descriptionBn,
+                                        icon = Icons.Rounded.Image,
+                                        options = DPE_LOGO_LIST,
+                                        isSelected = { s.dpeLogo == it.id },
+                                        optionLabel = { it.labelBn },
+                                        optionSubtitle = { it.descriptionBn },
+                                        optionLeadingContent = { logo ->
+                                            val thumbBmp = remember(logo.id) { PdfGen.resolveLogoBitmap(ctx, logo.id) }
+                                            if (thumbBmp != null) {
+                                                Image(
+                                                    bitmap = thumbBmp.asImageBitmap(),
+                                                    contentDescription = logo.labelBn,
+                                                    contentScale = ContentScale.Fit,
+                                                    modifier = Modifier.size(32.dp)
+                                                )
+                                            }
+                                        },
+                                        enabled = isAdmin,
+                                        testTag = "settings_logo_dropdown",
+                                        optionTestTag = { "settings_logo_${it.id}" },
+                                        onSelect = { logo ->
+                                            val next = s.copy(dpeLogo = logo.id)
+                                            s = next
+                                            onUpdateSettings(next)
                                         }
-                                        if (isAdmin && orphanSummaries.isNotEmpty()) {
-                                            Surface(
-                                                color = AmberBg,
-                                                border = BorderStroke(1.dp, AmberBorder),
-                                                shape = RoundedCornerShape(12.dp),
-                                                modifier = Modifier.fillMaxWidth().testTag("settings_orphan_recovery_card")
-                                            ) {
-                                                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    Text("মুছে ফেলা ফিল্ডের সংরক্ষিত তথ্য পাওয়া গেছে (${bn(orphanSummaries.size.toString())}টি)", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AmberNotice)
-                                                    Text("নমুনা দেখে একবার 'মাতার নাম হিসেবে ফিরান' চাপলেই সকল শিক্ষার্থীর তথ্য স্থায়ীভাবে মেইন ফিল্ডে চলে আসবে এবং এই বার্তাটি আর দেখাবে না।", fontSize = 10.5.sp, color = SlateText)
-                                                    orphanSummaries.forEach { info ->
-                                                        Surface(
-                                                            color = MaterialTheme.colorScheme.surface,
-                                                            border = BorderStroke(1.dp, SlateOutline.copy(alpha = 0.65f)),
-                                                            shape = RoundedCornerShape(10.dp),
-                                                            modifier = Modifier.fillMaxWidth()
-                                                        ) {
-                                                            Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                                Text(
-                                                                    text = if (info.looksLikeMotherName) "মাতার নাম (সম্ভাব্য) · ${bn(info.count.toString())} জন শিক্ষার্থী" else "ফিল্ড কী: ${info.key} · ${bn(info.count.toString())} জন শিক্ষার্থী",
-                                                                    fontSize = 11.5.sp,
-                                                                    fontWeight = FontWeight.SemiBold,
-                                                                    color = if (info.looksLikeMotherName) TealDark else SlateText
-                                                                )
-                                                                if (info.samples.isNotEmpty()) {
-                                                                    Text("নমুনা: ${info.samples.joinToString(", ")}", fontSize = 10.5.sp, color = SlateMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                                }
-                                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                                    Button(
-                                                                        onClick = { onRecoverOrphanToMother(info.key) },
-                                                                        shape = RoundedCornerShape(8.dp),
-                                                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("settings_recover_mother_${info.key}")
-                                                                    ) { Text("মাতার নাম হিসেবে ফিরান", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                                                    OutlinedButton(
-                                                                        onClick = {
-                                                                            val defaultLabel = if (info.looksLikeMotherName) "মাতার নাম" else info.key
-                                                                            onRestoreOrphanCustomField(info.key, defaultLabel)
-                                                                        },
-                                                                        shape = RoundedCornerShape(8.dp),
-                                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                                                        modifier = Modifier.heightIn(min = 48.dp).testTag("settings_restore_cf_${info.key}")
-                                                                    ) { Text("কাস্টম ফিরান", fontSize = 11.sp, maxLines = 1) }
-                                                                }
+                                    )
+                                }
+
+                                SettingsChromePage.CUSTOM_FIELDS -> {
+                                    val dupCleanup = remember(students, s.customFields) {
+                                        StudentProfileHelper.findDuplicateBuiltInCleanupPreview(students, s)
+                                    }
+                                    val dupLabels = remember(dupCleanup) {
+                                        buildList {
+                                            dupCleanup.duplicateFields.forEach { add(it.label) }
+                                            dupCleanup.legacyKeysInStudents.forEach { k ->
+                                                when {
+                                                    StudentProfileHelper.isLegacyGenderHashKey(k) -> add("লিঙ্গ ($k)")
+                                                    StudentProfileHelper.isLegacySpecialNeedsHashKey(k) -> add("বিশেষ চাহিদা ($k)")
+                                                    else -> add(k)
+                                                }
+                                            }
+                                        }.distinct()
+                                    }
+                                    if (isAdmin && dupCleanup.hasAnything) {
+                                        Surface(
+                                            color = AmberBg,
+                                            shape = RoundedCornerShape(24.dp),
+                                            modifier = Modifier.fillMaxWidth().testTag("settings_dup_builtin_cleanup_card")
+                                        ) {
+                                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                Text("ডুপ্লিকেট পুরোনো কাস্টম ফিল্ড পাওয়া গেছে (${bn(dupLabels.size.toString())}টি)", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = AmberNotice)
+                                                Text(
+                                                    text = buildString {
+                                                        append(dupLabels.joinToString(", "))
+                                                        append(" — এগুলো ইতিমধ্যে মেইন ফিল্ডে আছে।")
+                                                        if (dupCleanup.affectedStudentCount > 0) {
+                                                            append(" ${bn(dupCleanup.affectedStudentCount.toString())} জন শিক্ষার্থীর তথ্য মেইন ফিল্ডে মিলিয়ে স্থায়ীভাবে মুছে ফেলুন।")
+                                                        }
+                                                    },
+                                                    fontSize = 12.5.sp,
+                                                    color = SlateText,
+                                                    lineHeight = 18.sp
+                                                )
+                                                Button(
+                                                    onClick = onCleanupDuplicateBuiltInFields,
+                                                    shape = RoundedCornerShape(50),
+                                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("settings_cleanup_dup_builtin_btn")
+                                                ) {
+                                                    Text("মেইন ফিল্ডে নিয়ে মুছুন", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                }
+                                            }
+                                        }
+                                    }
+                                    val orphanSummaries = remember(students, s.customFields) {
+                                        StudentProfileHelper.findOrphanCustomFieldSummaries(students, s)
+                                    }
+                                    if (isAdmin && orphanSummaries.isNotEmpty()) {
+                                        Surface(
+                                            color = AmberBg,
+                                            shape = RoundedCornerShape(24.dp),
+                                            modifier = Modifier.fillMaxWidth().testTag("settings_orphan_recovery_card")
+                                        ) {
+                                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                Text("মুছে ফেলা ফিল্ডের সংরক্ষিত তথ্য (${bn(orphanSummaries.size.toString())}টি)", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = AmberNotice)
+                                                Text("নমুনা দেখে 'মাতার নাম হিসেবে ফিরান' চাপলেই তথ্যগুলো স্থায়ীভাবে মেইন ফিল্ডে চলে আসবে।", fontSize = 12.sp, color = SlateText, lineHeight = 17.sp)
+                                                orphanSummaries.forEach { info ->
+                                                    Surface(
+                                                        color = MaterialTheme.colorScheme.surface,
+                                                        shape = RoundedCornerShape(18.dp),
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    ) {
+                                                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                            Text(
+                                                                text = if (info.looksLikeMotherName) "মাতার নাম (সম্ভাব্য) · ${bn(info.count.toString())} জন শিক্ষার্থী" else "ফিল্ড কী: ${info.key} · ${bn(info.count.toString())} জন শিক্ষার্থী",
+                                                                fontSize = 13.sp,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                color = if (info.looksLikeMotherName) TealDark else SlateText
+                                                            )
+                                                            if (info.samples.isNotEmpty()) {
+                                                                Text("নমুনা: ${info.samples.joinToString(", ")}", fontSize = 11.5.sp, color = SlateMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                            }
+                                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                                Button(
+                                                                    onClick = { onRecoverOrphanToMother(info.key) },
+                                                                    shape = RoundedCornerShape(50),
+                                                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("settings_recover_mother_${info.key}")
+                                                                ) { Text("মাতার নাম হিসেবে ফিরান", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                                                FilledTonalButton(
+                                                                    onClick = {
+                                                                        val defaultLabel = if (info.looksLikeMotherName) "মাতার নাম" else info.key
+                                                                        onRestoreOrphanCustomField(info.key, defaultLabel)
+                                                                    },
+                                                                    shape = RoundedCornerShape(50),
+                                                                    modifier = Modifier.heightIn(min = 48.dp).testTag("settings_restore_cf_${info.key}")
+                                                                ) { Text("কাস্টম ফিরান", fontSize = 12.sp, maxLines = 1) }
                                                             }
                                                         }
                                                     }
                                                 }
                                             }
                                         }
-                                        if (isAdmin) {
-                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    }
+                                    if (isAdmin) {
+                                        ChromeSubpageCard(verticalSpacing = 10.dp) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 ChromeTextField(
                                                     value = newFieldLabel,
                                                     onValueChange = { newFieldLabel = it },
-                                                    placeholder = { Text("যেমন: রক্তের গ্রুপ", fontSize = 12.sp) },
+                                                    placeholder = { Text("নতুন ফিল্ড (যেমন: রক্তের গ্রুপ)", fontSize = 13.sp) },
                                                     singleLine = true,
                                                     modifier = Modifier.weight(1f).testTag("settings_new_custom_field_input")
                                                 )
@@ -2768,25 +3015,63 @@ fun SettingsScreen(
                                                     enabled = newFieldLabel.isNotBlank(),
                                                     shape = RoundedCornerShape(50),
                                                     modifier = Modifier.heightIn(min = 48.dp).testTag("settings_add_custom_field_btn")
-                                                ) { Text("+ যোগ", fontSize = 12.sp) }
+                                                ) { Text("+ যোগ", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                                             }
                                         }
-                                        val visibleCustomFieldChips = remember(s.customFields) {
-                                            s.customFields.filterNot { StudentProfileHelper.isHandledProfileCustomField(it) }
+                                    }
+                                    val visibleCustomFieldChips = remember(s.customFields) {
+                                        s.customFields.filterNot { StudentProfileHelper.isHandledProfileCustomField(it) }
+                                    }
+                                    ChromeSectionTitle("সক্রিয় কাস্টম ফিল্ড (${bn(visibleCustomFieldChips.size.toString())})")
+                                    if (visibleCustomFieldChips.isEmpty()) {
+                                        ChromeSubpageCard {
+                                            Text("এখনো কোনো কাস্টম ফিল্ড যোগ করা হয়নি।", fontSize = 13.5.sp, color = SlateMuted)
                                         }
-                                        if (visibleCustomFieldChips.isEmpty()) {
-                                            Text("এখনো কোনো কাস্টম ফিল্ড নেই।", fontSize = 12.sp, color = SlateMuted)
-                                        } else {
-                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                visibleCustomFieldChips.forEach { cf: CustomFieldDef ->
-                                                    AssistChip(
-                                                        onClick = { if (isAdmin) pendingRemoveField = cf },
-                                                        label = { Text(cf.label, fontSize = 12.sp) },
-                                                        trailingIcon = if (isAdmin) {
-                                                            { Icon(Icons.Rounded.Close, contentDescription = "${cf.label} মুছুন", modifier = Modifier.size(16.dp)) }
-                                                        } else null,
-                                                        modifier = Modifier.heightIn(min = 48.dp).testTag("settings_remove_field_${cf.key}")
+                                    } else {
+                                        ChromePreferenceGroup {
+                                            visibleCustomFieldChips.forEachIndexed { idx, cf: CustomFieldDef ->
+                                                if (idx > 0) ChromeRowDivider()
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .heightIn(min = 60.dp)
+                                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Surface(
+                                                        color = TealSoft,
+                                                        shape = CircleShape,
+                                                        modifier = Modifier.size(38.dp)
+                                                    ) {
+                                                        Box(contentAlignment = Alignment.Center) {
+                                                            Icon(Icons.Rounded.Tune, contentDescription = null, tint = TealDark, modifier = Modifier.size(19.dp))
+                                                        }
+                                                    }
+                                                    Spacer(Modifier.width(14.dp))
+                                                    Text(
+                                                        text = cf.label,
+                                                        fontSize = 15.sp,
+                                                        color = SlateText,
+                                                        modifier = Modifier.weight(1f)
                                                     )
+                                                    if (isAdmin) {
+                                                        IconButton(
+                                                            onClick = { pendingRemoveField = cf },
+                                                            modifier = Modifier
+                                                                .size(48.dp)
+                                                                .testTag("settings_remove_field_${cf.key}")
+                                                        ) {
+                                                            Surface(
+                                                                color = RoseBg,
+                                                                shape = CircleShape,
+                                                                modifier = Modifier.size(34.dp)
+                                                            ) {
+                                                                Box(contentAlignment = Alignment.Center) {
+                                                                    Icon(Icons.Rounded.Close, contentDescription = "${cf.label} মুছুন", tint = RoseDanger, modifier = Modifier.size(17.dp))
+                                                                }
+                                                            }
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
@@ -3031,38 +3316,89 @@ fun SettingsScreen(
 
                                 SettingsChromePage.ACCOUNT_SESSION -> {
                                     ChromeSectionTitle("সেশন ও নিরাপত্তা")
-                                    ChromeSubpageCard(verticalSpacing = 8.dp) {
+                                    ChromePreferenceGroup {
                                         if (showCollaborationUi && activeSchool != null && !isOwner) {
-                                            OutlinedButton(
-                                                onClick = { askLeaveSchool = true },
-                                                shape = RoundedCornerShape(50),
-                                                border = BorderStroke(1.dp, RoseDanger.copy(alpha = 0.5f)),
-                                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("settings_leave_school_btn")
-                                            ) {
-                                                Icon(Icons.AutoMirrored.Rounded.ExitToApp, contentDescription = null, modifier = Modifier.size(16.dp), tint = RoseDanger)
-                                                Spacer(Modifier.size(6.dp))
-                                                Text("এই বিদ্যালয় ত্যাগ করুন (অন্য বিদ্যালয়ে যুক্ত হতে)", fontSize = 12.sp, color = RoseDanger)
-                                            }
+                                            ChromePreferenceRow(
+                                                title = "এই বিদ্যালয় ত্যাগ করুন",
+                                                subtitle = "অন্য বিদ্যালয়ে যুক্ত হতে চাইলে এখান থেকে বের হন",
+                                                icon = Icons.AutoMirrored.Rounded.ExitToApp,
+                                                iconTint = RoseDanger,
+                                                titleColor = RoseDanger,
+                                                testTag = "settings_leave_school_btn",
+                                                onClick = { askLeaveSchool = true }
+                                            )
+                                            ChromeRowDivider()
                                         }
-                                        OutlinedButton(
-                                            onClick = { askSignOut = true },
-                                            shape = RoundedCornerShape(50),
-                                            border = BorderStroke(1.dp, RoseDanger.copy(alpha = 0.5f)),
-                                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("settings_sign_out_btn")
-                                        ) {
-                                            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(16.dp), tint = RoseDanger)
-                                            Spacer(Modifier.size(6.dp))
-                                            Text("সাইন আউট", fontSize = 12.sp, color = RoseDanger)
-                                        }
+                                        ChromePreferenceRow(
+                                            title = "সাইন আউট",
+                                            subtitle = "বর্তমান অ্যাকাউন্ট থেকে বের হন",
+                                            icon = Icons.AutoMirrored.Rounded.Logout,
+                                            iconTint = RoseDanger,
+                                            titleColor = RoseDanger,
+                                            testTag = "settings_sign_out_btn",
+                                            onClick = { askSignOut = true }
+                                        )
                                     }
                                 }
 
                                 SettingsChromePage.ACCOUNT_ABOUT -> {
-                                    ChromeSectionTitle("অ্যাপ্লিকেশন তথ্য")
-                                    ChromeSubpageCard(verticalSpacing = 4.dp) {
-                                        Text("পাঠশালা", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = SlateText)
-                                        Text("অ্যাপ আইডি: com.pathshala.school · ভার্সন: 1.0.0", fontSize = 12.sp, color = SlateMuted)
-                                        Text("ফরম্যাট: NCTB প্রাথমিক বিদ্যালয় (১ম–৫ম ও কাস্টম শ্রেণি) A4 Landscape ভাঁজযোগ্য বুকলেট", fontSize = 12.sp, color = SlateMuted)
+                                    Surface(
+                                        color = TealContainer.copy(alpha = 0.42f),
+                                        shape = RoundedCornerShape(28.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 20.dp, vertical = 22.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Surface(
+                                                color = TealPrimary,
+                                                shape = CircleShape,
+                                                modifier = Modifier.size(62.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.School,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                                        modifier = Modifier.size(32.dp)
+                                                    )
+                                                }
+                                            }
+                                            Text("পাঠশালা", fontWeight = FontWeight.Bold, fontSize = 22.sp, color = SlateText)
+                                            Surface(
+                                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                                                shape = RoundedCornerShape(999.dp)
+                                            ) {
+                                                Text(
+                                                    text = "ভার্সন 1.0.0",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = TealDark,
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    ChromePreferenceGroup {
+                                        ChromePreferenceRow(
+                                            title = "অ্যাপ আইডি",
+                                            subtitle = "com.pathshala.school",
+                                            icon = Icons.Rounded.Info,
+                                            testTag = "settings_about_app_id",
+                                            onClick = {}
+                                        )
+                                        ChromeRowDivider()
+                                        ChromePreferenceRow(
+                                            title = "রিপোর্ট ফরম্যাট",
+                                            subtitle = "NCTB প্রাথমিক বিদ্যালয় (১ম–৫ম ও কাস্টম শ্রেণি) A4 Landscape ভাঁজযোগ্য বুকলেট",
+                                            icon = Icons.Rounded.Description,
+                                            testTag = "settings_about_format",
+                                            onClick = {}
+                                        )
                                     }
                                 }
                             }

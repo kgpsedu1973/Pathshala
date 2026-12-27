@@ -1,6 +1,7 @@
 package com.kgps.result.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -28,10 +29,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,10 +53,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -59,6 +68,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -897,13 +907,42 @@ internal fun chromePageHelpInfoBn(page: SettingsChromePage): Pair<String, String
     SettingsChromePage.SCHOOL_AGE_FISCAL ->
         "বয়স ও অর্থবছর" to
             "শিক্ষার্থীর বয়স হিসাবের ভিত্তি তারিখ ও রিপোর্টের অর্থবছরের শুরুর মাস এখান থেকে নির্ধারণ করুন।"
+    SettingsChromePage.FONTS_MENU,
+    SettingsChromePage.APP_FONTS_MENU,
+    SettingsChromePage.APP_FONT_BN,
+    SettingsChromePage.APP_FONT_EN,
+    SettingsChromePage.PDF_FONTS_MENU,
+    SettingsChromePage.PDF_FONT_BN,
+    SettingsChromePage.PDF_FONT_EN ->
+        "ফন্ট ও মিশ্র প্রিভিউ" to
+            "বাংলা ও ইংরেজি ফন্ট আলাদাভাবে নির্বাচন করুন। প্রতিটি ড্রপডাউনেই ফন্টের লাইভ নমুনা দেখাবে এবং নিচের কার্ডে মিশ্র টেক্সট প্রিভিউ সাথে সাথে হালনাগাদ হবে।"
+    SettingsChromePage.MARK_PRECISION ->
+        "দশমিক ঘর নির্দেশনা" to
+            "মিশ্র ভগ্নাংশ স্বয়ংক্রিয়ভাবে দশমিকে (.৫) রূপান্তরিত হবে এবং মূল নম্বর সংরক্ষিত থাকে — সেটিং বদলালে ফলাফল সাথে সাথে সমন্বয় হয়।"
+    SettingsChromePage.STUDENT_ID_FORMAT ->
+        "শিক্ষার্থী আইডি ফরম্যাট" to
+            "প্রিসেট থেকে নির্বাচন করুন অথবা টোকেনে ট্যাপ করে নিজের মতো আইডি প্যাটার্ন তৈরি করুন। সংরক্ষণের পর নতুন শিক্ষার্থী ও প্রমোশনে স্বয়ংক্রিয়ভাবে ব্যবহৃত হবে।"
+    SettingsChromePage.COLLAB ->
+        "আমন্ত্রণ কোড ও অনুমোদন" to
+            "নতুন শিক্ষক কোড পাঠানোর পর অ্যাডমিন তার শ্রেণি ও বিষয়ের অনুমতি নির্ধারণ করে অনুমোদন করবেন। একজন ব্যবহারকারী একটিমাত্র বিদ্যালয়ে যুক্ত থাকতে পারবেন।"
     SettingsChromePage.RULES,
+    SettingsChromePage.RULES_PRESETS,
     SettingsChromePage.RULES_PASS,
+    SettingsChromePage.RULES_CORE_SUBJECTS,
     SettingsChromePage.RULES_MERIT,
     SettingsChromePage.RULES_ATTENDANCE_TERM,
     SettingsChromePage.RULES_GUIDELINES ->
         "ফলাফল ও পাস-ফেল নির্দেশনা" to
             "সরকারি মূল্যায়ন নির্দেশিকা বা বিদ্যালয়ের নিজস্ব নিয়ম অনুযায়ী পাস নম্বর, অনুপস্থিত নীতি, মেধাক্রম ও উপস্থিতি শর্ত পরিবর্তন করুন। পরিবর্তন তাৎক্ষণিকভাবে ফলাফল ও রিপোর্টে প্রতিফলিত হয়।"
+    SettingsChromePage.AI_MODELS,
+    SettingsChromePage.AI_API_KEY,
+    SettingsChromePage.AI_MODEL_PICKER,
+    SettingsChromePage.AI_CUSTOM_MODEL ->
+        "Gemini AI কনফিগারেশন" to
+            "আপনার নিজস্ব API Key শুধু এই ডিভাইসেই সংরক্ষিত থাকে। লাইভ মডেল তালিকা এনে সর্বোচ্চ ৩টি মডেল ক্রম অনুযায়ী নির্বাচন করলে একটি ব্যর্থ হলে পরেরটি স্বয়ংক্রিয়ভাবে কাজ করবে।"
+    SettingsChromePage.ACCOUNT_SESSION ->
+        "সেশন ও নিরাপত্তা" to
+            "অন্য অ্যাকাউন্টে যেতে সাইন আউট করুন। সদস্য শিক্ষক হলে প্রয়োজনমতো বর্তমান বিদ্যালয় ত্যাগ করে অন্য বিদ্যালয়ে যুক্ত হতে পারবেন।"
     else -> null
 }
 
@@ -1096,3 +1135,319 @@ internal fun ChromeSwitchRow(
     }
 }
 
+/**
+ * Modern M3 Expressive Chrome Android dropdown selector row with circular icon badge,
+ * pill active-value display, animated chevron, and rich live-preview dropdown menu.
+ */
+@Composable
+internal fun <T> ChromeOptionDropdownRow(
+    title: String,
+    valueText: String,
+    options: List<T>,
+    isSelected: (T) -> Boolean,
+    optionLabel: (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    icon: ImageVector? = null,
+    iconTint: Color? = null,
+    valueFontFamily: FontFamily? = null,
+    optionSubtitle: ((T) -> String?)? = null,
+    optionFontFamily: ((T) -> FontFamily?)? = null,
+    optionLeadingContent: (@Composable (T) -> Unit)? = null,
+    enabled: Boolean = true,
+    testTag: String = "",
+    optionTestTag: ((T) -> String)? = null,
+    showAsEmbeddedField: Boolean = false
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        label = "chrome_dropdown_chevron"
+    )
+    val resolvedContainerColor = iconTint?.copy(alpha = 0.12f) ?: TealSoft
+    val resolvedIconTint = iconTint ?: TealDark
+
+    Box(modifier = modifier.fillMaxWidth()) {
+        val rowModifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = if (showAsEmbeddedField) 58.dp else 68.dp)
+            .clickable(enabled = enabled) { expanded = true }
+            .padding(
+                horizontal = if (showAsEmbeddedField) 14.dp else 16.dp,
+                vertical = if (showAsEmbeddedField) 10.dp else 12.dp
+            )
+            .then(if (testTag.isNotBlank()) Modifier.testTag(testTag) else Modifier)
+
+        val content: @Composable () -> Unit = {
+            Row(
+                modifier = rowModifier,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (icon != null) {
+                    Surface(
+                        color = if (enabled) resolvedContainerColor else MaterialTheme.colorScheme.surfaceVariant,
+                        shape = CircleShape,
+                        modifier = Modifier.size(if (showAsEmbeddedField) 36.dp else 40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = if (enabled) resolvedIconTint else SlateMuted,
+                                modifier = Modifier.size(if (showAsEmbeddedField) 19.dp else 21.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(if (showAsEmbeddedField) 12.dp else 16.dp))
+                }
+                Column(
+                    modifier = Modifier.weight(1f).padding(end = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = title,
+                        fontSize = if (showAsEmbeddedField) 12.sp else 15.5.sp,
+                        fontWeight = if (showAsEmbeddedField) FontWeight.Medium else FontWeight.Normal,
+                        color = when {
+                            !enabled -> SlateMuted
+                            showAsEmbeddedField -> TealDark
+                            else -> SlateText
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = valueText,
+                        fontSize = if (showAsEmbeddedField) 14.5.sp else 13.sp,
+                        fontWeight = if (showAsEmbeddedField) FontWeight.SemiBold else FontWeight.Medium,
+                        fontFamily = valueFontFamily,
+                        color = if (enabled) {
+                            if (showAsEmbeddedField) SlateText else TealDark
+                        } else {
+                            SlateMuted
+                        },
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        lineHeight = 18.sp
+                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            fontSize = 11.5.sp,
+                            color = SlateMuted,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            lineHeight = 15.5.sp
+                        )
+                    }
+                }
+                Surface(
+                    color = if (expanded) TealContainer else MaterialTheme.colorScheme.surfaceVariant,
+                    shape = CircleShape,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = "বিকল্প দেখুন",
+                            tint = if (enabled) TealDark else SlateMuted,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .rotate(chevronRotation)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (showAsEmbeddedField) {
+            Surface(
+                color = if (enabled) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                content()
+            }
+        } else {
+            content()
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            shape = RoundedCornerShape(22.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 3.dp,
+            shadowElevation = 6.dp,
+            modifier = Modifier
+                .widthIn(min = 240.dp, max = 360.dp)
+                .heightIn(max = 380.dp)
+        ) {
+            options.forEach { option ->
+                val selected = isSelected(option)
+                val optSub = optionSubtitle?.invoke(option)
+                val optFont = optionFontFamily?.invoke(option)
+                val optTag = optionTestTag?.invoke(option)
+                DropdownMenuItem(
+                    text = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
+                        ) {
+                            if (optionLeadingContent != null) {
+                                optionLeadingContent(option)
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = optionLabel(option),
+                                    fontSize = 14.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    fontFamily = optFont,
+                                    color = if (selected) TealDark else SlateText,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (!optSub.isNullOrBlank()) {
+                                    Text(
+                                        text = optSub,
+                                        fontSize = 11.5.sp,
+                                        color = SlateMuted,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        lineHeight = 15.sp
+                                    )
+                                }
+                            }
+                            if (selected) {
+                                Surface(
+                                    color = TealSoft,
+                                    shape = CircleShape,
+                                    modifier = Modifier.size(26.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = "নির্বাচিত",
+                                            tint = TealDark,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelect(option)
+                    },
+                    modifier = Modifier
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (selected) TealContainer.copy(alpha = 0.52f) else Color.Transparent)
+                        .heightIn(min = 48.dp)
+                        .then(if (!optTag.isNullOrBlank()) Modifier.testTag(optTag) else Modifier)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Standalone borderless M3 Expressive dropdown card for single-option leaf pages.
+ */
+@Composable
+internal fun <T> ChromeDropdownCard(
+    title: String,
+    valueText: String,
+    options: List<T>,
+    isSelected: (T) -> Boolean,
+    optionLabel: (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    icon: ImageVector? = null,
+    iconTint: Color? = null,
+    valueFontFamily: FontFamily? = null,
+    optionSubtitle: ((T) -> String?)? = null,
+    optionFontFamily: ((T) -> FontFamily?)? = null,
+    optionLeadingContent: (@Composable (T) -> Unit)? = null,
+    enabled: Boolean = true,
+    testTag: String = "",
+    optionTestTag: ((T) -> String)? = null
+) {
+    ChromePreferenceGroup(modifier = modifier) {
+        ChromeOptionDropdownRow(
+            title = title,
+            valueText = valueText,
+            options = options,
+            isSelected = isSelected,
+            optionLabel = optionLabel,
+            onSelect = onSelect,
+            subtitle = subtitle,
+            icon = icon,
+            iconTint = iconTint,
+            valueFontFamily = valueFontFamily,
+            optionSubtitle = optionSubtitle,
+            optionFontFamily = optionFontFamily,
+            optionLeadingContent = optionLeadingContent,
+            enabled = enabled,
+            testTag = testTag,
+            optionTestTag = optionTestTag
+        )
+    }
+}
+
+@Composable
+internal fun ChromeScriptShowcaseCard(
+    badgeLabel: String,
+    headline: String,
+    subline: String,
+    bnFamily: FontFamily,
+    enFamily: FontFamily,
+    buildMixedText: (String, FontFamily, FontFamily) -> androidx.compose.ui.text.AnnotatedString,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = TealContainer.copy(alpha = 0.42f),
+        shape = RoundedCornerShape(24.dp),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Surface(
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                shape = RoundedCornerShape(999.dp)
+            ) {
+                Text(
+                    text = badgeLabel,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TealDark,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+            Text(
+                text = buildMixedText(headline, bnFamily, enFamily),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = SlateText,
+                lineHeight = 25.sp
+            )
+            Text(
+                text = buildMixedText(subline, bnFamily, enFamily),
+                fontSize = 13.5.sp,
+                color = SlateMuted,
+                lineHeight = 20.sp
+            )
+        }
+    }
+}

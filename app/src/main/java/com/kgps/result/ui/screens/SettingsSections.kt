@@ -394,13 +394,14 @@ private fun BackupScheduleControl(
         }
 
         // Dropdown selector for backup schedule mode
-        CompactOptionDropdown(
-            label = "সময়সূচির ধরন",
+        ChromeOptionDropdownRow(
+            title = "সময়সূচির ধরন",
             valueText = schedule.mode.shortBn,
             options = allowedModes,
             isSelected = { schedule.mode == it },
             optionLabel = { it.shortBn },
             enabled = true,
+            showAsEmbeddedField = true,
             testTag = "settings_sched_dropdown_${kind.name.lowercase()}",
             optionTestTag = { mode -> "settings_sched_${kind.name.lowercase()}_${mode.id}" },
             onSelect = { mode -> onUpdateSchedule(schedule.copy(mode = mode)) }
@@ -417,13 +418,14 @@ private fun BackupScheduleControl(
                 Calendar.THURSDAY,
                 Calendar.FRIDAY
             )
-            CompactOptionDropdown(
-                label = "সাপ্তাহিক দিন",
+            ChromeOptionDropdownRow(
+                title = "সাপ্তাহিক দিন",
                 valueText = BackupScheduleCalculator.formatWeekdayFullBn(schedule.dayOfWeek),
                 options = weekDays,
                 isSelected = { schedule.dayOfWeek == it },
                 optionLabel = { dow -> BackupScheduleCalculator.formatWeekdayFullBn(dow) },
                 enabled = true,
+                showAsEmbeddedField = true,
                 testTag = "settings_sched_weekday_dropdown_${kind.name.lowercase()}",
                 optionTestTag = { dow -> "settings_sched_weekday_${kind.name.lowercase()}_$dow" },
                 onSelect = { dow -> onUpdateSchedule(schedule.copy(dayOfWeek = dow)) }
@@ -446,21 +448,22 @@ private fun BackupScheduleControl(
             ) {
                 Text(
                     text = timeFieldLabel,
-                    fontSize = 10.5.sp,
+                    fontSize = 12.sp,
                     color = SlateText,
-                    modifier = Modifier.weight(1f).padding(end = 6.dp)
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
                 )
                 FilledTonalButton(
                     onClick = { showTimePicker = true },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     shape = RoundedCornerShape(50),
-                    modifier = Modifier.testTag("settings_backup_time_btn_${kind.name.lowercase()}")
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("settings_backup_time_btn_${kind.name.lowercase()}")
                 ) {
-                    Icon(Icons.Rounded.AccessTime, contentDescription = null, modifier = Modifier.size(13.dp))
-                    Spacer(Modifier.size(4.dp))
+                    Icon(Icons.Rounded.AccessTime, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.size(5.dp))
                     Text(
                         text = BackupScheduleCalculator.formatTime12hBn(schedule.hour, schedule.minute),
-                        fontSize = 10.5.sp
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
@@ -474,8 +477,8 @@ private fun BackupScheduleControl(
         }
         Text(
             text = scheduleHint,
-            fontSize = 10.sp,
-            lineHeight = 13.5.sp,
+            fontSize = 11.5.sp,
+            lineHeight = 16.sp,
             color = if (enabled) TealDark else SlateMuted
         )
     }
@@ -574,25 +577,19 @@ internal fun CsvHeaderStyleSelector(
     onSelectStyle: (CsvHeaderStyle) -> Unit,
     @Suppress("UNUSED_PARAMETER") segmentBackgroundColor: Color = Color.White
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        CompactOptionDropdown(
-            label = "CSV কলাম হেডার ফরম্যাট",
-            valueText = selectedStyle.shortBn,
-            options = CsvHeaderStyle.entries,
-            isSelected = { it == selectedStyle },
-            optionLabel = { style -> "${style.shortBn} · ${style.previewBn}" },
-            testTag = "settings_csv_header_dropdown",
-            optionTestTag = { style -> "settings_csv_header_${style.id}" },
-            onSelect = onSelectStyle
-        )
-        Text(
-            text = "উদাহরণ: ${selectedStyle.previewBn}",
-            fontSize = 10.sp,
-            color = SlateMuted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
+    ChromeOptionDropdownRow(
+        title = "CSV কলাম হেডার ফরম্যাট",
+        valueText = selectedStyle.shortBn,
+        subtitle = "উদাহরণ: ${selectedStyle.previewBn}",
+        options = CsvHeaderStyle.entries,
+        isSelected = { it == selectedStyle },
+        optionLabel = { style -> style.shortBn },
+        optionSubtitle = { style -> style.previewBn },
+        showAsEmbeddedField = true,
+        testTag = "settings_csv_header_dropdown",
+        optionTestTag = { style -> "settings_csv_header_${style.id}" },
+        onSelect = onSelectStyle
+    )
 }
 
 @Composable
@@ -1027,66 +1024,33 @@ internal fun SettingsAutoBackupContent(
             if (!backupStatus.lastDriveSyncError.isNullOrBlank()) {
                 Surface(
                     color = RoseBg,
-                    border = BorderStroke(1.dp, RoseDanger.copy(alpha = 0.25f)),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = backupStatus.lastDriveSyncError,
-                        fontSize = 10.5.sp,
+                        fontSize = 12.sp,
                         color = RoseDanger,
-                        modifier = Modifier.padding(8.dp)
+                        modifier = Modifier.padding(12.dp)
                     )
                 }
             }
 
             // Idle-After-Edit Interval Selector (10s / 15s / 30s / 1m)
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                border = null,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Timer,
-                            contentDescription = null,
-                            tint = TealPrimary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "এডিট থামার পর অটো সিঙ্ক বিরতি:",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = SlateText
-                        )
-                    }
-                    CompactOptionDropdown(
-                        label = "বিরতির সময়কাল",
-                        valueText = formatDriveSyncIdleOptionLabelBn(backupStatus.driveSyncIdleDelaySec),
-                        options = DRIVE_SYNC_IDLE_OPTIONS_SEC,
-                        isSelected = { backupStatus.driveSyncIdleDelaySec == it },
-                        optionLabel = { formatDriveSyncIdleOptionLabelBn(it) },
-                        onSelect = onSelectDriveSyncIdleDelaySec,
-                        enabled = backupStatus.driveSyncEnabled,
-                        testTag = "settings_sync_idle_dropdown",
-                        optionTestTag = { sec -> "settings_sync_idle_${sec}s" }
-                    )
-                    Text(
-                        text = "এডিট করার পর ${formatDriveSyncIdleOptionLabelBn(backupStatus.driveSyncIdleDelaySec)} আর কোনো পরিবর্তন না হলে একবারে Drive-এ সিঙ্ক হবে।",
-                        fontSize = 10.sp,
-                        color = TealDark,
-                        lineHeight = 14.sp
-                    )
-                }
-            }
+            ChromeOptionDropdownRow(
+                title = "অটো সিঙ্ক বিরতি",
+                valueText = formatDriveSyncIdleOptionLabelBn(backupStatus.driveSyncIdleDelaySec),
+                subtitle = "এডিট থামার পর এই সময় শেষে একবারে Drive-এ সিঙ্ক হবে",
+                icon = Icons.Rounded.Timer,
+                options = DRIVE_SYNC_IDLE_OPTIONS_SEC,
+                isSelected = { backupStatus.driveSyncIdleDelaySec == it },
+                optionLabel = { formatDriveSyncIdleOptionLabelBn(it) },
+                onSelect = onSelectDriveSyncIdleDelaySec,
+                enabled = backupStatus.driveSyncEnabled,
+                showAsEmbeddedField = true,
+                testTag = "settings_sync_idle_dropdown",
+                optionTestTag = { sec -> "settings_sync_idle_${sec}s" }
+            )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 FilledTonalButton(
@@ -1623,24 +1587,20 @@ internal fun SettingsAutoBackupContent(
                 Text("ত্রুটি: ${backupStatus.lastCsvError}", fontSize = 10.5.sp, color = RoseDanger)
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                HorizontalDivider(color = SlateOutline.copy(alpha = 0.65f))
-                CompactOptionDropdown(
-                    label = "অটো ব্যাকআপ ফরম্যাট",
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                HorizontalDivider(color = SlateOutline.copy(alpha = 0.45f))
+                ChromeOptionDropdownRow(
+                    title = "অটো ব্যাকআপ ফরম্যাট",
                     valueText = backupStatus.csvBackupFormat.shortBn,
+                    subtitle = backupStatus.csvBackupFormat.descBn,
                     options = CsvBackupFormat.entries,
                     isSelected = { backupStatus.csvBackupFormat == it },
-                    optionLabel = { fmt -> "${fmt.shortBn} · ${fmt.descBn}" },
+                    optionLabel = { fmt -> fmt.shortBn },
+                    optionSubtitle = { fmt -> fmt.descBn },
+                    showAsEmbeddedField = true,
                     testTag = "settings_csv_auto_fmt_dropdown",
                     optionTestTag = { fmt -> "settings_csv_auto_fmt_${fmt.id}" },
                     onSelect = onSelectCsvBackupFormat
-                )
-                Text(
-                    text = backupStatus.csvBackupFormat.descBn,
-                    fontSize = 10.sp,
-                    color = TealDark,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -1722,26 +1682,20 @@ private fun BackupRetentionModeSelector(
     @Suppress("UNUSED_PARAMETER") segmentBackgroundColor: Color,
     onSelectMode: (BackupFileRetentionMode) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        CompactOptionDropdown(
-            label = "ফাইল সংরক্ষণ মোড",
-            valueText = selectedMode.shortBn,
-            options = BackupFileRetentionMode.entries,
-            isSelected = { selectedMode == it },
-            optionLabel = { mode -> "${mode.shortBn} · ${mode.descBn}" },
-            enabled = true,
-            testTag = "settings_backup_retention_dropdown_${kind.name.lowercase()}",
-            optionTestTag = { mode -> "settings_backup_retention_${kind.name.lowercase()}_${mode.id}" },
-            onSelect = onSelectMode
-        )
-        Text(
-            text = selectedMode.descBn,
-            fontSize = 10.sp,
-            color = if (enabled) TealDark else SlateMuted,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
+    ChromeOptionDropdownRow(
+        title = "ফাইল সংরক্ষণ মোড",
+        valueText = selectedMode.shortBn,
+        subtitle = selectedMode.descBn,
+        options = BackupFileRetentionMode.entries,
+        isSelected = { selectedMode == it },
+        optionLabel = { mode -> mode.shortBn },
+        optionSubtitle = { mode -> mode.descBn },
+        enabled = true,
+        showAsEmbeddedField = true,
+        testTag = "settings_backup_retention_dropdown_${kind.name.lowercase()}",
+        optionTestTag = { mode -> "settings_backup_retention_${kind.name.lowercase()}_${mode.id}" },
+        onSelect = onSelectMode
+    )
 }
 
 @Composable
@@ -1984,13 +1938,14 @@ internal fun SettingsCsvJsonContent(
                                         }
                                     }
 
-                                    CompactOptionDropdown(
-                                        label = "একক শ্রেণি নির্বাচন",
+                                    ChromeOptionDropdownRow(
+                                        title = "একক শ্রেণি নির্বাচন",
                                         valueText = "${classShortBn(selectedExportCls)} (${bn((studentCountByClass[selectedExportCls] ?: 0).toString())})",
                                         options = allowedClasses,
                                         isSelected = { selectedExportCls == it },
                                         optionLabel = { c -> "${classShortBn(c)} (${bn((studentCountByClass[c] ?: 0).toString())})" },
                                         onSelect = { selectedExportCls = it },
+                                        showAsEmbeddedField = true,
                                         testTag = "settings_csv_class_dropdown",
                                         optionTestTag = { c -> "settings_csv_class_chip_$c" }
                                     )
@@ -2284,36 +2239,51 @@ internal fun SettingsGeminiAiContent(
         }
     }
 
+    val wrapAiSection: @Composable (isLast: Boolean, body: @Composable () -> Unit) -> Unit = { isLast, body ->
+        if (isChromeDrillDown) {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(modifier = Modifier.padding(16.dp)) {
+                    body()
+                }
+            }
+        } else {
+            TreeBranchItem(isLast = isLast) { body() }
+        }
+    }
+
     // ধাপ ১: API Key কার্ড
     if (showApiKeySection) {
-    TreeBranchItem(isLast = isChromeDrillDown) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    wrapAiSection(isChromeDrillDown) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Surface(color = TealContainer, shape = RoundedCornerShape(6.dp)) {
+                Surface(color = TealContainer, shape = RoundedCornerShape(8.dp)) {
                     Text(
                         text = "ধাপ ১",
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = TealDark,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
                 Text(
                     text = "Gemini API Key",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
                     color = SlateText
                 )
             }
 
             if (geminiApiKey.isNotBlank() && !editingApiKey) {
                 Surface(
-                    color = TealSoft,
-                    border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.35f)),
-                    shape = RoundedCornerShape(16.dp),
+                    color = TealSoft.copy(alpha = 0.65f),
+                    shape = RoundedCornerShape(20.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -2438,8 +2408,8 @@ internal fun SettingsGeminiAiContent(
 
     // ধাপ ২: API থেকে লাইভ মডেল আনা ও বাছাই (কোনো ডিফল্ট/প্রস্তাবিত মডেল নেই)
     if (showModelPickerSection) {
-    TreeBranchItem(isLast = isChromeDrillDown) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    wrapAiSection(isChromeDrillDown) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -2522,15 +2492,14 @@ internal fun SettingsGeminiAiContent(
             if (!geminiModelsError.isNullOrBlank()) {
                 Surface(
                     color = RoseBg,
-                    border = BorderStroke(1.dp, RoseDanger.copy(alpha = 0.35f)),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = geminiModelsError,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = RoseDanger,
-                        modifier = Modifier.padding(8.dp)
+                        modifier = Modifier.padding(12.dp)
                     )
                 }
             }
@@ -2596,14 +2565,11 @@ internal fun SettingsGeminiAiContent(
                             val isSelected = rankIdx >= 0
                             val isNew = item.id in geminiNewModelIds
                             Surface(
-                                color = if (isSelected) TealContainer.copy(alpha = 0.65f) else SlateBg,
-                                border = BorderStroke(
-                                    if (isSelected) 1.5.dp else 1.dp,
-                                    if (isSelected) TealPrimary else SlateOutline
-                                ),
-                                shape = RoundedCornerShape(16.dp),
+                                color = if (isSelected) TealContainer.copy(alpha = 0.65f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                shape = RoundedCornerShape(18.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .clip(RoundedCornerShape(18.dp))
                                     .clickable { onToggleOrderedModel(item.id) }
                                     .testTag("settings_live_model_${item.id}")
                             ) {
@@ -2811,8 +2777,8 @@ internal fun SettingsGeminiAiContent(
 
     // ধাপ ৩: নির্বাচিত ৩টি মডেলের ক্রম ও মাল্টি-ইমেজ বিরতি (১ → ২ → ৩)
     if (showModelPickerSection) {
-    TreeBranchItem(isLast = isChromeDrillDown) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    wrapAiSection(isChromeDrillDown) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             OrderedThreeModelsCard(
                 orderedModels = geminiOrderedModels,
                 availableModels = geminiAvailableModels,
@@ -2833,8 +2799,8 @@ internal fun SettingsGeminiAiContent(
 
     // ধাপ ৪: সংরক্ষণ ও সংযোগ পরীক্ষা
     if (showSaveTestSection) {
-    TreeBranchItem(isLast = true) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    wrapAiSection(true) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -2877,11 +2843,7 @@ internal fun SettingsGeminiAiContent(
                 val isSuccess = geminiTestSuccess == true
                 Surface(
                     color = if (isSuccess) TealSoft else RoseBg,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isSuccess) TealPrimary.copy(alpha = 0.4f) else RoseDanger.copy(alpha = 0.35f)
-                    ),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(

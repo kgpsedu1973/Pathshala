@@ -462,13 +462,14 @@ fun SettingsRulesTab(
                 }
 
                 // দ্রুত প্রিসেট (ড্রপডাউন)
-                CompactOptionDropdown(
-                    label = "ফলাফল নীতির দ্রুত প্রিসেট",
+                ChromeOptionDropdownRow(
+                    title = "ফলাফল নীতির দ্রুত প্রিসেট",
                     valueText = activePresetLabel,
                     options = rulePresetOptions,
                     isSelected = { it.first == activePresetId },
                     optionLabel = { it.second },
                     enabled = isAdmin,
+                    showAsEmbeddedField = true,
                     testTag = "rules_preset_dropdown",
                     optionTestTag = { "rules_preset_${it.first}" },
                     onSelect = { (presetId, _) ->
@@ -621,49 +622,40 @@ fun SettingsRulesTab(
                         }
                     )
                     if (rules.showFailIndicator) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            FailIndicatorStyle.entries.forEach { style ->
-                                val selected = rules.failIndicatorStyle == style
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = {
-                                        if (isAdmin) {
-                                            applyRulesUpdate(rules.copy(failIndicatorStyle = style))
-                                        }
-                                    },
-                                    enabled = isAdmin,
-                                    label = { Text(style.labelBn, fontSize = 10.5.sp) },
-                                    colors = appFilterChipColors(),
-                                    border = appFilterChipBorder(selected),
-                                    modifier = Modifier.testTag("rule_2_style_${style.id}")
-                                )
+                        ChromeOptionDropdownRow(
+                            title = "ফেইল নির্দেশক স্টাইল",
+                            valueText = rules.failIndicatorStyle.labelBn,
+                            options = FailIndicatorStyle.entries,
+                            isSelected = { rules.failIndicatorStyle == it },
+                            optionLabel = { it.labelBn },
+                            enabled = isAdmin,
+                            showAsEmbeddedField = true,
+                            testTag = "rule_2_style_dropdown",
+                            optionTestTag = { "rule_2_style_${it.id}" },
+                            onSelect = { style ->
+                                applyRulesUpdate(rules.copy(failIndicatorStyle = style))
                             }
-                        }
+                        )
                         Surface(
                             color = RoseBg,
-                            border = BorderStroke(1.dp, RoseDanger.copy(alpha = 0.35f)),
-                            shape = RoundedCornerShape(7.dp),
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
-                                Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("নমুনা সেল (১০০-তে ৩৪):", fontSize = 10.5.sp, color = SlateText)
-                                Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(5.dp)) {
+                                Text("নমুনা সেল (১০০-তে ৩৪)", fontSize = 12.5.sp, color = SlateText, fontWeight = FontWeight.Medium)
+                                Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(10.dp)) {
                                     Text(
                                         ResultRulesEngine.formatTermTotalCell("৩৪", true, rules),
-                                        fontSize = 11.5.sp,
+                                        fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = RoseDanger,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                                     )
                                 }
                             }
@@ -671,51 +663,43 @@ fun SettingsRulesTab(
                     }
 
                     if (chromeDrillDown) {
-                        CompactOptionDropdown(
-                            label = "অংশভিত্তিক পাস ধরন",
+                        ChromeOptionDropdownRow(
+                            title = "অংশভিত্তিক পাস ধরন",
                             valueText = rules.subjectComponentPassMode.labelBn,
+                            subtitle = rules.subjectComponentPassMode.descriptionBn,
                             options = SubjectComponentPassMode.entries,
                             isSelected = { rules.subjectComponentPassMode == it },
                             optionLabel = { it.labelBn },
                             optionSubtitle = { it.descriptionBn },
                             enabled = isAdmin,
+                            showAsEmbeddedField = true,
                             testTag = "rule_2_comp_mode_dropdown",
                             optionTestTag = { "rule_2_comp_mode_${it.id}" },
                             onSelect = { mode ->
                                 applyRulesUpdate(
                                     rules.copy(subjectComponentPassMode = mode),
-                                    "অংশভিত্তিক পাস ধরন '${mode.shortLabelBn}' নির্ধারিত হয়েছে"
+                                    "অংশভিত্তিক পাস ধরন '${mode.shortLabelBn}' নির্ধারিত হয়েছে"
                                 )
                             }
                         )
-                        Text(
-                            text = rules.subjectComponentPassMode.descriptionBn,
-                            fontSize = 11.sp,
-                            color = SlateMuted,
-                            modifier = Modifier.padding(horizontal = 2.dp)
-                        )
-                        CompactOptionDropdown(
-                            label = "বার্ষিক পাস হিসাব",
+                        ChromeOptionDropdownRow(
+                            title = "বার্ষিক পাস হিসাব",
                             valueText = rules.annualPassAggregationMode.labelBn,
+                            subtitle = rules.annualPassAggregationMode.descriptionBn,
                             options = AnnualPassAggregationMode.entries,
                             isSelected = { rules.annualPassAggregationMode == it },
                             optionLabel = { it.labelBn },
                             optionSubtitle = { it.descriptionBn },
                             enabled = isAdmin,
+                            showAsEmbeddedField = true,
                             testTag = "rule_2_annual_mode_dropdown",
                             optionTestTag = { "rule_2_annual_mode_${it.id}" },
                             onSelect = { mode ->
                                 applyRulesUpdate(
                                     rules.copy(annualPassAggregationMode = mode),
-                                    "বার্ষিক পাস হিসাব '${mode.shortLabelBn}' নির্ধারিত হয়েছে"
+                                    "বার্ষিক পাস হিসাব '${mode.shortLabelBn}' নির্ধারিত হয়েছে"
                                 )
                             }
-                        )
-                        Text(
-                            text = rules.annualPassAggregationMode.descriptionBn,
-                            fontSize = 11.sp,
-                            color = SlateMuted,
-                            modifier = Modifier.padding(horizontal = 2.dp)
                         )
                     } else {
                         Text(
@@ -819,14 +803,16 @@ fun SettingsRulesTab(
                 }
             )
             if (chromeDrillDown) {
-                CompactOptionDropdown(
-                    label = "অনুপস্থিত নীতি",
+                ChromeOptionDropdownRow(
+                    title = "অনুপস্থিত নীতি",
                     valueText = effAbsentPolicy.labelBn,
+                    subtitle = effAbsentPolicy.descriptionBn,
                     options = AbsentFailPolicy.entries,
                     isSelected = { effAbsentPolicy == it },
                     optionLabel = { it.labelBn },
                     optionSubtitle = { it.descriptionBn },
                     enabled = isAdmin,
+                    showAsEmbeddedField = true,
                     testTag = "rule_7_absent_policy_dropdown",
                     optionTestTag = { "rule_7_absent_policy_${it.id}" },
                     onSelect = { policy ->
@@ -988,13 +974,14 @@ fun SettingsRulesTab(
                     applyRulesUpdate(rules.copy(showTermPassFailInReportCard = checked))
                 }
             )
-            CompactOptionDropdown(
-                label = "প্রদর্শনের ধরন",
+            ChromeOptionDropdownRow(
+                title = "প্রদর্শনের ধরন",
                 valueText = "${rules.termPassFailFormat.labelBn} (${rules.termPassFailFormat.exampleBn})",
                 options = TermPassFailFormat.entries,
                 isSelected = { rules.termPassFailFormat == it },
                 optionLabel = { pfFormat -> "${pfFormat.labelBn} (${pfFormat.exampleBn})" },
                 enabled = isAdmin,
+                showAsEmbeddedField = true,
                 testTag = "rule_term_pf_fmt_dropdown",
                 optionTestTag = { pfFormat -> "rule_term_pf_fmt_${pfFormat.id}" },
                 onSelect = { pfFormat ->
@@ -1003,7 +990,7 @@ fun SettingsRulesTab(
                         "প্রদর্শন ধরন: ${pfFormat.labelBn}"
                     )
                 },
-                modifier = Modifier.padding(top = 2.dp)
+                modifier = Modifier.padding(top = 4.dp)
             )
             val sampleBreakdown = listOf(
                 TermPassFailSummary(term = 1, evaluatedCount = 8, passedCount = 6, failedCount = 2),
@@ -1016,17 +1003,16 @@ fun SettingsRulesTab(
                 useBengaliDigits = true
             )
             Surface(
-                color = TealSoft,
-                border = BorderStroke(1.dp, TealContainer),
-                shape = RoundedCornerShape(7.dp),
+                color = TealSoft.copy(alpha = 0.65f),
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     text = "নমুনা: $samplePreviewText",
-                    fontSize = 10.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = TealDark,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                 )
             }
         }
@@ -1091,46 +1077,45 @@ fun SettingsRulesTab(
             AnimatedVisibility(visible = rules.coreSubjectsOnlyEnabled) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Surface(
-                        color = TealSoft,
-                        border = BorderStroke(1.dp, TealContainer),
-                        shape = RoundedCornerShape(16.dp),
+                        color = TealSoft.copy(alpha = 0.6f),
+                        shape = RoundedCornerShape(20.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Text(
                                 text = if (rules.useCustomSubjectSelection) {
-                                    "সক্রিয় ধরন: কাস্টম নির্বাচিত বিষয়"
+                                    "সক্রিয় ধরন: কাস্টম নির্বাচিত বিষয়"
                                 } else {
-                                    "সক্রিয় ধরন: ফিক্সড নিয়ম (ডিফল্ট)"
+                                    "সক্রিয় ধরন: ফিক্সড নিয়ম (ডিফল্ট)"
                                 },
-                                fontSize = 11.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = TealDark
                             )
                             Text(
-                                text = "১ম–২য় শ্রেণি (${bn(lowerSelectedSubs.size.toString())} বিষয় · পূর্ণমান ${bn(lowerEvalFullMarks.toString())}): " +
+                                text = "১ম–২য় শ্রেণি (${bn(lowerSelectedSubs.size.toString())} বিষয় · পূর্ণমান ${bn(lowerEvalFullMarks.toString())}): " +
                                     lowerSelectedSubs.joinToString(", ") { it.bn },
-                                fontSize = 10.5.sp,
+                                fontSize = 12.sp,
                                 color = SlateText,
-                                lineHeight = 14.5.sp
+                                lineHeight = 17.sp
                             )
                             Text(
-                                text = "৩য়–৫ম শ্রেণি (${bn(upperSelectedSubs.size.toString())} বিষয় · পূর্ণমান ${bn(upperEvalFullMarks.toString())}): " +
+                                text = "৩য়–৫ম শ্রেণি (${bn(upperSelectedSubs.size.toString())} বিষয় · পূর্ণমান ${bn(upperEvalFullMarks.toString())}): " +
                                     upperSelectedSubs.joinToString(", ") {
                                         if (it.key == "REL") "ধর্ম শিক্ষা" else it.bn
                                     },
-                                fontSize = 10.5.sp,
+                                fontSize = 12.sp,
                                 color = SlateText,
-                                lineHeight = 14.5.sp
+                                lineHeight = 17.sp
                             )
                             Text(
-                                text = "অন্যান্য বিষয়ের নম্বর মার্কশিট ও ট্যাবুলেশন শিটে দেখাবে, কিন্তু মোট নম্বরে যোগ হবে না।",
-                                fontSize = 10.sp,
+                                text = "অন্যান্য বিষয়ের নম্বর মার্কশিট ও ট্যাবুলেশন শিটে দেখাবে, কিন্তু মোট নম্বরে যোগ হবে না।",
+                                fontSize = 11.5.sp,
                                 color = SlateMuted,
-                                lineHeight = 13.5.sp
+                                lineHeight = 16.sp
                             )
                         }
                     }
@@ -1455,13 +1440,14 @@ fun SettingsRulesTab(
             }
             val activeMeritModeLabel = meritModeOptions.firstOrNull { it.first == activeMeritModeId }?.second
                 ?: "কাস্টম মেধাক্রম"
-            CompactOptionDropdown(
-                label = "মেধাক্রম মোড",
+            ChromeOptionDropdownRow(
+                title = "মেধাক্রম মোড",
                 valueText = activeMeritModeLabel,
                 options = meritModeOptions,
                 isSelected = { it.first == activeMeritModeId },
                 optionLabel = { it.second },
                 enabled = isAdmin,
+                showAsEmbeddedField = true,
                 testTag = "rule_5_merit_mode_dropdown",
                 optionTestTag = { "rule_5_merit_mode_${it.first}" },
                 onSelect = { (modeId, _) ->
@@ -1582,13 +1568,14 @@ fun SettingsRulesTab(
                         else -> "${bn(limit.toString())} বিষয়"
                     }
                 }
-                CompactOptionDropdown(
-                    label = "সর্বোচ্চ ফেল বিষয় সীমা",
+                ChromeOptionDropdownRow(
+                    title = "সর্বোচ্চ ফেল বিষয় সীমা",
                     valueText = maxFailLabel(safeMaxFailLimit),
                     options = maxFailOptions,
                     isSelected = { safeMaxFailLimit == it },
                     optionLabel = maxFailLabel,
                     enabled = isAdmin,
+                    showAsEmbeddedField = true,
                     testTag = "rule_5_max_fail_dropdown",
                     optionTestTag = { limit -> "rule_5_max_fail_chip_${if (limit < 0) "all" else limit}" },
                     onSelect = { limit ->
@@ -1596,8 +1583,8 @@ fun SettingsRulesTab(
                             rules.copy(meritMaxFailSubCount = limit),
                             when {
                                 limit < 0 -> "মেধাক্রম: সব শিক্ষার্থীর জন্য উন্মুক্ত"
-                                limit == 0 -> "মেধাক্রম: শুধু ০ বিষয়ে ফেল (সব বিষয়ে পাশ)"
-                                else -> "মেধাক্রম: সর্বোচ্চ ${bn(limit.toString())} বিষয়ে ফেল পর্যন্ত"
+                                limit == 0 -> "মেধাক্রম: শুধু ০ বিষয়ে ফেল (সব বিষয়ে পাশ)"
+                                else -> "মেধাক্রম: সর্বোচ্চ ${bn(limit.toString())} বিষয়ে ফেল পর্যন্ত"
                             }
                         )
                     }
@@ -1605,39 +1592,39 @@ fun SettingsRulesTab(
             }
             val baseTierText = when {
                 rules.meritTierAllSubPassFirst && rules.meritTierAvgPassEnabled ->
-                    "ক্রম: ① সব বিষয়ে ৪০%+ → ② গড়ে ৪০%+ → ③ গড়ে ৪০%-এর নিচে"
+                    "ক্রম: ① সব বিষয়ে ৪০%+ → ② গড়ে ৪০%+ → ③ গড়ে ৪০%-এর নিচে"
                 rules.meritTierAllSubPassFirst && !rules.meritTierAvgPassEnabled ->
-                    "ক্রম: ① সব বিষয়ে ৪০%+ → ② অবশিষ্ট সবাই"
+                    "ক্রম: ① সব বিষয়ে ৪০%+ → ② অবশিষ্ট সবাই"
                 !rules.meritTierAllSubPassFirst && rules.meritTierAvgPassEnabled ->
                     "ক্রম: ① গড়ে ৪০%+ → ② ৪০%-এর নিচে"
                 else ->
-                    "ক্রম: শুধু মোট প্রাপ্ত নম্বরের সিরিয়াল"
+                    "ক্রম: শুধু মোট প্রাপ্ত নম্বরের সিরিয়াল"
             }
             val flowPreview = buildString {
                 append(baseTierText)
                 if (rules.meritFailSubCountPriority && (rules.meritTierAllSubPassFirst || rules.meritTierAvgPassEnabled)) {
-                    append(" (১ বিষয় ফেল আগে → ২ বিষয়...)")
+                    append(" (১ বিষয় ফেল আগে → ২ বিষয়...)")
                 }
                 append(" · ফেলদের মেধাক্রম: ")
                 append(if (rules.meritRankForFailedStudents) "অন" else "অফ (শুধু উত্তীর্ণ)")
                 if (safeMaxFailLimit == 0) {
-                    append(" · সীমা: ০ ফেল (সব বিষয়ে পাশ)")
+                    append(" · সীমা: ০ ফেল (সব বিষয়ে পাশ)")
                 } else if (safeMaxFailLimit > 0) {
-                    append(" · সীমা: সর্বোচ্চ ${bn(safeMaxFailLimit.toString())} বিষয় ফেল")
+                    append(" · সীমা: সর্বোচ্চ ${bn(safeMaxFailLimit.toString())} বিষয় ফেল")
                 }
             }
             Surface(
-                color = TealSoft,
-                border = BorderStroke(1.dp, TealContainer),
-                shape = RoundedCornerShape(7.dp),
+                color = TealSoft.copy(alpha = 0.6f),
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     flowPreview,
-                    fontSize = 10.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = TealDark,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                    lineHeight = 17.sp,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                 )
             }
 
@@ -1690,15 +1677,15 @@ fun SettingsRulesTab(
             if (rules.jointMeritEnabled && rules.tieBreakPrevRoll) {
                 Surface(
                     color = AmberBg,
-                    border = BorderStroke(1.dp, AmberBorder),
-                    shape = RoundedCornerShape(7.dp),
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         "টিপস: সত্যিকারের যৌথ মেধাক্রম (১, ১, ৩) পেতে 'পূর্বের রোল বিবেচ্য' অফ করুন।",
-                        fontSize = 10.5.sp,
+                        fontSize = 12.sp,
                         color = AmberNotice,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                        lineHeight = 17.sp,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                     )
                 }
             }
@@ -1710,35 +1697,23 @@ fun SettingsRulesTab(
                 title = "প্রমোশন ও নতুন ভর্তির রোল বিন্যাস ক্রম",
                 icon = Icons.Rounded.Tune
             )
-            Text(
-                text = "নতুন শিক্ষাবর্ষে উত্তীর্ণ শিক্ষার্থী, রিপিটার এবং নতুন ভর্তির রোল কোন ক্রমে সাজানো হবে তা নির্বাচন করুন:",
-                fontSize = 11.sp,
-                color = SlateMuted
+            ChromeOptionDropdownRow(
+                title = "রোল বিন্যাস ক্রম",
+                valueText = rules.rollOrderSequence.labelBn,
+                subtitle = rules.rollOrderSequence.descriptionBn,
+                options = RollOrderSequence.entries,
+                isSelected = { it == rules.rollOrderSequence },
+                optionLabel = { it.labelBn },
+                optionSubtitle = { it.descriptionBn },
+                enabled = isAdmin,
+                showAsEmbeddedField = true,
+                onSelect = { seq ->
+                    applyRulesUpdate(rules.copy(rollOrderSequence = seq))
+                },
+                testTag = "rule_roll_seq_dropdown",
+                optionTestTag = { "rule_roll_seq_${it.id}" },
+                modifier = Modifier.fillMaxWidth()
             )
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                CompactOptionDropdown(
-                    label = "রোল বিন্যাস ক্রম",
-                    valueText = rules.rollOrderSequence.labelBn,
-                    options = RollOrderSequence.entries,
-                    isSelected = { it == rules.rollOrderSequence },
-                    optionLabel = { it.labelBn },
-                    optionSubtitle = { it.descriptionBn },
-                    enabled = isAdmin,
-                    onSelect = { seq ->
-                        applyRulesUpdate(rules.copy(rollOrderSequence = seq))
-                    },
-                    testTag = "rule_roll_seq_dropdown",
-                    optionTestTag = { "rule_roll_seq_${it.id}" },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text(
-                    text = rules.rollOrderSequence.descriptionBn,
-                    fontSize = 11.sp,
-                    color = SlateMuted,
-                    lineHeight = 14.5.sp,
-                    modifier = Modifier.padding(horizontal = 2.dp)
-                )
-            }
         }
         }
 
@@ -1839,13 +1814,14 @@ fun SettingsRulesTab(
             }
             val attendancePresets = listOf(75.0, 80.0, 85.0, 90.0)
             val matchedAttendancePreset = attendancePresets.firstOrNull { kotlin.math.abs(rules.minAttendancePct - it) < 0.01 }
-            CompactOptionDropdown(
-                label = "দ্রুত উপস্থিতি % প্রিসেট",
+            ChromeOptionDropdownRow(
+                title = "দ্রুত উপস্থিতি % প্রিসেট",
                 valueText = matchedAttendancePreset?.let { "${fmt(it)}%" } ?: "${fmt(rules.minAttendancePct)}% (কাস্টম)",
                 options = attendancePresets,
                 isSelected = { kotlin.math.abs(rules.minAttendancePct - it) < 0.01 },
                 optionLabel = { "${fmt(it)}%" },
                 enabled = isAdmin,
+                showAsEmbeddedField = true,
                 testTag = "rule_1_attendance_preset_dropdown",
                 optionTestTag = { "rule_1_attendance_preset_${it.toInt()}" },
                 onSelect = { preset ->
@@ -1977,43 +1953,39 @@ fun SettingsRulesTab(
                 }
 
                 Surface(
-                    color = if (isIgnored) AmberBg.copy(alpha = 0.65f) else SlateBg,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isIgnored) AmberBorder else SlateOutline.copy(alpha = 0.4f)
-                    ),
-                    shape = RoundedCornerShape(16.dp),
+                    color = if (isIgnored) AmberBg.copy(alpha = 0.72f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(22.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("guideline_card_${item.id}")
                 ) {
-                    Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .defaultMinSize(minHeight = 40.dp)
+                                .defaultMinSize(minHeight = 48.dp)
                                 .clickable {
                                     expandedGuidelineId = if (isExpanded) null else item.id
                                 },
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Surface(
                                 color = if (isIgnored) AmberBorder.copy(alpha = 0.35f) else TealContainer,
-                                shape = RoundedCornerShape(5.dp)
+                                shape = RoundedCornerShape(10.dp)
                             ) {
                                 Text(
                                     item.sectionLabelBn,
-                                    fontSize = 9.5.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = if (isIgnored) AmberNotice else TealDark,
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
-                            Column(Modifier.weight(1f)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     item.shortTitleBn,
-                                    fontSize = 12.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = if (isIgnored) SlateMuted else SlateText,
                                     textDecoration = if (isIgnored) TextDecoration.LineThrough else TextDecoration.None,
@@ -2022,10 +1994,11 @@ fun SettingsRulesTab(
                                 )
                                 Text(
                                     item.summaryBn,
-                                    fontSize = 10.5.sp,
+                                    fontSize = 12.sp,
                                     color = SlateMuted,
-                                    maxLines = if (isExpanded) 4 else 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = if (isExpanded) 4 else 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    lineHeight = 16.5.sp
                                 )
                             }
                             StatusPill(active = !isIgnored)
@@ -2033,32 +2006,33 @@ fun SettingsRulesTab(
                                 imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                                 contentDescription = "বিস্তারিত",
                                 tint = SlateMuted,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
 
                         AnimatedVisibility(visible = isExpanded) {
                             Column(
-                                Modifier.padding(top = 6.dp),
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                                Modifier.padding(top = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 HorizontalDivider(color = SlateOutline.copy(alpha = 0.35f))
                                 Text(
                                     item.fullDetailsBn,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.5.sp,
                                     color = SlateText,
-                                    lineHeight = 16.sp
+                                    lineHeight = 18.sp
                                 )
                                 Surface(
                                     color = MaterialTheme.colorScheme.surface,
-                                    shape = RoundedCornerShape(6.dp),
+                                    shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
                                         item.linkedRuleHintBn,
-                                        fontSize = 10.sp,
+                                        fontSize = 11.5.sp,
                                         color = TealDark,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                                        lineHeight = 16.sp,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                                     )
                                 }
                             }
@@ -2080,7 +2054,7 @@ fun SettingsRulesTab(
                             )
                             Text(
                                 "এই শর্ত এপ্লাই হবে না",
-                                fontSize = 11.sp,
+                                fontSize = 12.5.sp,
                                 fontWeight = if (isIgnored) FontWeight.Bold else FontWeight.Medium,
                                 color = if (isIgnored) AmberNotice else SlateMuted
                             )
@@ -2325,23 +2299,22 @@ private fun CompactRuleHeader(
     icon: ImageVector
 ) {
     Surface(
-        color = TealSoft.copy(alpha = 0.45f),
-        border = BorderStroke(0.75.dp, TealPrimary.copy(alpha = 0.22f)),
-        shape = RoundedCornerShape(10.dp),
+        color = TealSoft.copy(alpha = 0.55f),
+        shape = RoundedCornerShape(16.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 2.dp)
+            .padding(top = 6.dp, bottom = 2.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
-            Icon(icon, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(15.dp))
+            Icon(icon, contentDescription = null, tint = TealDark, modifier = Modifier.size(18.dp))
             Text(
                 "$numberBn। $title",
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold,
                 color = TealDark
             )
         }
@@ -2384,54 +2357,36 @@ private fun RuleSwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .padding(vertical = 2.dp),
+            .defaultMinSize(minHeight = 56.dp)
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+        Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 label,
-                fontSize = 12.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 color = if (enabled) SlateText else SlateMuted
             )
             if (!sub.isNullOrBlank()) {
                 Text(
                     sub,
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     color = SlateMuted,
-                    lineHeight = 13.5.sp
+                    lineHeight = 16.5.sp
                 )
             }
         }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Surface(
-                color = if (checked) TealSoft else SlateBg,
-                border = BorderStroke(1.dp, if (checked) TealPrimary.copy(alpha = 0.45f) else SlateOutline.copy(alpha = 0.5f)),
-                shape = RoundedCornerShape(999.dp)
-            ) {
-                Text(
-                    text = if (checked) "অন" else "অফ",
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (checked) TealDark else SlateMuted,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                )
-            }
-            Switch(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-                enabled = enabled,
-                modifier = Modifier
-                    .scale(0.88f)
-                    .minimumInteractiveComponentSize()
-                    .testTag(testTag)
-            )
-        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag(testTag)
+        )
     }
 }
 
@@ -2447,9 +2402,9 @@ private fun RuleCheckboxRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minHeight = 54.dp)
             .clickable(enabled = enabled) { onCheckedChange(!checked) }
-            .padding(vertical = 1.dp),
+            .padding(vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Checkbox(
@@ -2460,18 +2415,18 @@ private fun RuleCheckboxRow(
                 .minimumInteractiveComponentSize()
                 .testTag(testTag)
         )
-        Column(Modifier.weight(1f).padding(start = 2.dp)) {
+        Column(Modifier.weight(1f).padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 label,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Medium,
                 color = if (enabled) SlateText else SlateMuted
             )
             Text(
                 sub,
-                fontSize = 10.sp,
+                fontSize = 11.5.sp,
                 color = SlateMuted,
-                lineHeight = 13.5.sp
+                lineHeight = 16.sp
             )
         }
     }
@@ -2491,10 +2446,12 @@ internal fun MarkDecimalPrecisionSelectorBody(
     val cleanZeroDemo1 = fmt(84.80, selectedPrecision)
     val cleanZeroDemo2 = fmt(84.00, selectedPrecision)
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CompactOptionDropdown(
-            label = "দশমিক ঘর নির্ধারণ",
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ChromeOptionDropdownRow(
+            title = "দশমিক ঘর নির্ধারণ",
             valueText = selectedPrecision.labelBn,
+            subtitle = selectedPrecision.descriptionBn,
+            icon = Icons.Rounded.Tune,
             options = MarkDecimalPrecision.entries,
             isSelected = { it == selectedPrecision },
             optionLabel = { it.labelBn },
@@ -2503,41 +2460,38 @@ internal fun MarkDecimalPrecisionSelectorBody(
             onSelect = onSelect,
             testTag = "mark_precision_dropdown",
             optionTestTag = { "mark_precision_${it.id}" },
+            showAsEmbeddedField = true,
             modifier = Modifier.fillMaxWidth()
         )
-        Text(
-            text = selectedPrecision.descriptionBn,
-            fontSize = 11.sp,
-            color = SlateMuted,
-            modifier = Modifier.padding(horizontal = 2.dp)
-        )
         Surface(
-            color = TealSoft.copy(alpha = 0.65f),
-            border = BorderStroke(0.75.dp, TealPrimary.copy(alpha = 0.25f)),
-            shape = RoundedCornerShape(16.dp),
+            color = TealContainer.copy(alpha = 0.45f),
+            shape = RoundedCornerShape(20.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Text(
                     "উদাহরণ: ৪৫ ১/২ + ৩৯.১৬",
-                    fontSize = 11.5.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = TealDark
                 )
                 Text(
-                    "ধারাবাহিক ${fmt(sampleContAdj, selectedPrecision)} + সামষ্টিক ${fmt(sampleWrAdj, selectedPrecision)} = মোট ${fmt(sampleTotAdj, selectedPrecision)} · শূন্য ছাঁটাই: ৮৪.৮০ → $cleanZeroDemo1, ৮৪.০০ → $cleanZeroDemo2",
-                    fontSize = 11.sp,
+                    "ধারাবাহিক ${fmt(sampleContAdj, selectedPrecision)} + সামষ্টিক ${fmt(sampleWrAdj, selectedPrecision)} = মোট ${fmt(sampleTotAdj, selectedPrecision)}",
+                    fontSize = 12.5.sp,
                     color = SlateText,
-                    lineHeight = 15.5.sp
+                    lineHeight = 18.sp
+                )
+                Text(
+                    "শূন্য ছাঁটাই: ৮৪.৮০ → $cleanZeroDemo1 · ৮৪.০০ → $cleanZeroDemo2",
+                    fontSize = 12.sp,
+                    color = SlateMuted,
+                    lineHeight = 17.sp
                 )
             }
         }
-        ChromeSubpageFooterNote(
-            text = "মিশ্র ভগ্নাংশ স্বয়ংক্রিয়ভাবে দশমিকে (.৫) রূপান্তরিত হবে এবং মূল নম্বর সংরক্ষিত থাকে — সেটিং বদলালে ফলাফল সাথে সাথে সমন্বয় হয়।"
-        )
     }
 }
 
@@ -2551,39 +2505,38 @@ private fun RuleRadioOptionCard(
     onSelect: () -> Unit
 ) {
     Surface(
-        color = if (selected) TealSoft else SlateBg,
-        border = BorderStroke(1.dp, if (selected) TealPrimary else SlateOutline.copy(alpha = 0.65f)),
-        shape = RoundedCornerShape(14.dp),
+        color = if (selected) TealContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        shape = RoundedCornerShape(18.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minHeight = 56.dp)
             .clickable(enabled = enabled) { onSelect() }
             .testTag(testTag)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             RadioButton(
                 selected = selected,
                 onClick = { if (enabled) onSelect() },
                 enabled = enabled
             )
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = title,
-                    fontSize = 11.5.sp,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                    fontSize = 13.5.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     color = if (selected) TealDark else SlateText
                 )
                 Text(
                     text = description,
-                    fontSize = 10.sp,
+                    fontSize = 11.5.sp,
                     color = SlateMuted,
-                    lineHeight = 13.5.sp
+                    lineHeight = 16.sp
                 )
             }
         }
