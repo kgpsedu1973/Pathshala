@@ -1,5 +1,7 @@
 package com.kgps.result
 
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
 import java.io.File
@@ -49,6 +51,8 @@ object StartupCrashGuard {
         }
     }
 
+    private val BACKGROUND_ONLY_STAGES = setOf("app_attach", "app_onCreate")
+
     fun captureAbortedStartupIfNeeded(context: Context) {
         runCatching {
             val stageFile = fileFor(context, STAGE_FILE_NAME) ?: return
@@ -63,6 +67,25 @@ object StartupCrashGuard {
             val deviceInfo = parts.getOrNull(3).orEmpty().ifBlank { deviceHardwareSummary() }
             val abisInfo = parts.getOrNull(4).orEmpty().ifBlank { Build.SUPPORTED_ABIS.joinToString() }
 
+            val exitSummary = readLatestExitSummary(context)
+
+            // Earlier versions marked app_attach / app_onCreate inside Application, which also runs
+            // during background WorkManager / backup / pre-warm launches with no Activity.
+            // Ignore those unless the OS explicitly reports a real crash or ANR.
+            if (lastStage in BACKGROUND_ONLY_STAGES) {
+                val isConfirmedFault = exitSummary?.isHardFault == true
+                if (!isConfirmedFault) {
+                    writeTextSynced(stageFile, STAGE_OK)
+                    return
+                }
+            }
+
+            // Skip benign OS exits (user swipe/force-stop, app update, permission change, background kill).
+            if (exitSummary != null && exitSummary.isBenignExit) {
+                writeTextSynced(stageFile, STAGE_OK)
+                return
+            }
+
             val report = buildString {
                 appendLine("Pathshala Startup Abort Report")
                 appendLine("Last stage reached: $lastStage")
@@ -70,6 +93,19 @@ object StartupCrashGuard {
                 appendLine("App: $appInfo")
                 appendLine("Device: $deviceInfo")
                 appendLine("ABIs: $abisInfo")
+                if (exitSummary != null) {
+                    appendLine("Exit reason: ${exitSummary.reasonLabel} (${exitSummary.reasonCode})")
+                    appendLine("Process importance: ${exitSummary.importanceLabel} (${exitSummary.importanceCode})")
+                    if (exitSummary.description.isNotBlank()) {
+                        appendLine("Exit detail: ${exitSummary.description}")
+                    }
+                    if (exitSummary.status != 0) {
+                        appendLine("Exit status: ${exitSummary.status}")
+                    }
+                    if (exitSummary.pssKb > 0) {
+                        appendLine("Last PSS: ${exitSummary.pssKb / 1024} MB")
+                    }
+                }
                 appendLine()
                 appendLine("The previous launch stopped abruptly before drawing its first frame")
                 appendLine("(for example, a native crash, render-thread crash, OOM, or early kill).")
@@ -78,6 +114,102 @@ object StartupCrashGuard {
             writeTextSynced(abortedFile, report)
             writeTextSynced(stageFile, STAGE_OK)
         }
+    }
+
+    private data class ExitSummary(
+        val reasonCode: Int,
+        val reasonLabel: String,
+        val importanceCode: Int,
+        val importanceLabel: String,
+        val status: Int,
+        val pssKb: Long,
+        val description: String,
+        val isHardFault: Boolean,
+        val isBenignExit: Boolean
+    )
+
+    private fun readLatestExitSummary(context: Context): ExitSummary? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        return runCatching {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return null
+            val exits = am.getHistoricalProcessExitReasons(context.packageName, 0, 5)
+            val info = exits.firstOrNull { it.processName == context.packageName } ?: exits.firstOrNull()
+                ?: return null
+            val reason = info.reason
+            val importance = info.importance
+            val isForegroundOrVisible = importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
+            val isHardFault = reason == ApplicationExitInfo.REASON_CRASH_NATIVE ||
+                reason == ApplicationExitInfo.REASON_CRASH ||
+                reason == ApplicationExitInfo.REASON_ANR
+            val isBenign = when (reason) {
+                ApplicationExitInfo.REASON_USER_REQUESTED,
+                ApplicationExitInfo.REASON_USER_STOPPED,
+                ApplicationExitInfo.REASON_PACKAGE_UPDATED,
+                ApplicationExitInfo.REASON_PACKAGE_STATE_CHANGE,
+                ApplicationExitInfo.REASON_PERMISSION_CHANGE,
+                ApplicationExitInfo.REASON_EXIT_SELF -> true
+                ApplicationExitInfo.REASON_LOW_MEMORY,
+                ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE,
+                ApplicationExitInfo.REASON_OTHER,
+                ApplicationExitInfo.REASON_SIGNALED -> !isForegroundOrVisible
+                else -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    reason == ApplicationExitInfo.REASON_FREEZER
+                ) {
+                    !isForegroundOrVisible
+                } else {
+                    false
+                }
+            }
+            ExitSummary(
+                reasonCode = reason,
+                reasonLabel = formatExitReason(reason),
+                importanceCode = importance,
+                importanceLabel = formatImportance(importance),
+                status = info.status,
+                pssKb = info.pss,
+                description = info.description.orEmpty().trim().take(240),
+                isHardFault = isHardFault,
+                isBenignExit = isBenign && !isHardFault
+            )
+        }.getOrNull()
+    }
+
+    private fun formatExitReason(reason: Int): String = when (reason) {
+        ApplicationExitInfo.REASON_ANR -> "ANR"
+        ApplicationExitInfo.REASON_CRASH -> "CRASH"
+        ApplicationExitInfo.REASON_CRASH_NATIVE -> "CRASH_NATIVE"
+        ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "DEPENDENCY_DIED"
+        ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "EXCESSIVE_RESOURCE_USAGE"
+        ApplicationExitInfo.REASON_EXIT_SELF -> "EXIT_SELF"
+        ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "INITIALIZATION_FAILURE"
+        ApplicationExitInfo.REASON_LOW_MEMORY -> "LOW_MEMORY"
+        ApplicationExitInfo.REASON_OTHER -> "OTHER"
+        ApplicationExitInfo.REASON_PERMISSION_CHANGE -> "PERMISSION_CHANGE"
+        ApplicationExitInfo.REASON_SIGNALED -> "SIGNALED"
+        ApplicationExitInfo.REASON_USER_REQUESTED -> "USER_REQUESTED"
+        ApplicationExitInfo.REASON_USER_STOPPED -> "USER_STOPPED"
+        else -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                when (reason) {
+                    ApplicationExitInfo.REASON_FREEZER -> "FREEZER"
+                    ApplicationExitInfo.REASON_PACKAGE_STATE_CHANGE -> "PACKAGE_STATE_CHANGE"
+                    ApplicationExitInfo.REASON_PACKAGE_UPDATED -> "PACKAGE_UPDATED"
+                    else -> "UNKNOWN"
+                }
+            } else {
+                "UNKNOWN"
+            }
+        }
+    }
+
+    private fun formatImportance(importance: Int): String = when {
+        importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND -> "FOREGROUND"
+        importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE -> "FOREGROUND_SERVICE"
+        importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE -> "VISIBLE"
+        importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_PERCEPTIBLE -> "PERCEPTIBLE"
+        importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_SERVICE -> "SERVICE"
+        importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED -> "CACHED"
+        else -> "BACKGROUND"
     }
 
     fun markStage(context: Context, stage: String) {

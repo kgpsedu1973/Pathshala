@@ -8,11 +8,12 @@ class PathshalaApplication : Application() {
         super.attachBaseContext(base)
         StartupCrashGuard.install(base)
         StartupCrashGuard.captureAbortedStartupIfNeeded(base)
-        StartupCrashGuard.markStage(base, "app_attach")
     }
 
     override fun onCreate() {
         super.onCreate()
-        StartupCrashGuard.markStage(this, "app_onCreate")
+        // Do not mark an in-progress UI startup stage here: Android often creates Application
+        // in the background for WorkManager (AutoBackupWorker), backup agents, or pre-warming
+        // without launching MainActivity. UI startup tracking starts in MainActivity.onCreate().
     }
 }
