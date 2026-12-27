@@ -2258,6 +2258,10 @@ fun ResultMakerWorkspace(
                                     isArchivedYearUnlocked = isArchivedYearUnlocked,
                                     hasPromotionHistoryInYear = hasPromotionHistoryInYear,
                                     allLeaversAcrossYears = allLeaversAcrossYears,
+                                    previousYearSessions = multiYearState.sessions.filter {
+                                        !AcademicYearEngine.isSameYear(it.year, multiYearState.currentAcademicYear) &&
+                                            it.students.isNotEmpty()
+                                    },
                                     onRequestUnlockYear = vm::requestUnlockArchivedYear,
                                     onRelockYear = vm::relockArchivedYears,
                                     onSelectClass = vm::selectClass,
@@ -2271,6 +2275,7 @@ fun ResultMakerWorkspace(
                                     onSaveClassRolls = vm::saveClassRollAssignments,
                                     onSaveRollChangePlan = vm::saveRollChangePlan,
                                     onSaveSingleRollChange = vm::saveSingleRollChangeDecision,
+                                    onImportFromPreviousYear = vm::importStudentsFromPreviousYear,
                                     onMarkStudentLeaver = vm::markStudentAsLeaver,
                                     onRestoreLeaver = vm::restoreLeaverToActiveClass,
                                     onOpenBirthCertScan = vm::openBirthCertScanner,

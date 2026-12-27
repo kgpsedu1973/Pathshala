@@ -53,8 +53,10 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FormatListNumbered
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -117,8 +119,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kgps.result.AcademicYearEngine
+import com.kgps.result.AcademicYearSession
 import com.kgps.result.ArchivedStudentRecord
 import com.kgps.result.photo.PassportPhotoPrefsStore
+import com.kgps.result.security.BiometricAvailability
+import com.kgps.result.security.BiometricResetAuthenticator
+import com.kgps.result.security.BiometricVerificationResult
 import kotlin.math.roundToInt
 import com.kgps.result.LeaverCategory
 import com.kgps.result.PROMO_STATUS_NEW
@@ -202,6 +209,7 @@ fun RosterScreen(
     isArchivedYearUnlocked: Boolean = false,
     hasPromotionHistoryInYear: Boolean = false,
     allLeaversAcrossYears: List<ArchivedStudentRecord> = emptyList(),
+    previousYearSessions: List<AcademicYearSession> = emptyList(),
     onRequestUnlockYear: () -> Unit = {},
     onRelockYear: () -> Unit = {},
     onSelectClass: (Int) -> Unit,
@@ -212,6 +220,7 @@ fun RosterScreen(
     onSaveClassRolls: ((Int, Map<String, Int>, () -> Unit) -> Unit)? = null,
     onSaveRollChangePlan: ((List<RollChangeDraftRow>, () -> Unit) -> Unit)? = null,
     onSaveSingleRollChange: ((RollChangeDraftRow, (Boolean) -> Unit) -> Unit)? = null,
+    onImportFromPreviousYear: ((String, List<PreviousYearImportCommitItem>, (Int) -> Unit) -> Unit)? = null,
     onMarkStudentLeaver: ((Student, String) -> Unit)? = null,
     onRestoreLeaver: ((ArchivedStudentRecord, Int) -> Unit)? = null,
     onOpenBirthCertScan: (() -> Unit)? = null,
@@ -242,9 +251,49 @@ fun RosterScreen(
     var pendingRestoreLeaver by remember { mutableStateOf<ArchivedStudentRecord?>(null) }
     var photoTargetStudent by remember { mutableStateOf<Student?>(null) }
     var rollManagerTargetClass by remember { mutableStateOf<Int?>(null) }
+    var showImportFromPrevYearDialog by remember { mutableStateOf(false) }
     var toolsMenuExpanded by remember { mutableStateOf(false) }
     var showAlumniSection by remember { mutableStateOf(false) }
     var showTransferredSection by remember { mutableStateOf(false) }
+
+    val rosterCtx = LocalContext.current
+    val previousYearsWithStudents = remember(previousYearSessions) {
+        previousYearSessions
+            .filter { it.students.isNotEmpty() }
+            .sortedByDescending {
+                AcademicYearEngine.canonicalYearKey(it.year).filter { ch -> ch.isDigit() }.toIntOrNull() ?: 0
+            }
+    }
+    val canImportFromPreviousYear = !isViewingArchivedYear &&
+        !isYearEditLocked &&
+        permissions.canManageStudents &&
+        onImportFromPreviousYear != null &&
+        previousYearsWithStudents.isNotEmpty()
+    val latestPrevYearLabel = previousYearsWithStudents.firstOrNull()?.year.orEmpty()
+    val openImportFromPreviousYearWithFingerprint: () -> Unit = {
+        val avail = BiometricResetAuthenticator.checkFingerprintAvailability(rosterCtx)
+        val hasFallback = BiometricResetAuthenticator.canUseDeviceCredentialFallback(rosterCtx)
+        if (avail != BiometricAvailability.READY && !hasFallback) {
+            showImportFromPrevYearDialog = true
+        } else {
+            val useFallback = avail != BiometricAvailability.READY && hasFallback
+            BiometricResetAuthenticator.authenticateWithFingerprint(
+                context = rosterCtx,
+                titleBn = "পূর্বের শিক্ষাবর্ষে প্রবেশ",
+                subtitleBn = "${bn(latestPrevYearLabel)} থেকে শিক্ষার্থী আনতে যাচাই করুন",
+                warningDescriptionBn = "পূর্বের শিক্ষাবর্ষের তালিকা খুলতে আপনার ফিঙ্গারপ্রিন্ট দিন।",
+                useDeviceCredentialFallback = useFallback
+            ) { res ->
+                when (res) {
+                    BiometricVerificationResult.Verified -> showImportFromPrevYearDialog = true
+                    BiometricVerificationResult.Cancelled -> onShowMessage("ফিঙ্গারপ্রিন্ট বাতিল করা হয়েছে")
+                    is BiometricVerificationResult.FailedAttempt -> onShowMessage(res.messageBn)
+                    is BiometricVerificationResult.Error -> onShowMessage(res.messageBn)
+                    is BiometricVerificationResult.Unavailable -> onShowMessage(res.messageBn)
+                }
+            }
+        }
+    }
 
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
@@ -633,6 +682,19 @@ fun RosterScreen(
                                     modifier = Modifier.testTag("roster_tools_roll_change_btn")
                                 )
                             }
+                            if (canImportFromPreviousYear) {
+                                DropdownMenuItem(
+                                    text = { Text("পূর্বের বছর থেকে আনুন") },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.History, contentDescription = null, tint = TealDark)
+                                    },
+                                    onClick = {
+                                        toolsMenuExpanded = false
+                                        openImportFromPreviousYearWithFingerprint()
+                                    },
+                                    modifier = Modifier.testTag("roster_tools_import_prev_year_btn")
+                                )
+                            }
                             if (onBatchEdit != null) {
                                 DropdownMenuItem(
                                     text = { Text("ব্যাচ আপডেট") },
@@ -691,6 +753,67 @@ fun RosterScreen(
             }
 
             Spacer(Modifier.height(6.dp))
+
+            if (students.isEmpty() && canImportFromPreviousYear && q.isEmpty()) {
+                Surface(
+                    color = TealSoft,
+                    border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.35f)),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp, vertical = 4.dp)
+                        .testTag("roster_empty_import_prev_year_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.History,
+                                contentDescription = null,
+                                tint = TealDark,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = "${bn(viewedYear)} শিক্ষাবর্ষ এখন খালি",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.5.sp,
+                                    color = TealDark
+                                )
+                                Text(
+                                    text = "পূর্বের শিক্ষাবর্ষ (${bn(latestPrevYearLabel)}) থেকে প্রমোশন বা রিপিটার হিসেবে আলাদা আলাদা বা একসাথে শিক্ষার্থী আনুন।",
+                                    fontSize = 11.5.sp,
+                                    color = SlateText,
+                                    lineHeight = 16.sp
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = openImportFromPreviousYearWithFingerprint,
+                            colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("roster_empty_import_prev_year_btn")
+                        ) {
+                            Icon(Icons.Rounded.Fingerprint, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "${bn(latestPrevYearLabel)} থেকে শিক্ষার্থী আনুন",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.5.sp
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+            }
 
             Box(
                 modifier = Modifier
@@ -1084,6 +1207,19 @@ fun RosterScreen(
                 } else {
                     onDone(false)
                 }
+            }
+        )
+    }
+
+    if (showImportFromPrevYearDialog && onImportFromPreviousYear != null) {
+        ImportFromPreviousYearDialog(
+            targetYear = viewedYear,
+            previousSessions = previousYearsWithStudents,
+            currentStudents = students,
+            settings = settings,
+            onDismiss = { showImportFromPrevYearDialog = false },
+            onImportStudents = { sourceYear, items, onDone ->
+                onImportFromPreviousYear(sourceYear, items, onDone)
             }
         )
     }

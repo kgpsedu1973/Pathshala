@@ -9544,4 +9544,94 @@ class ResultMakerViewModel(
                 }
         }
     }
+
+    fun importStudentsFromPreviousYear(
+        sourceYear: String,
+        items: List<com.kgps.result.ui.screens.PreviousYearImportCommitItem>,
+        onComplete: (Int) -> Unit = {}
+    ) {
+        if (!ensureYearUnlockedForEdit()) {
+            onComplete(0)
+            return
+        }
+        val school = activeSchool.value ?: run {
+            onComplete(0)
+            return
+        }
+        val perm = school.permissionsFor(currentUserId)
+        if (!perm.canManageStudents) {
+            showMessage("শিক্ষার্থী আনার অনুমতি আপনার নেই")
+            onComplete(0)
+            return
+        }
+        if (items.isEmpty()) {
+            onComplete(0)
+            return
+        }
+        val hasDisallowedClass = items.any { it.targetCls > 0 && !perm.canAccessClass(it.targetCls) }
+        if (hasDisallowedClass) {
+            showMessage("নির্বাচিত শ্রেণিতে শিক্ষার্থী আনার অনুমতি আপনার নেই")
+            onComplete(0)
+            return
+        }
+        val prevList = students.value
+        val existingIds = prevList.map { it.id }.toMutableSet()
+        val existingClsRolls = prevList.filter { it.roll > 0 }.map { it.cls to it.roll }.toMutableSet()
+        val freshToAdd = mutableListOf<Student>()
+        var skippedDuplicates = 0
+        var duplicateRollFound = false
+
+        items.forEach { item ->
+            val src = item.sourceStudent
+            if (src.id in existingIds) {
+                skippedDuplicates++
+                return@forEach
+            }
+            val safeCls = item.targetCls.coerceIn(1, 20)
+            val safeRoll = item.newRoll
+            if (safeRoll <= 0 || (safeCls to safeRoll) in existingClsRolls) {
+                duplicateRollFound = true
+                return@forEach
+            }
+            existingIds.add(src.id)
+            existingClsRolls.add(safeCls to safeRoll)
+            freshToAdd += AcademicYearEngine.sanitizeStudentForFreshYear(
+                source = src,
+                targetCls = safeCls,
+                newRoll = safeRoll,
+                promoStatus = item.promoStatus,
+                sourceYear = sourceYear,
+                meritRank = 0
+            )
+        }
+
+        if (duplicateRollFound && freshToAdd.isEmpty()) {
+            showMessage("একই শ্রেণিতে ডুপ্লিকেট বা ফাঁকা রোল দেওয়া যাবে না")
+            onComplete(0)
+            return
+        }
+        if (freshToAdd.isEmpty()) {
+            showMessage(
+                if (skippedDuplicates > 0) "নির্বাচিত শিক্ষার্থীরা ইতিমধ্যে এই শিক্ষাবর্ষে আছেন"
+                else "নতুন কোনো শিক্ষার্থী যোগ করার মতো পাওয়া যায়নি"
+            )
+            onComplete(0)
+            return
+        }
+        val updatedList = prevList + freshToAdd
+        viewModelScope.launch {
+            cloudRepo.syncBatchStudents(school.id, prevList, updatedList, deleteRemoved = false)
+                .onSuccess {
+                    recordStudentListDiff(school.id, prevList, updatedList, ChangeLogSource.BATCH_EDIT)
+                    val curYearLabel = selectedAcademicYear.value.ifBlank { settings.value.year }
+                    val skippedNote = if (skippedDuplicates > 0) " (${bn(skippedDuplicates.toString())} জন আগেই ছিলেন)" else ""
+                    showMessage("${bn(sourceYear)} থেকে ${bn(freshToAdd.size.toString())} জন শিক্ষার্থী ${bn(curYearLabel)}-এ আনা হয়েছে$skippedNote")
+                    onComplete(freshToAdd.size)
+                }
+                .onFailure { e ->
+                    showMessage(friendlyFirestoreErrorMessage(e))
+                    onComplete(0)
+                }
+        }
+    }
 }

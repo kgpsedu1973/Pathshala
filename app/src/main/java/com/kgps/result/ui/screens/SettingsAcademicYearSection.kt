@@ -19,21 +19,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -52,6 +51,9 @@ import androidx.compose.ui.window.DialogProperties
 import com.kgps.result.AcademicYearEngine
 import com.kgps.result.MultiYearWorkspaceState
 import com.kgps.result.bn
+import com.kgps.result.security.BiometricAvailability
+import com.kgps.result.security.BiometricResetAuthenticator
+import com.kgps.result.security.BiometricVerificationResult
 import com.kgps.result.ui.components.CompactOptionDropdown
 import com.kgps.result.ui.theme.AmberBg
 import com.kgps.result.ui.theme.AmberBorder
@@ -83,6 +85,9 @@ fun SettingsAcademicYearCard(
     onOpenSwitchYearSetup: () -> Unit,
     onOpenPromotionWizard: () -> Unit
 ) {
+    val ctx = LocalContext.current
+    var accessAuthMessage by remember { mutableStateOf<String?>(null) }
+
     val activeYearLabel = remember(multiYearState.currentAcademicYear, viewedYear) {
         multiYearState.currentAcademicYear.ifBlank { viewedYear }.ifBlank { "২০২৬" }
     }
@@ -103,6 +108,43 @@ fun SettingsAcademicYearCard(
             .forEach { addUnique(it.year) }
         addUnique(viewedYear)
         ordered
+    }
+
+    val handleSelectYearWithGuard: (String) -> Unit = { targetYear ->
+        accessAuthMessage = null
+        if (AcademicYearEngine.isSameYear(targetYear, viewedYear)) {
+            // already viewing this year
+        } else if (AcademicYearEngine.isSameYear(targetYear, activeYearLabel)) {
+            onSelectAcademicYear(targetYear)
+        } else {
+            val avail = BiometricResetAuthenticator.checkFingerprintAvailability(ctx)
+            val hasFallback = BiometricResetAuthenticator.canUseDeviceCredentialFallback(ctx)
+            if (avail != BiometricAvailability.READY && !hasFallback) {
+                onSelectAcademicYear(targetYear)
+            } else {
+                val useFallback = avail != BiometricAvailability.READY && hasFallback
+                BiometricResetAuthenticator.authenticateWithFingerprint(
+                    context = ctx,
+                    titleBn = "${bn(targetYear)} শিক্ষাবর্ষে প্রবেশ",
+                    subtitleBn = "পূর্বের শিক্ষাবর্ষ দেখতে যাচাই করুন",
+                    warningDescriptionBn = "আর্কাইভ করা '${bn(targetYear)}' শিক্ষাবর্ষ দেখতে আপনার ফিঙ্গারপ্রিন্ট দিন।",
+                    useDeviceCredentialFallback = useFallback
+                ) { res ->
+                    when (res) {
+                        BiometricVerificationResult.Verified -> {
+                            accessAuthMessage = null
+                            onSelectAcademicYear(targetYear)
+                        }
+                        BiometricVerificationResult.Cancelled -> {
+                            accessAuthMessage = "ফিঙ্গারপ্রিন্ট বাতিল করা হয়েছে — '${bn(targetYear)}' খোলা হয়নি।"
+                        }
+                        is BiometricVerificationResult.FailedAttempt -> accessAuthMessage = res.messageBn
+                        is BiometricVerificationResult.Error -> accessAuthMessage = res.messageBn
+                        is BiometricVerificationResult.Unavailable -> accessAuthMessage = res.messageBn
+                    }
+                }
+            }
+        }
     }
 
     Surface(
@@ -135,7 +177,7 @@ fun SettingsAcademicYearCard(
                 )
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "শিক্ষাবর্ষ ব্যবস্থাপনা ও প্রমোশন",
+                        text = "শিক্ষাবর্ষ ব্যবস্থাপনা",
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (isViewingArchivedYear) AmberNotice else TealDark
@@ -180,28 +222,55 @@ fun SettingsAcademicYearCard(
                 }
             }
 
-            Text(
-                text = "পুরোনো শিক্ষাবর্ষ দেখতে নিচের বছরে ট্যাপ করুন (নিরাপত্তার জন্য আর্কাইভ বছর লকড থাকে)।",
-                fontSize = 10.5.sp,
-                color = SlateMuted
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Fingerprint,
+                    contentDescription = null,
+                    tint = if (isViewingArchivedYear) AmberNotice else TealDark,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = "নতুন শিক্ষাবর্ষ সম্পূর্ণ খালি তৈরি হবে। পূর্বের শিক্ষাবর্ষ দেখতে ফিঙ্গারপ্রিন্ট লাগবে।",
+                    fontSize = 10.5.sp,
+                    color = SlateMuted
+                )
+            }
 
             CompactOptionDropdown(
                 label = "দেখার শিক্ষাবর্ষ",
                 valueText = if (AcademicYearEngine.isSameYear(viewedYear, activeYearLabel)) {
                     "${bn(viewedYear)} (চলমান)"
                 } else {
-                    bn(viewedYear)
+                    "${bn(viewedYear)} (আর্কাইভ)"
                 },
                 options = availableYears,
                 isSelected = { AcademicYearEngine.isSameYear(it, viewedYear) },
                 optionLabel = { yr ->
-                    if (AcademicYearEngine.isSameYear(yr, activeYearLabel)) "${bn(yr)} (চলমান)" else bn(yr)
+                    if (AcademicYearEngine.isSameYear(yr, activeYearLabel)) "${bn(yr)} (চলমান)" else "🔒 ${bn(yr)} (আর্কাইভ)"
                 },
-                onSelect = onSelectAcademicYear,
+                onSelect = handleSelectYearWithGuard,
                 testTag = "settings_year_dropdown",
                 optionTestTag = { yr -> "settings_year_chip_${AcademicYearEngine.canonicalYearKey(yr)}" }
             )
+
+            accessAuthMessage?.let { msg ->
+                Surface(
+                    color = RoseBg,
+                    border = BorderStroke(1.dp, RoseDanger.copy(alpha = 0.4f)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = msg,
+                        fontSize = 11.sp,
+                        color = RoseDanger,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    )
+                }
+            }
 
             if (isViewingArchivedYear) {
                 Row(
@@ -252,36 +321,18 @@ fun SettingsAcademicYearCard(
                     }
                 }
             } else if (isAdmin) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                Button(
+                    onClick = onOpenSwitchYearSetup,
+                    colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("settings_switch_archive_year_btn")
                 ) {
-                    OutlinedButton(
-                        onClick = onOpenSwitchYearSetup,
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.55f)),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("settings_switch_archive_year_btn")
-                    ) {
-                        Icon(Icons.Rounded.Archive, contentDescription = null, tint = TealDark, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.size(4.dp))
-                        Text("বছর পরিবর্তন", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = TealDark)
-                    }
-                    Button(
-                        onClick = onOpenPromotionWizard,
-                        colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
-                        shape = RoundedCornerShape(50),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("settings_open_promotion_wizard_btn")
-                    ) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.size(4.dp))
-                        Text("১-ক্লিক প্রমোশন", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                    }
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text("নতুন শিক্ষাবর্ষ তৈরি করুন", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -298,8 +349,10 @@ fun SwitchActiveAcademicYearSetupDialog(
     var targetYearInput by remember(sourceActiveYear) {
         mutableStateOf(AcademicYearEngine.suggestNextAcademicYear(sourceActiveYear))
     }
-    var carryStudentsChecked by remember { mutableStateOf(false) }
     val isSameAsCurrent = AcademicYearEngine.isSameYear(targetYearInput, sourceActiveYear)
+    val alreadyExists = remember(targetYearInput, multiYearState.sessions, sourceActiveYear) {
+        !isSameAsCurrent && multiYearState.sessions.any { AcademicYearEngine.isSameYear(it.year, targetYearInput) }
+    }
     val canProceedSwitch = targetYearInput.trim().isNotBlank() && !isSameAsCurrent
     val otherExistingYears = remember(multiYearState.sessions, sourceActiveYear) {
         multiYearState.sessions
@@ -315,7 +368,7 @@ fun SwitchActiveAcademicYearSetupDialog(
             .widthIn(max = 760.dp),
         title = {
             Text(
-                "সক্রিয় শিক্ষাবর্ষ পরিবর্তন ও আর্কাইভ",
+                "নতুন খালি শিক্ষাবর্ষ তৈরি",
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.5.sp
             )
@@ -326,7 +379,7 @@ fun SwitchActiveAcademicYearSetupDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "বর্তমান শিক্ষাবর্ষ (${bn(sourceActiveYear)}) আর্কাইভ করে নতুন কোন শিক্ষাবর্ষ সক্রিয় করতে চান তা লিখুন বা নির্বাচন করুন:",
+                    text = "বর্তমান শিক্ষাবর্ষ (${bn(sourceActiveYear)}) নিরাপদে আর্কাইভ করে নতুন কোন শিক্ষাবর্ষ চালু করতে চান তা লিখুন বা বেছে নিন:",
                     fontSize = 12.sp,
                     color = SlateText
                 )
@@ -345,7 +398,7 @@ fun SwitchActiveAcademicYearSetupDialog(
                 ChromeTextField(
                     value = targetYearInput,
                     onValueChange = { targetYearInput = it },
-                    label = { Text("নতুন সক্রিয় শিক্ষাবর্ষ (যেমন: ২০২৭)") },
+                    label = { Text("নতুন শিক্ষাবর্ষ (যেমন: ২০২৭)") },
                     singleLine = true,
                     isError = isSameAsCurrent || targetYearInput.isBlank(),
                     supportingText = if (isSameAsCurrent) {
@@ -356,42 +409,42 @@ fun SwitchActiveAcademicYearSetupDialog(
                         .testTag("settings_switch_target_year_input")
                 )
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = null,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { carryStudentsChecked = !carryStudentsChecked }
+                    color = TealSoft,
+                    border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.28f)),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier.padding(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Checkbox(
-                            checked = carryStudentsChecked,
-                            onCheckedChange = { carryStudentsChecked = it }
+                        Text(
+                            text = if (alreadyExists) {
+                                "আগের সংরক্ষিত '${bn(targetYearInput.trim())}' খাতাটি আবার সক্রিয় হবে।"
+                            } else {
+                                "সম্পূর্ণ খালি নতুন খাতা তৈরি হবে"
+                            },
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TealDark
                         )
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "বর্তমান শিক্ষার্থী তালিকা সাথে নিন",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = SlateText
-                            )
-                            Text(
-                                "শ্রেণি ও রোল অপরিবর্তিত থাকবে, তবে নম্বর/উপস্থিতি পরিষ্কার থাকবে (শ্রেণি উন্নীতের জন্য ১-ক্লিক প্রমোশন ব্যবহার করুন)।",
-                                fontSize = 10.5.sp,
-                                color = SlateMuted
-                            )
-                        }
+                        Text(
+                            text = if (alreadyExists) {
+                                "• বর্তমান '${bn(sourceActiveYear)}' নিরাপদে আর্কাইভ থাকবে এবং দেখতে ফিঙ্গারপ্রিন্ট লাগবে।"
+                            } else {
+                                "• কোনো শিক্ষার্থী, নম্বর বা রেজাল্ট অটো-কপি হবে না।\n• পরে শিক্ষার্থী ট্যাবের 'পূর্বের বছর থেকে আনুন' বাটন দিয়ে প্রমোশন বা রিপিটার হিসেবে আলাদা আলাদা আনতে পারবেন।\n• '${bn(sourceActiveYear)}' আর্কাইভ থাকবে এবং দেখতে ফিঙ্গারপ্রিন্ট লাগবে।"
+                            },
+                            fontSize = 11.sp,
+                            color = SlateText,
+                            lineHeight = 16.sp
+                        )
                     }
                 }
             }
         },
         confirmButton = {
             Button(
-                onClick = { onProceedToConfirmArchive(targetYearInput.trim(), carryStudentsChecked) },
+                onClick = { onProceedToConfirmArchive(targetYearInput.trim(), false) },
                 enabled = canProceedSwitch,
                 colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
                 modifier = Modifier
