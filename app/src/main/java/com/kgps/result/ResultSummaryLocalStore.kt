@@ -12,6 +12,7 @@ import java.io.FileOutputStream
 object ResultSummaryLocalStore {
     private const val PREFS_NAME = "kgps_result_summary_prefs"
     private const val KEY_CONFIG_JSON = "config_json"
+    private const val KEY_UPDATED_AT_MS = "updated_at_ms"
     private const val CUSTOM_SEAL_FILE = "result_summary_school_seal.png"
     private const val MAX_SEAL_BYTES = 1_500_000L
 
@@ -283,6 +284,7 @@ object ResultSummaryLocalStore {
         ctx.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_CONFIG_JSON, obj.toString())
+            .putLong(KEY_UPDATED_AT_MS, System.currentTimeMillis())
             .apply()
     }
 
@@ -290,6 +292,7 @@ object ResultSummaryLocalStore {
         ctx.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .remove(KEY_CONFIG_JSON)
+            .putLong(KEY_UPDATED_AT_MS, System.currentTimeMillis())
             .apply()
     }
 
@@ -333,6 +336,70 @@ object ResultSummaryLocalStore {
             val f = customSealFile(ctx)
             if (f.exists()) f.delete()
         }
+    }
+
+    fun exportSealAssetJson(ctx: Context): JSONObject? {
+        val f = customSealFile(ctx)
+        if (!f.exists() || f.length() !in 1L..MAX_SEAL_BYTES) return null
+        return runCatching {
+            val b64 = FirestoreNativeCodec.encodeBase64(f.readBytes())
+            if (b64.isBlank()) return@runCatching null
+            JSONObject().apply {
+                put("schemaVersion", 1)
+                put("customSealPngBase64", b64)
+            }
+        }.getOrNull()
+    }
+
+    fun importSealAssetJson(ctx: Context, obj: JSONObject?): Boolean {
+        if (obj == null) return false
+        val b64 = obj.optString("customSealPngBase64", "").trim()
+        if (b64.isEmpty()) return false
+        return runCatching {
+            val bytes = FirestoreNativeCodec.decodeBase64(b64) ?: return@runCatching false
+            if (bytes.isEmpty() || bytes.size.toLong() > MAX_SEAL_BYTES) return@runCatching false
+            val target = customSealFile(ctx)
+            target.writeBytes(bytes)
+            true
+        }.getOrDefault(false)
+    }
+
+    fun exportBackupJson(ctx: Context, includeSealBase64: Boolean = true): JSONObject {
+        val prefs = ctx.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_CONFIG_JSON, null)
+        return JSONObject().apply {
+            put("schemaVersion", 1)
+            put("updatedAtMs", prefs.getLong(KEY_UPDATED_AT_MS, 0L))
+            if (!raw.isNullOrBlank()) {
+                runCatching { put("config", JSONObject(raw)) }
+            }
+            if (includeSealBase64) {
+                exportSealAssetJson(ctx)?.optString("customSealPngBase64")?.takeIf { it.isNotBlank() }?.let {
+                    put("customSealPngBase64", it)
+                }
+            }
+        }
+    }
+
+    fun restoreFromBackupJson(ctx: Context, obj: JSONObject?, onlyIfNewer: Boolean = false): Boolean {
+        if (obj == null) return false
+        val prefs = ctx.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val localUpdated = prefs.getLong(KEY_UPDATED_AT_MS, 0L)
+        val remoteUpdated = obj.optLong("updatedAtMs", 0L)
+        if (onlyIfNewer && localUpdated > 0L && remoteUpdated in 1L until localUpdated) return false
+
+        var changed = false
+        obj.optJSONObject("config")?.let { cfg ->
+            prefs.edit()
+                .putString(KEY_CONFIG_JSON, cfg.toString())
+                .putLong(KEY_UPDATED_AT_MS, if (remoteUpdated > 0L) remoteUpdated else System.currentTimeMillis())
+                .apply()
+            changed = true
+        }
+        if (obj.has("customSealPngBase64")) {
+            if (importSealAssetJson(ctx, obj)) changed = true
+        }
+        return changed
     }
 
     private inline fun <reified T : Enum<T>> parseEnum(raw: String?, fallback: T): T {

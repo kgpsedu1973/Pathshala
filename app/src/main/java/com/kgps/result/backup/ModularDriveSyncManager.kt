@@ -2,6 +2,7 @@ package com.kgps.result.backup
 
 import android.content.Context
 import com.kgps.result.AcademicYearSession
+import com.kgps.result.ActivityChangeLogStore
 import com.kgps.result.AdmitCardLocalStore
 import com.kgps.result.AttendanceLocalStore
 import com.kgps.result.BlankSheetLocalStore
@@ -15,16 +16,21 @@ import com.kgps.result.DEFAULT_FISCAL_YEAR_START_MONTH
 import com.kgps.result.DEFAULT_SETTINGS
 import com.kgps.result.DEFAULT_UPAZILA
 import com.kgps.result.DashboardToolUsageStore
+import com.kgps.result.LedgerLocalStore
 import com.kgps.result.LocalDataChangeBus
 import com.kgps.result.MonthlyReturnLocalStore
 import com.kgps.result.MonthlyReturnReport
 import com.kgps.result.Repo
 import com.kgps.result.ReportBackupPrefs
 import com.kgps.result.ResultEvaluationRules
+import com.kgps.result.ResultSummaryLocalStore
 import com.kgps.result.SeatPlanLocalStore
 import com.kgps.result.Settings
 import com.kgps.result.SignatureHubStore
 import com.kgps.result.Student
+import com.kgps.result.StudentIdPrefsStore
+import com.kgps.result.TabulationLocalStore
+import com.kgps.result.TemplateMakerLocalStore
 import com.kgps.result.TestimonialLocalStore
 import com.kgps.result.activeClassIds
 import com.kgps.result.cloud.SheetTemplateCache
@@ -32,6 +38,8 @@ import com.kgps.result.cloud.SheetTemplateJson
 import com.kgps.result.decodePdfFontPair
 import com.kgps.result.defaultShortClassLabel
 import com.kgps.result.fiscalYearKey
+import com.kgps.result.photo.PassportCustomBgStore
+import com.kgps.result.ui.components.BatchPrintConfigStore
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
@@ -112,10 +120,18 @@ object ModularDriveSyncManager {
     const val CHUNK_TOOL_CUSTOM_FORMS = "tool_custom_forms.json"
     const val CHUNK_TOOL_CHILD_SURVEY = "tool_child_survey.json"
     const val CHUNK_TOOL_ATTENDANCE = "tool_attendance.json"
+    const val CHUNK_TOOL_TABULATION = "tool_tabulation.json"
+    const val CHUNK_TOOL_RESULT_SUMMARY = "tool_result_summary.json"
+    const val CHUNK_TOOL_TEMPLATE_MAKER = "tool_template_maker.json"
+    const val CHUNK_TOOL_BATCH_PRINT = "tool_batch_print.json"
+    const val CHUNK_TOOL_PERSONAL_LEDGER = "tool_personal_ledger.json"
+    const val CHUNK_TOOL_CHANGE_LOG = "tool_change_log.json"
     const val CHUNK_TOOL_PREFS = "tool_prefs.json"
     const val CHUNK_ASSET_SIGNATURE = "asset_signature.json"
     const val CHUNK_ASSET_CUSTOM_LOGOS = "asset_custom_logos.json"
     const val CHUNK_ASSET_SIGNATURES_HUB = "asset_signatures_hub.json"
+    const val CHUNK_ASSET_RESULT_SUMMARY_SEAL = "asset_result_summary_seal.json"
+    const val CHUNK_ASSET_TEMPLATE_LOGOS = "asset_template_logos.json"
 
     private const val PREFS_HASHES_PREFIX = "rm_modular_sync_hashes_"
 
@@ -431,6 +447,8 @@ object ModularDriveSyncManager {
             put("reportPrefs", rpJson)
             put("appUiPrefs", Repo.exportAppUiPrefsJson(ctx))
             put("toolUsage", DashboardToolUsageStore.exportAllJson(ctx))
+            put("studentIdPrefs", StudentIdPrefsStore.exportBackupJson(ctx))
+            put("passportPrefs", PassportCustomBgStore.exportBackupJson(ctx))
             put("sheetTemplates", JSONArray().apply {
                 sheetTemplates.distinctBy { it.templateId.trim().uppercase() }.forEach { tmpl ->
                     put(SheetTemplateJson.serialize(tmpl))
@@ -467,7 +485,9 @@ object ModularDriveSyncManager {
         reportPrefs: ReportBackupPrefs = Repo.loadReportBackupPrefs(ctx),
         sheetTemplates: List<BlankSheetQrMeta> = SheetTemplateCache(ctx).getAll(),
         currentAcademicYear: String = settings.year,
-        academicSessions: List<AcademicYearSession> = emptyList()
+        academicSessions: List<AcademicYearSession> = emptyList(),
+        ownerId: String = "",
+        schoolId: String = ""
     ): List<ModularChunkPayload> {
         val nowMs = System.currentTimeMillis()
         val list = mutableListOf<ModularChunkPayload>()
@@ -541,13 +561,47 @@ object ModularDriveSyncManager {
             nowMs
         )
         list += makeChunk(
+            CHUNK_TOOL_TABULATION,
+            "tool_tabulation",
+            TabulationLocalStore.exportBackupJson(ctx).toString(),
+            nowMs
+        )
+        list += makeChunk(
+            CHUNK_TOOL_RESULT_SUMMARY,
+            "tool_result_summary",
+            ResultSummaryLocalStore.exportBackupJson(ctx, includeSealBase64 = false).toString(),
+            nowMs
+        )
+        list += makeChunk(
+            CHUNK_TOOL_TEMPLATE_MAKER,
+            "tool_template_maker",
+            TemplateMakerLocalStore.exportBackupJson(ctx, includeLogosBase64 = false).toString(),
+            nowMs
+        )
+        list += makeChunk(
+            CHUNK_TOOL_BATCH_PRINT,
+            "tool_batch_print",
+            BatchPrintConfigStore.exportBackupJson(ctx).toString(),
+            nowMs
+        )
+        if (ownerId.isNotBlank()) {
+            LedgerLocalStore.exportBackupJson(ctx, ownerId)?.let { ledgerObj ->
+                list += makeChunk(CHUNK_TOOL_PERSONAL_LEDGER, "tool_personal_ledger", ledgerObj.toString(), nowMs)
+            }
+        }
+        if (schoolId.isNotBlank()) {
+            ActivityChangeLogStore.exportBackupJson(ctx, schoolId)?.let { logObj ->
+                list += makeChunk(CHUNK_TOOL_CHANGE_LOG, "tool_change_log", logObj.toString(), nowMs)
+            }
+        }
+        list += makeChunk(
             CHUNK_TOOL_PREFS,
             "tool_prefs",
             buildToolPrefsJson(ctx, reportPrefs, sheetTemplates),
             nowMs
         )
 
-        // 5. Binary assets ONLY if user actually added custom signature, testimonial logos, or hub signatures
+        // 5. Binary assets ONLY if user actually added custom signature, testimonial logos, hub signatures, summary seal, or template logos
         AdmitCardLocalStore.exportSignatureAssetJson(ctx)?.let { sigObj ->
             list += makeChunk(CHUNK_ASSET_SIGNATURE, "asset_signature", sigObj.toString(), nowMs)
         }
@@ -556,6 +610,12 @@ object ModularDriveSyncManager {
         }
         SignatureHubStore.exportModularAssetsJson(ctx)?.let { hubObj ->
             list += makeChunk(CHUNK_ASSET_SIGNATURES_HUB, "asset_signatures_hub", hubObj.toString(), nowMs)
+        }
+        ResultSummaryLocalStore.exportSealAssetJson(ctx)?.let { sealObj ->
+            list += makeChunk(CHUNK_ASSET_RESULT_SUMMARY_SEAL, "asset_result_summary_seal", sealObj.toString(), nowMs)
+        }
+        TemplateMakerLocalStore.exportLogosAssetJson(ctx)?.let { tmplLogosObj ->
+            list += makeChunk(CHUNK_ASSET_TEMPLATE_LOGOS, "asset_template_logos", tmplLogosObj.toString(), nowMs)
         }
 
         return list
@@ -661,7 +721,8 @@ object ModularDriveSyncManager {
         reportPrefs: ReportBackupPrefs = Repo.loadReportBackupPrefs(ctx),
         sheetTemplates: List<BlankSheetQrMeta> = SheetTemplateCache(ctx).getAll(),
         currentAcademicYear: String = settings.year,
-        academicSessions: List<AcademicYearSession> = emptyList()
+        academicSessions: List<AcademicYearSession> = emptyList(),
+        schoolId: String = ""
     ): Boolean {
         val localHashes = loadSyncedHashes(ctx, userId)
         if (localHashes[MANIFEST_FILE].isNullOrBlank()) return true
@@ -672,7 +733,9 @@ object ModularDriveSyncManager {
             reportPrefs = reportPrefs,
             sheetTemplates = sheetTemplates,
             currentAcademicYear = currentAcademicYear,
-            academicSessions = academicSessions
+            academicSessions = academicSessions,
+            ownerId = userId,
+            schoolId = schoolId
         )
         if (payloads.isEmpty()) return false
         return payloads.any { localHashes[it.fileName] != it.hash }
@@ -689,7 +752,8 @@ object ModularDriveSyncManager {
         sheetTemplates: List<BlankSheetQrMeta> = SheetTemplateCache(ctx).getAll(),
         forceAll: Boolean = false,
         currentAcademicYear: String = settings.year,
-        academicSessions: List<AcademicYearSession> = emptyList()
+        academicSessions: List<AcademicYearSession> = emptyList(),
+        schoolId: String = ""
     ): Result<ModularSyncOutcome> = runCatching {
         val payloads = buildAllLocalChunks(
             ctx = ctx,
@@ -698,7 +762,9 @@ object ModularDriveSyncManager {
             reportPrefs = reportPrefs,
             sheetTemplates = sheetTemplates,
             currentAcademicYear = currentAcademicYear,
-            academicSessions = academicSessions
+            academicSessions = academicSessions,
+            ownerId = userId,
+            schoolId = schoolId
         )
         val localHashes = loadSyncedHashes(ctx, userId).toMutableMap()
         if (!forceAll &&
@@ -843,7 +909,8 @@ object ModularDriveSyncManager {
         ctx: Context,
         userId: String,
         accessToken: String,
-        folderNameOverride: String? = null
+        folderNameOverride: String? = null,
+        schoolId: String = ""
     ): Result<RestoredSchoolSnapshot> = runCatching {
         val targetFolder = folderNameOverride?.takeIf { it.isNotBlank() }
             ?: GoogleDriveBackupClient.BACKUP_FOLDER_NAME
@@ -863,7 +930,7 @@ object ModularDriveSyncManager {
             val manifestRaw = syncFiles.firstOrNull { it.name == MANIFEST_FILE }?.let { mf ->
                 GoogleDriveBackupClient.downloadBackupJson(accessToken, mf.id).getOrNull()
             }
-            val restored = applyModularChunksToLocal(ctx, userId, contentByName, manifestRaw)
+            val restored = applyModularChunksToLocal(ctx, userId, contentByName, manifestRaw, schoolId = schoolId)
             return@runCatching restored
         }
 
@@ -877,7 +944,13 @@ object ModularDriveSyncManager {
         val jsonText = GoogleDriveBackupClient.downloadBackupJson(accessToken, targetFull.id).getOrThrow()
         val bundle = Repo.fromBackupJson(jsonText)
         LocalDataChangeBus.runWithoutEmitting {
-            Repo.restoreExtraBackupSections(ctx, bundle, replaceToolUsage = true)
+            Repo.restoreExtraBackupSections(
+                ctx = ctx,
+                bundle = bundle,
+                replaceToolUsage = true,
+                ownerId = userId,
+                schoolId = schoolId
+            )
             if (bundle.sheetTemplates.isNotEmpty()) {
                 SheetTemplateCache(ctx).putAll(bundle.sheetTemplates)
             }
@@ -897,7 +970,8 @@ object ModularDriveSyncManager {
         ctx: Context,
         userId: String,
         contentByName: Map<String, String>,
-        manifestRaw: String? = null
+        manifestRaw: String? = null,
+        schoolId: String = ""
     ): RestoredSchoolSnapshot {
         val settings = contentByName[CHUNK_SCHOOL_PROFILE]?.let { raw ->
             runCatching { parseSchoolProfileJson(raw) }.getOrNull()
@@ -955,6 +1029,28 @@ object ModularDriveSyncManager {
             contentByName[CHUNK_TOOL_ATTENDANCE]?.let { raw ->
                 runCatching { AttendanceLocalStore.restoreFromBackupJson(ctx, JSONObject(raw), onlyIfNewer = false) }
             }
+            contentByName[CHUNK_TOOL_TABULATION]?.let { raw ->
+                runCatching { TabulationLocalStore.restoreFromBackupJson(ctx, JSONObject(raw), onlyIfNewer = false) }
+            }
+            contentByName[CHUNK_TOOL_RESULT_SUMMARY]?.let { raw ->
+                runCatching { ResultSummaryLocalStore.restoreFromBackupJson(ctx, JSONObject(raw), onlyIfNewer = false) }
+            }
+            contentByName[CHUNK_TOOL_TEMPLATE_MAKER]?.let { raw ->
+                runCatching { TemplateMakerLocalStore.restoreFromBackupJson(ctx, JSONObject(raw)) }
+            }
+            contentByName[CHUNK_TOOL_BATCH_PRINT]?.let { raw ->
+                runCatching { BatchPrintConfigStore.restoreFromBackupJson(ctx, JSONObject(raw)) }
+            }
+            if (userId.isNotBlank()) {
+                contentByName[CHUNK_TOOL_PERSONAL_LEDGER]?.let { raw ->
+                    runCatching { LedgerLocalStore.restoreFromBackupJson(ctx, userId, JSONObject(raw), onlyIfNewer = false) }
+                }
+            }
+            if (schoolId.isNotBlank()) {
+                contentByName[CHUNK_TOOL_CHANGE_LOG]?.let { raw ->
+                    runCatching { ActivityChangeLogStore.restoreFromBackupJson(ctx, schoolId, JSONObject(raw)) }
+                }
+            }
             contentByName[CHUNK_TOOL_PREFS]?.let { raw ->
                 runCatching {
                     val obj = JSONObject(raw)
@@ -966,6 +1062,12 @@ object ModularDriveSyncManager {
                     }
                     obj.optJSONObject("toolUsage")?.let { usageObj ->
                         DashboardToolUsageStore.importAllJson(ctx, usageObj, replaceExisting = false)
+                    }
+                    obj.optJSONObject("studentIdPrefs")?.let { idObj ->
+                        StudentIdPrefsStore.restoreFromBackupJson(ctx, idObj)
+                    }
+                    obj.optJSONObject("passportPrefs")?.let { ppObj ->
+                        PassportCustomBgStore.restoreFromBackupJson(ctx, ppObj)
                     }
                     obj.optJSONArray("sheetTemplates")?.let { arr ->
                         for (i in 0 until arr.length()) {
@@ -986,6 +1088,12 @@ object ModularDriveSyncManager {
             }
             contentByName[CHUNK_ASSET_SIGNATURES_HUB]?.let { raw ->
                 runCatching { SignatureHubStore.importHubJson(ctx, JSONObject(raw), onlyIfNewer = false) }
+            }
+            contentByName[CHUNK_ASSET_RESULT_SUMMARY_SEAL]?.let { raw ->
+                runCatching { ResultSummaryLocalStore.importSealAssetJson(ctx, JSONObject(raw)) }
+            }
+            contentByName[CHUNK_ASSET_TEMPLATE_LOGOS]?.let { raw ->
+                runCatching { TemplateMakerLocalStore.importLogosAssetJson(ctx, JSONObject(raw)) }
             }
         }
 

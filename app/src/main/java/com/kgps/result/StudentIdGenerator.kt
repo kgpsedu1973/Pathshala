@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONObject
 
 const val X_KEY_BRN = "BRN"
 const val X_KEY_STUDENT_CODE = "STU_ID"
@@ -150,5 +151,24 @@ object StudentIdPrefsStore {
                 .putBoolean(KEY_USE_BANGLA, cleaned.useBanglaDigits)
                 .apply()
         }
+    }
+
+    fun exportBackupJson(context: Context): JSONObject {
+        val current = load(context)
+        return JSONObject().apply {
+            put("pattern", current.pattern)
+            put("useBanglaDigits", current.useBanglaDigits)
+        }
+    }
+
+    fun restoreFromBackupJson(context: Context, obj: JSONObject?) {
+        if (obj == null) return
+        val pattern = obj.optString("pattern", StudentIdGenerator.DEFAULT_PATTERN)
+        val useBangla = if (obj.has("useBanglaDigits")) {
+            obj.optBoolean("useBanglaDigits", true)
+        } else {
+            load(context).useBanglaDigits
+        }
+        update(context, StudentIdConfig(pattern = pattern, useBanglaDigits = useBangla))
     }
 }

@@ -4,6 +4,8 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.roundToInt
 
 /**
@@ -156,6 +158,37 @@ object PassportCustomBgStore {
         }.let { if (it < 0f) it + 360f else it }
         val s = if (maxC < 1e-5f) 0f else delta / maxC
         return Triple(h, s, maxC)
+    }
+
+    fun exportBackupJson(context: Context): JSONObject {
+        val colors = load(context)
+        val size = PassportPhotoPrefsStore.load(context)
+        return JSONObject().apply {
+            put("savedColors", JSONArray().apply {
+                colors.forEach { put(formatHexColor(it)) }
+            })
+            put("photoSizeId", size.id)
+        }
+    }
+
+    fun restoreFromBackupJson(context: Context, obj: JSONObject?) {
+        if (obj == null) return
+        val arr = obj.optJSONArray("savedColors")
+        if (arr != null) {
+            val parsed = buildList {
+                for (i in 0 until arr.length()) {
+                    val hex = arr.optString(i, "").trim()
+                    if (hex.isNotEmpty()) {
+                        parseHexColor(hex)?.let { add(it) }
+                    }
+                }
+            }.distinct().take(MAX_SAVED_COLORS)
+            persist(context, parsed)
+        }
+        val sizeId = obj.optString("photoSizeId", "").trim()
+        if (sizeId.isNotEmpty()) {
+            PassportPhotoPrefsStore.setSize(context, PassportPhotoSize.fromId(sizeId))
+        }
     }
 }
 

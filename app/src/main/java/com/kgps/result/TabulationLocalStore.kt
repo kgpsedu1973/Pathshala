@@ -135,4 +135,30 @@ object TabulationLocalStore {
             .putLong(KEY_UPDATED_AT_MS, System.currentTimeMillis())
             .apply()
     }
+
+    fun exportBackupJson(ctx: Context): JSONObject {
+        val prefs = ctx.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(CONFIG_KEY, null)
+        return JSONObject().apply {
+            put("schemaVersion", 1)
+            put("updatedAtMs", prefs.getLong(KEY_UPDATED_AT_MS, 0L))
+            if (!raw.isNullOrBlank()) {
+                runCatching { put("config", JSONObject(raw)) }
+            }
+        }
+    }
+
+    fun restoreFromBackupJson(ctx: Context, obj: JSONObject?, onlyIfNewer: Boolean = false): Boolean {
+        if (obj == null) return false
+        val cfgObj = obj.optJSONObject("config") ?: return false
+        val prefs = ctx.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val localUpdated = prefs.getLong(KEY_UPDATED_AT_MS, 0L)
+        val remoteUpdated = obj.optLong("updatedAtMs", 0L)
+        if (onlyIfNewer && localUpdated > 0L && remoteUpdated in 1L until localUpdated) return false
+        prefs.edit()
+            .putString(CONFIG_KEY, cfgObj.toString())
+            .putLong(KEY_UPDATED_AT_MS, if (remoteUpdated > 0L) remoteUpdated else System.currentTimeMillis())
+            .apply()
+        return true
+    }
 }

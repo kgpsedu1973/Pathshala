@@ -148,4 +148,59 @@ object LedgerLocalStore {
             importBookBackupJson(raw)?.let { listOf(it) to emptyList() }
         }
     }.getOrNull()
+
+    private fun writeRawDatabase(ctx: Context, ownerId: String, db: LedgerDatabase) {
+        val encoded = db.toJsonObject().toString()
+        val file = dbFile(ctx, ownerId)
+        val tmp = File(file.parentFile, "${file.name}.tmp")
+        tmp.writeText(encoded, Charsets.UTF_8)
+        if (!tmp.renameTo(file)) {
+            file.writeText(encoded, Charsets.UTF_8)
+            runCatching { tmp.delete() }
+        }
+    }
+
+    /**
+     * Exports the personal ledger JSON strictly for [ownerId].
+     * Receipt binary JPEG files are intentionally excluded from JSON backups.
+     */
+    fun exportBackupJson(ctx: Context, ownerId: String): JSONObject? {
+        if (ownerId.isBlank()) return null
+        val db = load(ctx, ownerId)
+        val lockEnabled = isAppLockEnabled(ctx, ownerId)
+        if (db.books.isEmpty() && db.staffMembers.isEmpty() && db.updatedAtMs <= 0L && !lockEnabled) {
+            return null
+        }
+        return JSONObject().apply {
+            put("type", "kgps_personal_ledger_full_v2")
+            put("updatedAtMs", db.updatedAtMs)
+            put("appLockEnabled", lockEnabled)
+            put("database", db.toJsonObject())
+        }
+    }
+
+    fun restoreFromBackupJson(
+        ctx: Context,
+        ownerId: String,
+        obj: JSONObject?,
+        onlyIfNewer: Boolean = false
+    ) {
+        if (ownerId.isBlank() || obj == null) return
+        val dbObj = obj.optJSONObject("database") ?: return
+        val incoming = runCatching { LedgerDatabase.fromJsonObject(dbObj) }.getOrNull() ?: return
+        val incomingUpdatedAt = maxOf(obj.optLong("updatedAtMs", 0L), incoming.updatedAtMs)
+        val local = load(ctx, ownerId)
+        if (onlyIfNewer && local.updatedAtMs > 0L && incomingUpdatedAt <= local.updatedAtMs) {
+            return
+        }
+        val toWrite = if (incoming.updatedAtMs == incomingUpdatedAt) {
+            incoming
+        } else {
+            incoming.copy(updatedAtMs = incomingUpdatedAt)
+        }
+        runCatching { writeRawDatabase(ctx, ownerId, toWrite) }
+        if (obj.has("appLockEnabled")) {
+            setAppLockEnabled(ctx, ownerId, obj.optBoolean("appLockEnabled", false))
+        }
+    }
 }

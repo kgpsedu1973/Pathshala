@@ -72,6 +72,14 @@ data class BackupBundle(
     val customFormsJson: String? = null,
     val childSurveyJson: String? = null,
     val attendanceJson: String? = null,
+    val tabulationJson: String? = null,
+    val resultSummaryJson: String? = null,
+    val templateMakerJson: String? = null,
+    val batchPrintJson: String? = null,
+    val studentIdPrefsJson: String? = null,
+    val passportPrefsJson: String? = null,
+    val personalLedgerJson: String? = null,
+    val changeLogJson: String? = null,
     val currentAcademicYear: String = "",
     val academicSessions: List<AcademicYearSession> = emptyList()
 )
@@ -225,6 +233,14 @@ object Repo {
         customFormsJson: String? = null,
         childSurveyJson: String? = null,
         attendanceJson: String? = null,
+        tabulationJson: String? = null,
+        resultSummaryJson: String? = null,
+        templateMakerJson: String? = null,
+        batchPrintJson: String? = null,
+        studentIdPrefsJson: String? = null,
+        passportPrefsJson: String? = null,
+        personalLedgerJson: String? = null,
+        changeLogJson: String? = null,
         currentAcademicYear: String = "",
         academicSessions: List<AcademicYearSession> = emptyList()
     ): String {
@@ -238,7 +254,15 @@ object Repo {
             signatureHubJson,
             customFormsJson,
             childSurveyJson,
-            attendanceJson
+            attendanceJson,
+            tabulationJson,
+            resultSummaryJson,
+            templateMakerJson,
+            batchPrintJson,
+            studentIdPrefsJson,
+            passportPrefsJson,
+            personalLedgerJson,
+            changeLogJson
         ).any { !it.isNullOrBlank() } || academicSessions.isNotEmpty()
         val o = settingsToJsonObject(st)
         o.put("version", if (hasV3Sections) 3 else 2)
@@ -290,6 +314,30 @@ object Repo {
         attendanceJson?.takeIf { it.isNotBlank() }?.let { raw ->
             runCatching { o.put("attendance", JSONObject(raw)) }
         }
+        tabulationJson?.takeIf { it.isNotBlank() }?.let { raw ->
+            runCatching { o.put("tabulation", JSONObject(raw)) }
+        }
+        resultSummaryJson?.takeIf { it.isNotBlank() }?.let { raw ->
+            runCatching { o.put("resultSummary", JSONObject(raw)) }
+        }
+        templateMakerJson?.takeIf { it.isNotBlank() }?.let { raw ->
+            runCatching { o.put("templateMaker", JSONObject(raw)) }
+        }
+        batchPrintJson?.takeIf { it.isNotBlank() }?.let { raw ->
+            runCatching { o.put("batchPrint", JSONObject(raw)) }
+        }
+        studentIdPrefsJson?.takeIf { it.isNotBlank() }?.let { raw ->
+            runCatching { o.put("studentIdPrefs", JSONObject(raw)) }
+        }
+        passportPrefsJson?.takeIf { it.isNotBlank() }?.let { raw ->
+            runCatching { o.put("passportPrefs", JSONObject(raw)) }
+        }
+        personalLedgerJson?.takeIf { it.isNotBlank() }?.let { raw ->
+            runCatching { o.put("personalLedger", JSONObject(raw)) }
+        }
+        changeLogJson?.takeIf { it.isNotBlank() }?.let { raw ->
+            runCatching { o.put("changeLog", JSONObject(raw)) }
+        }
         val a = JSONArray()
         list.forEach { s -> a.put(studentToJsonObject(s)) }
         o.put("students", a)
@@ -305,7 +353,9 @@ object Repo {
         sheetTemplates: List<BlankSheetQrMeta> = emptyList(),
         includeBinaryAssets: Boolean = true,
         currentAcademicYear: String = "",
-        academicSessions: List<AcademicYearSession> = emptyList()
+        academicSessions: List<AcademicYearSession> = emptyList(),
+        ownerId: String = "",
+        schoolId: String = ""
     ): String {
         val monthlyJson = runCatching { MonthlyReturnLocalStore.exportBackupJson(ctx).toString() }.getOrNull()
         val admitJson = runCatching { AdmitCardLocalStore.exportAllJson(ctx, includeSignatureBase64 = includeBinaryAssets).toString() }.getOrNull()
@@ -316,6 +366,18 @@ object Repo {
         val customFormsJson = runCatching { CustomFormLocalStore.exportBackupJson(ctx).toString() }.getOrNull()
         val childSurveyJson = runCatching { ChildSurveyLocalStore.exportBackupJson(ctx).toString() }.getOrNull()
         val attendanceJson = runCatching { AttendanceLocalStore.exportBackupJson(ctx).toString() }.getOrNull()
+        val tabulationJson = runCatching { TabulationLocalStore.exportBackupJson(ctx).toString() }.getOrNull()
+        val resultSummaryJson = runCatching { ResultSummaryLocalStore.exportBackupJson(ctx, includeSealBase64 = includeBinaryAssets).toString() }.getOrNull()
+        val templateMakerJson = runCatching { TemplateMakerLocalStore.exportBackupJson(ctx, includeLogosBase64 = includeBinaryAssets).toString() }.getOrNull()
+        val batchPrintJson = runCatching { com.kgps.result.ui.components.BatchPrintConfigStore.exportBackupJson(ctx).toString() }.getOrNull()
+        val studentIdPrefsJson = runCatching { StudentIdPrefsStore.exportBackupJson(ctx).toString() }.getOrNull()
+        val passportPrefsJson = runCatching { com.kgps.result.photo.PassportCustomBgStore.exportBackupJson(ctx).toString() }.getOrNull()
+        val personalLedgerJson = ownerId.takeIf { it.isNotBlank() }?.let { oid ->
+            runCatching { LedgerLocalStore.exportBackupJson(ctx, oid)?.toString() }.getOrNull()
+        }
+        val changeLogJson = schoolId.takeIf { it.isNotBlank() }?.let { sid ->
+            runCatching { ActivityChangeLogStore.exportBackupJson(ctx, sid)?.toString() }.getOrNull()
+        }
         val appPrefsJson = runCatching {
             JSONObject().apply {
                 val ui = exportAppUiPrefsJson(ctx)
@@ -342,6 +404,14 @@ object Repo {
             customFormsJson = customFormsJson,
             childSurveyJson = childSurveyJson,
             attendanceJson = attendanceJson,
+            tabulationJson = tabulationJson,
+            resultSummaryJson = resultSummaryJson,
+            templateMakerJson = templateMakerJson,
+            batchPrintJson = batchPrintJson,
+            studentIdPrefsJson = studentIdPrefsJson,
+            passportPrefsJson = passportPrefsJson,
+            personalLedgerJson = personalLedgerJson,
+            changeLogJson = changeLogJson,
             currentAcademicYear = currentAcademicYear,
             academicSessions = academicSessions
         )
@@ -414,6 +484,14 @@ object Repo {
             customFormsJson = o.optJSONObject("customForms")?.toString(),
             childSurveyJson = o.optJSONObject("childSurvey")?.toString(),
             attendanceJson = o.optJSONObject("attendance")?.toString(),
+            tabulationJson = o.optJSONObject("tabulation")?.toString(),
+            resultSummaryJson = o.optJSONObject("resultSummary")?.toString(),
+            templateMakerJson = o.optJSONObject("templateMaker")?.toString(),
+            batchPrintJson = o.optJSONObject("batchPrint")?.toString(),
+            studentIdPrefsJson = o.optJSONObject("studentIdPrefs")?.toString(),
+            passportPrefsJson = o.optJSONObject("passportPrefs")?.toString(),
+            personalLedgerJson = o.optJSONObject("personalLedger")?.toString(),
+            changeLogJson = o.optJSONObject("changeLog")?.toString(),
             currentAcademicYear = currentAcademicYear,
             academicSessions = academicSessions
         )
@@ -2160,7 +2238,13 @@ object Repo {
         return true
     }
 
-    fun restoreExtraBackupSections(ctx: Context, bundle: BackupBundle, replaceToolUsage: Boolean = true) {
+    fun restoreExtraBackupSections(
+        ctx: Context,
+        bundle: BackupBundle,
+        replaceToolUsage: Boolean = true,
+        ownerId: String = "",
+        schoolId: String = ""
+    ) {
         LocalDataChangeBus.runWithoutEmitting {
             bundle.reportPrefs?.let { rp ->
                 saveReportBackupPrefs(ctx, rp)
@@ -2200,6 +2284,34 @@ object Repo {
             }
             bundle.attendanceJson?.takeIf { it.isNotBlank() }?.let { raw ->
                 runCatching { AttendanceLocalStore.restoreFromBackupJson(ctx, JSONObject(raw), onlyIfNewer = false) }
+            }
+            bundle.tabulationJson?.takeIf { it.isNotBlank() }?.let { raw ->
+                runCatching { TabulationLocalStore.restoreFromBackupJson(ctx, JSONObject(raw), onlyIfNewer = false) }
+            }
+            bundle.resultSummaryJson?.takeIf { it.isNotBlank() }?.let { raw ->
+                runCatching { ResultSummaryLocalStore.restoreFromBackupJson(ctx, JSONObject(raw), onlyIfNewer = false) }
+            }
+            bundle.templateMakerJson?.takeIf { it.isNotBlank() }?.let { raw ->
+                runCatching { TemplateMakerLocalStore.restoreFromBackupJson(ctx, JSONObject(raw)) }
+            }
+            bundle.batchPrintJson?.takeIf { it.isNotBlank() }?.let { raw ->
+                runCatching { com.kgps.result.ui.components.BatchPrintConfigStore.restoreFromBackupJson(ctx, JSONObject(raw)) }
+            }
+            bundle.studentIdPrefsJson?.takeIf { it.isNotBlank() }?.let { raw ->
+                runCatching { StudentIdPrefsStore.restoreFromBackupJson(ctx, JSONObject(raw)) }
+            }
+            bundle.passportPrefsJson?.takeIf { it.isNotBlank() }?.let { raw ->
+                runCatching { com.kgps.result.photo.PassportCustomBgStore.restoreFromBackupJson(ctx, JSONObject(raw)) }
+            }
+            if (ownerId.isNotBlank()) {
+                bundle.personalLedgerJson?.takeIf { it.isNotBlank() }?.let { raw ->
+                    runCatching { LedgerLocalStore.restoreFromBackupJson(ctx, ownerId, JSONObject(raw), onlyIfNewer = false) }
+                }
+            }
+            if (schoolId.isNotBlank()) {
+                bundle.changeLogJson?.takeIf { it.isNotBlank() }?.let { raw ->
+                    runCatching { ActivityChangeLogStore.restoreFromBackupJson(ctx, schoolId, JSONObject(raw)) }
+                }
             }
         }
     }

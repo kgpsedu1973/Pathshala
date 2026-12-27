@@ -555,4 +555,47 @@ object ActivityChangeLogStore {
         }
         return out
     }
+
+    fun exportBackupJson(context: Context, schoolId: String): JSONObject? {
+        if (schoolId.isBlank()) return null
+        val entries = load(context, schoolId)
+        if (entries.isEmpty()) return null
+        return JSONObject().apply {
+            put("version", 1)
+            put("entries", JSONArray(encodeEntriesJson(entries)))
+        }
+    }
+
+    fun restoreFromBackupJson(context: Context, schoolId: String, obj: JSONObject?) {
+        if (schoolId.isBlank() || obj == null) return
+        val arr = obj.optJSONArray("entries") ?: return
+        val incoming = runCatching { decodeEntriesJson(arr.toString()) }.getOrDefault(emptyList())
+        if (incoming.isEmpty()) return
+        synchronized(fileLock) {
+            val byId = LinkedHashMap<String, ActivityChangeLogEntry>()
+            load(context, schoolId).forEach { e -> byId[e.id] = e }
+            incoming.forEach { inc ->
+                val normalized = if (inc.schoolId == schoolId) inc else inc.copy(schoolId = schoolId)
+                val existing = byId[inc.id]
+                if (existing == null) {
+                    byId[inc.id] = normalized
+                } else {
+                    val mergedRestoredAt = when {
+                        existing.restoredAtMs != null && normalized.restoredAtMs != null ->
+                            maxOf(existing.restoredAtMs, normalized.restoredAtMs)
+                        else -> existing.restoredAtMs ?: normalized.restoredAtMs
+                    }
+                    byId[inc.id] = if (normalized.timestampMs >= existing.timestampMs) {
+                        normalized.copy(restoredAtMs = mergedRestoredAt)
+                    } else {
+                        existing.copy(restoredAtMs = mergedRestoredAt)
+                    }
+                }
+            }
+            val merged = byId.values
+                .sortedByDescending { it.timestampMs }
+                .take(MAX_ENTRIES_PER_SCHOOL)
+            writeLocked(context, schoolId, merged)
+        }
+    }
 }

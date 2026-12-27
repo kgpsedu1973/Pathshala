@@ -1110,4 +1110,33 @@ object BatchPrintConfigStore {
             condition = cond
         )
     }
+
+    fun exportBackupJson(ctx: Context): JSONObject {
+        val prefs = ctx.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        return JSONObject().apply {
+            put("schemaVersion", 1)
+            prefs.getString(KEY_JSON, null)?.takeIf { it.isNotBlank() }?.let { raw ->
+                runCatching { put("savedState", JSONObject(raw)) }
+            }
+            prefs.getString(KEY_ARRANGEMENTS, null)?.takeIf { it.isNotBlank() }?.let { raw ->
+                runCatching { put("arrangements", JSONArray(raw)) }
+            }
+        }
+    }
+
+    fun restoreFromBackupJson(ctx: Context, obj: JSONObject?): Boolean {
+        if (obj == null) return false
+        val editor = ctx.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
+        var changed = false
+        obj.optJSONObject("savedState")?.let {
+            editor.putString(KEY_JSON, it.toString())
+            changed = true
+        }
+        obj.optJSONArray("arrangements")?.let {
+            editor.putString(KEY_ARRANGEMENTS, it.toString())
+            changed = true
+        }
+        if (changed) editor.apply()
+        return changed
+    }
 }

@@ -955,4 +955,95 @@ object TemplateMakerLocalStore {
             }
         }
     }
+
+    fun exportLogosAssetJson(ctx: Context): JSONObject? {
+        val dir = File(ctx.applicationContext.filesDir, LOGO_DIR_NAME)
+        if (!dir.exists() || !dir.isDirectory) return null
+        val files = dir.listFiles()?.filter { it.isFile && SAFE_LOGO_FILE_RE.matches(it.name) && it.length() in 1L..MAX_LOGO_BYTES }.orEmpty()
+        if (files.isEmpty()) return null
+        val logosObj = JSONObject()
+        files.take(24).forEach { f ->
+            runCatching {
+                val b64 = FirestoreNativeCodec.encodeBase64(f.readBytes())
+                if (b64.isNotBlank()) logosObj.put(f.name, b64)
+            }
+        }
+        if (logosObj.length() == 0) return null
+        return JSONObject().apply {
+            put("schemaVersion", 1)
+            put("logos", logosObj)
+        }
+    }
+
+    fun importLogosAssetJson(ctx: Context, obj: JSONObject?): Boolean {
+        val logosObj = obj?.optJSONObject("logos") ?: return false
+        var anyRestored = false
+        val keys = logosObj.keys()
+        while (keys.hasNext()) {
+            val fileName = keys.next().trim()
+            if (!SAFE_LOGO_FILE_RE.matches(fileName) || fileName.contains("..")) continue
+            val b64 = logosObj.optString(fileName, "").trim()
+            if (b64.isEmpty()) continue
+            runCatching {
+                val bytes = FirestoreNativeCodec.decodeBase64(b64) ?: return@runCatching
+                if (bytes.isEmpty() || bytes.size.toLong() > MAX_LOGO_BYTES) return@runCatching
+                File(logoDir(ctx), fileName).writeBytes(bytes)
+                anyRestored = true
+            }
+        }
+        return anyRestored
+    }
+
+    fun exportBackupJson(ctx: Context, includeLogosBase64: Boolean = true): JSONObject {
+        val prefs = ctx.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_TEMPLATES_JSON, null)
+        return JSONObject().apply {
+            put("schemaVersion", 1)
+            if (!raw.isNullOrBlank()) {
+                runCatching { put("templates", JSONArray(raw)) }
+            }
+            prefs.getString(KEY_ACTIVE_ID, null)?.takeIf { it.isNotBlank() }?.let {
+                put("activeTemplateId", it)
+            }
+            prefs.getString(KEY_PREFERRED_AI_MODEL, null)?.takeIf { it.isNotBlank() }?.let {
+                put("preferredAiModelId", it)
+            }
+            if (includeLogosBase64) {
+                exportLogosAssetJson(ctx)?.optJSONObject("logos")?.let { logos ->
+                    put("logos", logos)
+                }
+            }
+        }
+    }
+
+    fun restoreFromBackupJson(ctx: Context, obj: JSONObject?): Boolean {
+        if (obj == null) return false
+        val prefs = ctx.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        var changed = false
+        obj.optJSONArray("templates")?.let { arr ->
+            val parsed = buildList {
+                for (i in 0 until arr.length().coerceAtMost(MAX_TEMPLATES)) {
+                    arr.optJSONObject(i)?.let { item ->
+                        runCatching { templateFromJson(item) }.getOrNull()?.let(this::add)
+                    }
+                }
+            }
+            if (parsed.isNotEmpty()) {
+                saveTemplates(ctx, parsed)
+                changed = true
+            }
+        }
+        obj.optString("activeTemplateId").trim().takeIf { it.isNotEmpty() }?.let {
+            prefs.edit().putString(KEY_ACTIVE_ID, it).apply()
+            changed = true
+        }
+        obj.optString("preferredAiModelId").trim().takeIf { it.isNotEmpty() }?.let {
+            savePreferredAiModel(ctx, it)
+            changed = true
+        }
+        if (obj.has("logos") && importLogosAssetJson(ctx, obj)) {
+            changed = true
+        }
+        return changed
+    }
 }

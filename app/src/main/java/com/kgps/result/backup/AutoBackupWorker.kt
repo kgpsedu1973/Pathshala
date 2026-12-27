@@ -58,7 +58,9 @@ class AutoBackupWorker(
                         settings = settings,
                         force = false,
                         reportPrefs = effectiveReportPrefs,
-                        sheetTemplates = effectiveTemplates
+                        sheetTemplates = effectiveTemplates,
+                        currentAcademicYear = bundle.currentAcademicYear.ifBlank { settings.year },
+                        academicSessions = bundle.academicSessions
                     )
                     BackupWorkScheduler.scheduleKind(
                         context = applicationContext,
@@ -80,7 +82,10 @@ class AutoBackupWorker(
                         force = false,
                         enableAutoOnSuccess = false,
                         reportPrefs = effectiveReportPrefs,
-                        sheetTemplates = effectiveTemplates
+                        sheetTemplates = effectiveTemplates,
+                        currentAcademicYear = bundle.currentAcademicYear.ifBlank { settings.year },
+                        academicSessions = bundle.academicSessions,
+                        schoolId = schoolId
                     )
                     BackupWorkScheduler.scheduleKind(
                         context = applicationContext,
@@ -105,7 +110,10 @@ class AutoBackupWorker(
                         force = false,
                         enableAutoOnSuccess = false,
                         reportPrefs = effectiveReportPrefs,
-                        sheetTemplates = effectiveTemplates
+                        sheetTemplates = effectiveTemplates,
+                        currentAcademicYear = bundle.currentAcademicYear.ifBlank { settings.year },
+                        academicSessions = bundle.academicSessions,
+                        schoolId = schoolId
                     )
                     BackupWorkScheduler.scheduleKind(
                         context = applicationContext,

@@ -1544,7 +1544,8 @@ class ResultMakerViewModel(
                                 reportPrefs = Repo.loadReportBackupPrefs(appContext),
                                 sheetTemplates = sheetTemplateCache.getAll(),
                                 currentAcademicYear = latestMulti.currentAcademicYear.ifBlank { latestSt.year },
-                                academicSessions = latestMulti.sessions
+                                academicSessions = latestMulti.sessions,
+                                schoolId = latestSchool.id
                             )
                         }
                     }
@@ -1572,7 +1573,8 @@ class ResultMakerViewModel(
                                 reportPrefs = Repo.loadReportBackupPrefs(appContext),
                                 sheetTemplates = sheetTemplateCache.getAll(),
                                 currentAcademicYear = latestMulti.currentAcademicYear.ifBlank { latestSt.year },
-                                academicSessions = latestMulti.sessions
+                                academicSessions = latestMulti.sessions,
+                                schoolId = latestSchool.id
                             )
                         }
                     }
@@ -1764,7 +1766,8 @@ class ResultMakerViewModel(
                             reportPrefs = reportBackupPrefs,
                             sheetTemplates = cachedTemplates,
                             currentAcademicYear = activeYearStr,
-                            academicSessions = multiSnap.sessions
+                            academicSessions = multiSnap.sessions,
+                            schoolId = school.id
                         )
                     }
                     if (curStatus.secondaryDriveEnabled && curStatus.secondaryDriveEmail.isNotBlank()) {
@@ -1777,7 +1780,8 @@ class ResultMakerViewModel(
                             reportPrefs = reportBackupPrefs,
                             sheetTemplates = cachedTemplates,
                             currentAcademicYear = activeYearStr,
-                            academicSessions = multiSnap.sessions
+                            academicSessions = multiSnap.sessions,
+                            schoolId = school.id
                         )
                     }
                 }
@@ -4003,7 +4007,9 @@ class ResultMakerViewModel(
         sheetTemplates = sheetTemplateCache.getAll(),
         includeBinaryAssets = true,
         currentAcademicYear = multiYearState.value.currentAcademicYear.ifBlank { settings.value.year },
-        academicSessions = multiYearState.value.sessions
+        academicSessions = multiYearState.value.sessions,
+        ownerId = currentUserId,
+        schoolId = activeSchool.value?.id.orEmpty()
     )
 
     private fun restoreCheckPrefs() = appContext.getSharedPreferences(
@@ -4293,7 +4299,13 @@ class ResultMakerViewModel(
             val bundle = Repo.fromBackupJson(rawText)
             viewModelScope.launch {
                 withContext(Dispatchers.IO) {
-                    Repo.restoreExtraBackupSections(appContext, bundle, replaceToolUsage = true)
+                    Repo.restoreExtraBackupSections(
+                        ctx = appContext,
+                        bundle = bundle,
+                        replaceToolUsage = true,
+                        ownerId = currentUserId,
+                        schoolId = school.id
+                    )
                 }
                 _savedCustomForms.value = CustomFormLocalStore.loadRecords(appContext)
                 val snap = RestoredSchoolSnapshot(
@@ -4519,7 +4531,8 @@ class ResultMakerViewModel(
                     reportPrefs = Repo.loadReportBackupPrefs(appContext),
                     sheetTemplates = sheetTemplateCache.getAll(),
                     currentAcademicYear = latestMulti.currentAcademicYear.ifBlank { latestSt.year },
-                    academicSessions = latestMulti.sessions
+                    academicSessions = latestMulti.sessions,
+                    schoolId = latestSchool.id
                 )
             } finally {
                 autoBackupManager.setDriveSyncPending(false)
@@ -4566,7 +4579,8 @@ class ResultMakerViewModel(
                 reportPrefs = Repo.loadReportBackupPrefs(appContext),
                 sheetTemplates = sheetTemplateCache.getAll(),
                 currentAcademicYear = multiSnap.currentAcademicYear.ifBlank { st.year },
-                academicSessions = multiSnap.sessions
+                academicSessions = multiSnap.sessions,
+                schoolId = school.id
             )) {
                 is DriveAuthOutcome.Authorized -> showMessage("ড্রাইভ সিঙ্ক সম্পন্ন · পূর্ণ ব্যাকআপের জন্য চেপে ধরুন")
                 is DriveAuthOutcome.NeedsConsent -> {
@@ -4637,7 +4651,8 @@ class ResultMakerViewModel(
                 ctx = appContext,
                 userId = currentUserId,
                 accessToken = accessToken,
-                folderNameOverride = folderNameOverride
+                folderNameOverride = folderNameOverride,
+                schoolId = activeSchool.value?.id.orEmpty()
             )
         }
         res.onSuccess { snapshot ->
@@ -4730,7 +4745,8 @@ class ResultMakerViewModel(
                 reportPrefs = Repo.loadReportBackupPrefs(appContext),
                 sheetTemplates = sheetTemplateCache.getAll(),
                 currentAcademicYear = multiSnap.currentAcademicYear.ifBlank { st.year },
-                academicSessions = multiSnap.sessions
+                academicSessions = multiSnap.sessions,
+                schoolId = school.id
             )) {
                 is DriveAuthOutcome.Authorized -> showMessage("সেকেন্ডারি Gmail-এ পূর্ণ ব্যাকআপ সম্পন্ন হয়েছে")
                 is DriveAuthOutcome.NeedsConsent -> {
@@ -4799,7 +4815,8 @@ class ResultMakerViewModel(
                 reportPrefs = Repo.loadReportBackupPrefs(appContext),
                 sheetTemplates = sheetTemplateCache.getAll(),
                 currentAcademicYear = multiSnap.currentAcademicYear.ifBlank { st.year },
-                academicSessions = multiSnap.sessions
+                academicSessions = multiSnap.sessions,
+                schoolId = school.id
             )) {
                 is DriveAuthOutcome.Authorized -> {
                     autoBackupManager.setDriveAutoBackupEnabled(true)
@@ -4957,7 +4974,8 @@ class ResultMakerViewModel(
                 reportPrefs = Repo.loadReportBackupPrefs(appContext),
                 sheetTemplates = sheetTemplateCache.getAll(),
                 currentAcademicYear = multiSnap.currentAcademicYear.ifBlank { st.year },
-                academicSessions = multiSnap.sessions
+                academicSessions = multiSnap.sessions,
+                schoolId = school.id
             )) {
                 is DriveAuthOutcome.Authorized -> showMessage("Google Drive পূর্ণ ব্যাকআপ সম্পন্ন হয়েছে")
                 is DriveAuthOutcome.NeedsConsent -> {
@@ -5031,7 +5049,8 @@ class ResultMakerViewModel(
                     reportPrefs = reportBackupPrefs,
                     sheetTemplates = cachedTemplates,
                     currentAcademicYear = activeYearStr,
-                    academicSessions = multiSnap.sessions
+                    academicSessions = multiSnap.sessions,
+                    schoolId = school.id
                 )
             }
             if (autoBackupManager.status.value.secondaryDriveEnabled &&
@@ -5046,7 +5065,8 @@ class ResultMakerViewModel(
                     reportPrefs = reportBackupPrefs,
                     sheetTemplates = cachedTemplates,
                     currentAcademicYear = activeYearStr,
-                    academicSessions = multiSnap.sessions
+                    academicSessions = multiSnap.sessions,
+                    schoolId = school.id
                 )
             }
             if (autoBackupManager.status.value.photoSyncEnabled) {
@@ -5066,7 +5086,8 @@ class ResultMakerViewModel(
                 reportPrefs = reportBackupPrefs,
                 sheetTemplates = cachedTemplates,
                 currentAcademicYear = activeYearStr,
-                academicSessions = multiSnap.sessions
+                academicSessions = multiSnap.sessions,
+                schoolId = school.id
             )) {
                 is DriveAuthOutcome.Authorized -> {
                     val localOk = localRes.isSuccess
@@ -5424,7 +5445,8 @@ class ResultMakerViewModel(
                                     enableOnSuccess = true,
                                     forceAll = true,
                                     currentAcademicYear = multiSnap.currentAcademicYear.ifBlank { st.year },
-                                    academicSessions = multiSnap.sessions
+                                    academicSessions = multiSnap.sessions,
+                                    schoolId = school.id
                                 )
                                     .onSuccess { res ->
                                         showMessage("Google Drive মডুলার সিঙ্ক সম্পন্ন (${bn(res.uploadedFiles.size.toString())}টি আপলোড)")
