@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -810,7 +811,9 @@ internal fun SettingsAutoBackupContent(
     onSelectCsvBackupFormat: (CsvBackupFormat) -> Unit,
     onUpdateBackupSchedule: (BackupSystemKind, BackupScheduleConfig) -> Unit,
     onUpdateBackupRetentionMode: (BackupSystemKind, BackupFileRetentionMode) -> Unit = { _, _ -> },
-    formatTime: (Long) -> String
+    formatTime: (Long) -> String,
+    activeSubPage: String? = null,
+    onOpenSubPage: ((String) -> Unit)? = null
 ) {
     val ctx = LocalContext.current
     val photoVersion by StudentPhotoStore.photoVersion.collectAsStateWithLifecycle()
@@ -820,6 +823,8 @@ internal fun SettingsAutoBackupContent(
     val syncBadge = remember(backupStatus) { resolveTopSyncBadgeInfo(backupStatus) }
     var pendingClearSecondaryEmail by remember { mutableStateOf(false) }
     var activeBackupTab by remember { mutableStateOf(0) }
+    val isChromeDrillDown = onOpenSubPage != null
+    val isChromeMenu = isChromeDrillDown && activeSubPage == null
     val backupTabs = remember {
         listOf(
             Triple("সিঙ্ক", Icons.Rounded.Sync, "settings_backup_tab_sync"),
@@ -832,6 +837,7 @@ internal fun SettingsAutoBackupContent(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        if (!isChromeDrillDown || isChromeMenu) {
         // Quick Action & Live Sync Summary Card
         Surface(
             color = TealSoft,
@@ -910,24 +916,93 @@ internal fun SettingsAutoBackupContent(
                 }
             }
         }
+        }
 
-        SettingsSectionPillTabBar(
-            tabs = backupTabs,
-            selectedIndex = activeBackupTab,
-            onSelectTab = { activeBackupTab = it }
-        )
+        if (isChromeMenu) {
+            val localPhotoKbMenu = ((localPhotoSummary.totalBytes.coerceAtLeast(0L) + 512L) / 1024L).coerceAtLeast(0L)
+            ChromePreferenceGroup {
+                ChromePreferenceRow(
+                    title = "Drive মডুলার সিঙ্ক",
+                    subtitle = if (backupStatus.driveSyncEnabled) {
+                        "চালু · বিরতি ${formatDriveSyncIdleOptionLabelBn(backupStatus.driveSyncIdleDelaySec)}"
+                    } else {
+                        "বন্ধ · চালু করতে ট্যাপ করুন"
+                    },
+                    icon = Icons.Rounded.Sync,
+                    badgeText = if (backupStatus.driveSyncEnabled) "চালু" else "বন্ধ",
+                    badgeColor = if (backupStatus.driveSyncEnabled) EmeraldGrade else SlateMuted,
+                    badgeContainerColor = if (backupStatus.driveSyncEnabled) TealSoft else SlateBg,
+                    testTag = "settings_backup_menu_modular",
+                    onClick = { onOpenSubPage?.invoke("modular") }
+                )
+                ChromeRowDivider()
+                ChromePreferenceRow(
+                    title = "শিক্ষার্থীর ছবি ব্যাকআপ",
+                    subtitle = "${if (backupStatus.photoSyncEnabled) "চালু" else "বন্ধ"} · ${bn(localPhotoSummary.count.toString())}টি ছবি (${bn(localPhotoKbMenu.toString())} KB)",
+                    icon = Icons.Rounded.PhotoLibrary,
+                    iconTint = EmeraldGrade,
+                    badgeText = if (backupStatus.photoSyncEnabled) "চালু" else "বন্ধ",
+                    badgeColor = if (backupStatus.photoSyncEnabled) EmeraldGrade else SlateMuted,
+                    badgeContainerColor = if (backupStatus.photoSyncEnabled) EmeraldSoft else SlateBg,
+                    testTag = "settings_backup_menu_photos",
+                    onClick = { onOpenSubPage?.invoke("photos") }
+                )
+                ChromeRowDivider()
+                ChromePreferenceRow(
+                    title = "পূর্ণ ব্যাকআপ",
+                    subtitle = "প্রাইমারি: ${if (backupStatus.driveEnabled) "চালু" else "বন্ধ"} · সেকেন্ডারি: ${if (backupStatus.secondaryDriveEnabled) "চালু" else "বন্ধ"}",
+                    icon = Icons.Rounded.CloudDone,
+                    iconTint = SkyInfo,
+                    badgeText = backupStatus.driveSchedule.mode.shortBn,
+                    testTag = "settings_backup_menu_drive",
+                    onClick = { onOpenSubPage?.invoke("drive") }
+                )
+                ChromeRowDivider()
+                ChromePreferenceRow(
+                    title = "লোকাল (JSON)",
+                    subtitle = "${if (backupStatus.localEnabled) "চালু" else "বন্ধ"} · ${backupStatus.localSchedule.mode.shortBn} · ${bn(backupStatus.localSnapshots.size.toString())} স্ন্যাপশট",
+                    icon = Icons.Rounded.SdStorage,
+                    badgeText = if (backupStatus.localEnabled) "চালু" else "বন্ধ",
+                    badgeColor = if (backupStatus.localEnabled) TealDark else SlateMuted,
+                    badgeContainerColor = if (backupStatus.localEnabled) TealSoft else SlateBg,
+                    testTag = "settings_backup_menu_local",
+                    onClick = { onOpenSubPage?.invoke("local") }
+                )
+                ChromeRowDivider()
+                ChromePreferenceRow(
+                    title = "CSV/Excel",
+                    subtitle = "${if (backupStatus.csvEnabled) "চালু" else "বন্ধ"} · ${backupStatus.csvBackupFormat.shortBn} · ${backupStatus.csvHeaderStyle.labelBn}",
+                    icon = Icons.Rounded.TableChart,
+                    iconTint = EmeraldGrade,
+                    badgeText = backupStatus.csvBackupFormat.shortBn,
+                    testTag = "settings_backup_menu_csv",
+                    onClick = { onOpenSubPage?.invoke("csv") }
+                )
+            }
+        } else {
+            if (!isChromeDrillDown) {
+                SettingsSectionPillTabBar(
+                    tabs = backupTabs,
+                    selectedIndex = activeBackupTab,
+                    onSelectTab = { activeBackupTab = it }
+                )
+            }
 
-        AnimatedContent(
-            targetState = activeBackupTab,
-            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
-            label = "backup_section_tab"
-        ) { tabIdx ->
+            val effectiveSections: List<String> = if (isChromeDrillDown) {
+                listOf(activeSubPage.orEmpty())
+            } else {
+                when (activeBackupTab) {
+                    0 -> listOf("modular", "photos")
+                    1 -> listOf("drive")
+                    else -> listOf("local", "csv")
+                }
+            }
+
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                when (tabIdx) {
-                    0 -> {
+                if ("modular" in effectiveSections) {
         // Card 1: Primary Google Drive Modular Incremental Sync (Idle-debounced chunks, Data-only)
         AutoBackupTierCard(
             title = "প্রাইমারি Drive মডুলার সিঙ্ক",
@@ -1057,7 +1132,8 @@ internal fun SettingsAutoBackupContent(
                 }
             }
         }
-
+                }
+                if ("photos" in effectiveSections) {
         // Card 1B: Dedicated Google Drive Student Photo Sub-Backup & Archive (separate from JSON/data sync)
         val localPhotoKb = ((localPhotoSummary.totalBytes.coerceAtLeast(0L) + 512L) / 1024L).coerceAtLeast(0L)
         AutoBackupTierCard(
@@ -1211,8 +1287,8 @@ internal fun SettingsAutoBackupContent(
             onOpenMigration = onOpenLegacyDriveMigration,
             onSetHidden = onSetLegacyMigrationHidden
         )
-                    }
-                    1 -> {
+                }
+                if ("drive" in effectiveSections) {
         // Card 2: Primary Google Drive Periodic Full-File Backup (pure backup, NOT sync)
         AutoBackupTierCard(
             title = "প্রাইমারি পূর্ণ এক-ফাইল ব্যাকআপ",
@@ -1447,8 +1523,8 @@ internal fun SettingsAutoBackupContent(
                 }
             }
         }
-                    }
-                    else -> {
+                }
+                if ("local" in effectiveSections) {
         // Card 4: Local Device JSON Auto Backup
         AutoBackupTierCard(
             title = "লোকাল ডিভাইস (JSON)",
@@ -1528,7 +1604,8 @@ internal fun SettingsAutoBackupContent(
                 }
             }
         }
-
+                }
+                if ("csv" in effectiveSections) {
         // Card 5: CSV / Multi-Sheet Excel Auto Backup
         AutoBackupTierCard(
             title = "CSV / Excel অটো ব্যাকআপ",
@@ -1640,7 +1717,6 @@ internal fun SettingsAutoBackupContent(
                 }
             }
         }
-                    }
                 }
             }
         }
@@ -1697,7 +1773,9 @@ internal fun SettingsCsvJsonContent(
     onOpenBasicStudentImport: () -> Unit = {},
     onPickCsvFile: () -> Unit,
     onExportJson: () -> Unit,
-    onRestoreJsonFile: () -> Unit
+    onRestoreJsonFile: () -> Unit,
+    activeSubPage: String? = null,
+    onOpenSubPage: ((String) -> Unit)? = null
 ) {
     val allowedClasses = remember(permissions, availableClassIds) {
         permissions.effectiveClasses(availableClassIds).ifEmpty { availableClassIds }
@@ -1706,6 +1784,8 @@ internal fun SettingsCsvJsonContent(
         mutableStateOf(allowedClasses.first())
     }
     var activeDataTab by remember { mutableStateOf(0) }
+    val isChromeDrillDown = onOpenSubPage != null
+    val isChromeMenu = isChromeDrillDown && activeSubPage == null
     val dataTabs = remember {
         listOf(
             Triple("PDF", Icons.Rounded.PictureAsPdf, "settings_data_tab_pdf"),
@@ -1714,21 +1794,66 @@ internal fun SettingsCsvJsonContent(
         )
     }
 
-    TreeBranchItem(isLast = true) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SettingsSectionPillTabBar(
-                tabs = dataTabs,
-                selectedIndex = activeDataTab,
-                onSelectTab = { activeDataTab = it }
+    if (isChromeMenu) {
+        ChromePreferenceGroup {
+            ChromePreferenceRow(
+                title = "PDF রিপোর্ট",
+                subtitle = if (permissions.canExportPdf) "সব শিক্ষার্থীর প্রগতি প্রতিবেদন তৈরি ও ইমেইল" else "PDF এক্সপোর্ট অনুমতি নেই",
+                icon = Icons.Rounded.PictureAsPdf,
+                testTag = "settings_data_menu_pdf",
+                onClick = { onOpenSubPage?.invoke("pdf") }
             )
+            ChromeRowDivider()
+            ChromePreferenceRow(
+                title = "CSV এক্সপোর্ট",
+                subtitle = "হেডার: ${csvHeaderStyle.labelBn} · ${bn(allowedClasses.size.toString())}টি শ্রেণি · Excel/ZIP",
+                icon = Icons.Rounded.TableChart,
+                iconTint = EmeraldGrade,
+                testTag = "settings_data_menu_csv_export",
+                onClick = { onOpenSubPage?.invoke("csv_export") }
+            )
+            ChromeRowDivider()
+            ChromePreferenceRow(
+                title = "CSV ইমপোর্ট",
+                subtitle = if (permissions.canManageStudents) "স্মার্ট CSV, বেসিক ডেটা ও .xlsx ফাইল ইমপোর্ট" else "শিক্ষার্থী ব্যবস্থাপনা অনুমতি নেই",
+                icon = Icons.Rounded.UploadFile,
+                testTag = "settings_data_menu_csv_import",
+                onClick = { onOpenSubPage?.invoke("csv_import") }
+            )
+            ChromeRowDivider()
+            ChromePreferenceRow(
+                title = "JSON ব্যাকআপ ও রিস্টোর",
+                subtitle = if (isAdmin) "পূর্ণাঙ্গ JSON এক্সপোর্ট ও ফাইল থেকে রিস্টোর" else "পূর্ণাঙ্গ JSON এক্সপোর্ট (রিস্টোর শুধু অ্যাডমিন)",
+                icon = Icons.Rounded.Backup,
+                testTag = "settings_data_menu_json",
+                onClick = { onOpenSubPage?.invoke("json") }
+            )
+        }
+        return
+    }
 
-            AnimatedContent(
-                targetState = activeDataTab,
-                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
-                label = "csv_json_section_tab"
-            ) { tabIdx ->
-                when (tabIdx) {
-                    0 -> {
+    val effectiveDataKeys: List<String> = if (isChromeDrillDown) {
+        listOf(activeSubPage.orEmpty())
+    } else {
+        when (activeDataTab) {
+            0 -> listOf("pdf")
+            1 -> listOf("csv_export", "csv_import")
+            else -> listOf("json")
+        }
+    }
+
+    val bodyContent: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!isChromeDrillDown) {
+                SettingsSectionPillTabBar(
+                    tabs = dataTabs,
+                    selectedIndex = activeDataTab,
+                    onSelectTab = { activeDataTab = it }
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if ("pdf" in effectiveDataKeys) {
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             shape = RoundedCornerShape(16.dp),
@@ -1804,8 +1929,8 @@ internal fun SettingsCsvJsonContent(
                                 }
                             }
                         }
-                    }
-                    1 -> {
+                }
+                if ("csv_export" in effectiveDataKeys) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceVariant,
@@ -1912,7 +2037,9 @@ internal fun SettingsCsvJsonContent(
                                     ) { Text("সব শ্রেণির আলাদা CSV ফাইল (ZIP আর্কাইভ)", fontSize = 11.sp, maxLines = 1) }
                                 }
                             }
-
+                        }
+                }
+                if ("csv_import" in effectiveDataKeys) {
                             if (permissions.canManageStudents) {
                                 Surface(
                                     color = MaterialTheme.colorScheme.surfaceVariant,
@@ -1956,10 +2083,24 @@ internal fun SettingsCsvJsonContent(
                                         }
                                     }
                                 }
+                            } else if (isChromeDrillDown) {
+                                Surface(
+                                    color = AmberBg,
+                                    border = BorderStroke(1.dp, AmberBorder),
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "CSV বা Excel ইমপোর্ট করার অনুমতি শুধুমাত্র শিক্ষার্থী ব্যবস্থাপনার অনুমতিপ্রাপ্ত শিক্ষক বা অ্যাডমিনের আছে।",
+                                        fontSize = 12.sp,
+                                        color = AmberNotice,
+                                        lineHeight = 17.sp,
+                                        modifier = Modifier.padding(12.dp)
+                                    )
+                                }
                             }
-                        }
-                    }
-                    else -> {
+                }
+                if ("json" in effectiveDataKeys) {
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             shape = RoundedCornerShape(16.dp),
@@ -2030,9 +2171,15 @@ internal fun SettingsCsvJsonContent(
                                 }
                             }
                         }
-                    }
                 }
             }
+        }
+    }
+    if (isChromeDrillDown) {
+        bodyContent()
+    } else {
+        TreeBranchItem(isLast = true) {
+            bodyContent()
         }
     }
 }
@@ -2070,13 +2217,17 @@ internal fun SettingsGeminiAiContent(
     geminiUsageByModel: Map<String, ModelRateUsageSnapshot> = emptyMap(),
     onSetGeminiModelRpmLimit: (String, Int?) -> Unit = { _, _ -> },
     geminiScanDelaySec: Int = GeminiQuotaTracker.DEFAULT_SCAN_DELAY_SEC,
-    onSetGeminiScanDelaySec: (Int) -> Unit = {}
+    onSetGeminiScanDelaySec: (Int) -> Unit = {},
+    activeSubPage: String? = null,
+    onOpenSubPage: ((String) -> Unit)? = null
 ) {
     var editingApiKey by remember(geminiApiKey) { mutableStateOf(geminiApiKey.isBlank()) }
     var askClearApiKey by remember { mutableStateOf(false) }
     var pendingRemoveCustomModel by remember { mutableStateOf<String?>(null) }
     var customModelInput by remember { mutableStateOf("") }
     var showCustomInput by remember { mutableStateOf(false) }
+    val isChromeDrillDown = onOpenSubPage != null
+    val isChromeMenu = isChromeDrillDown && activeSubPage == null
 
     val sortedLiveModels = remember(geminiAvailableModels, geminiNewModelIds, geminiOrderedModels) {
         geminiAvailableModels.sortedWith(
@@ -2095,8 +2246,56 @@ internal fun SettingsGeminiAiContent(
     }
     val effectiveKey = apiKeyInput.trim().ifBlank { geminiApiKey }
 
+    val showApiKeySection = !isChromeDrillDown || activeSubPage == "api_key"
+    val showModelPickerSection = !isChromeDrillDown || activeSubPage == "model_picker"
+    val showCustomModelSection = !isChromeDrillDown || activeSubPage == "custom_model"
+    val showSaveTestSection = !isChromeDrillDown || isChromeMenu || activeSubPage == "api_key"
+
+    if (isChromeMenu) {
+        val maskedSuffix = if (geminiApiKey.length >= 4) "••••${geminiApiKey.takeLast(4)}" else "সংরক্ষিত"
+        ChromePreferenceGroup {
+            ChromePreferenceRow(
+                title = "API Key",
+                subtitle = if (geminiApiKey.isNotBlank()) "সংরক্ষিত ($maskedSuffix)" else "API Key যুক্ত করা হয়নি",
+                icon = Icons.Rounded.Key,
+                badgeText = if (geminiApiKey.isNotBlank()) "প্রস্তুত" else "বাকি",
+                badgeColor = if (geminiApiKey.isNotBlank()) EmeraldGrade else AmberNotice,
+                badgeContainerColor = if (geminiApiKey.isNotBlank()) TealSoft else AmberBg,
+                testTag = "settings_ai_menu_api_key",
+                onClick = { onOpenSubPage?.invoke("api_key") }
+            )
+            ChromeRowDivider()
+            ChromePreferenceRow(
+                title = "মডেল বাছাই",
+                subtitle = if (geminiOrderedModels.isNotEmpty()) {
+                    "${geminiOrderedModels.first()} · মোট ${bn(geminiOrderedModels.size.toString())}/৩টি"
+                } else {
+                    "লাইভ তালিকা (${bn(geminiAvailableModels.size.toString())}টি) · নির্বাচন বাকি"
+                },
+                icon = Icons.Rounded.CloudDownload,
+                badgeText = "${bn(geminiOrderedModels.size.toString())}/৩",
+                testTag = "settings_ai_menu_model_picker",
+                onClick = { onOpenSubPage?.invoke("model_picker") }
+            )
+            ChromeRowDivider()
+            ChromePreferenceRow(
+                title = "কাস্টম মডেল",
+                subtitle = if (geminiCustomModels.isNotEmpty()) {
+                    "${bn(geminiCustomModels.size.toString())}টি কাস্টম মডেল যুক্ত"
+                } else {
+                    "ম্যানুয়াল মডেল আইডি যোগ করুন"
+                },
+                icon = Icons.Rounded.Add,
+                badgeText = if (geminiCustomModels.isNotEmpty()) "${bn(geminiCustomModels.size.toString())}টি" else null,
+                testTag = "settings_ai_menu_custom_model",
+                onClick = { onOpenSubPage?.invoke("custom_model") }
+            )
+        }
+    }
+
     // ধাপ ১: API Key কার্ড
-    TreeBranchItem(isLast = false) {
+    if (showApiKeySection) {
+    TreeBranchItem(isLast = isChromeDrillDown) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -2244,9 +2443,11 @@ internal fun SettingsGeminiAiContent(
             }
         }
     }
+    }
 
     // ধাপ ২: API থেকে লাইভ মডেল আনা ও বাছাই (কোনো ডিফল্ট/প্রস্তাবিত মডেল নেই)
-    TreeBranchItem(isLast = false) {
+    if (showModelPickerSection) {
+    TreeBranchItem(isLast = isChromeDrillDown) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2501,7 +2702,12 @@ internal fun SettingsGeminiAiContent(
                     }
                 }
             }
+        }
+    }
+    }
 
+    if (showCustomModelSection) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (geminiCustomModels.isNotEmpty()) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -2536,36 +2742,37 @@ internal fun SettingsGeminiAiContent(
                 }
             }
 
-            // ঐচ্ছিক কাস্টম মডেল আইডি (সংকুচিত)
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                border = null,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { showCustomInput = !showCustomInput }
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+            if (!isChromeDrillDown) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = null,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showCustomInput = !showCustomInput }
                 ) {
-                    Text(
-                        text = "ম্যানুয়াল কাস্টম মডেল আইডি (ঐচ্ছিক)",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = SlateMuted
-                    )
-                    Icon(
-                        imageVector = if (showCustomInput) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        contentDescription = if (showCustomInput) "বন্ধ করুন" else "খুলুন",
-                        tint = SlateMuted,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "ম্যানুয়াল কাস্টম মডেল আইডি (ঐচ্ছিক)",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = SlateMuted
+                        )
+                        Icon(
+                            imageVector = if (showCustomInput) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = if (showCustomInput) "বন্ধ করুন" else "খুলুন",
+                            tint = SlateMuted,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
 
-            AnimatedVisibility(visible = showCustomInput) {
+            AnimatedVisibility(visible = showCustomInput || (isChromeDrillDown && activeSubPage == "custom_model")) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -2600,11 +2807,20 @@ internal fun SettingsGeminiAiContent(
                     }
                 }
             }
+            if (isChromeDrillDown && geminiCustomModels.isEmpty()) {
+                Text(
+                    text = "যেকোনো Gemini মডেল আইডি (যেমন: gemini-2.5-flash) লিখে যোগ করুন। যোগ করার পর মডেল বাছাই পেজ থেকে ক্রমে বসাতে পারবেন।",
+                    fontSize = 11.5.sp,
+                    color = SlateMuted,
+                    lineHeight = 16.sp
+                )
+            }
         }
     }
 
     // ধাপ ৩: নির্বাচিত ৩টি মডেলের ক্রম ও মাল্টি-ইমেজ বিরতি (১ → ২ → ৩)
-    TreeBranchItem(isLast = false) {
+    if (showModelPickerSection) {
+    TreeBranchItem(isLast = isChromeDrillDown) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OrderedThreeModelsCard(
                 orderedModels = geminiOrderedModels,
@@ -2622,8 +2838,10 @@ internal fun SettingsGeminiAiContent(
             )
         }
     }
+    }
 
     // ধাপ ৪: সংরক্ষণ ও সংযোগ পরীক্ষা
+    if (showSaveTestSection) {
     TreeBranchItem(isLast = true) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
@@ -2698,6 +2916,7 @@ internal fun SettingsGeminiAiContent(
                 }
             }
         }
+    }
     }
 
     if (askClearApiKey) {

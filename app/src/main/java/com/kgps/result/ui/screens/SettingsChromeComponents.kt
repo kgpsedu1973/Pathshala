@@ -41,6 +41,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -90,45 +91,104 @@ private fun chromeSearchPillColor(): Color =
 internal enum class SettingsChromePage(
     val titleBn: String,
     val groupKey: String? = null,
-    val ruleGroupKey: String? = null
+    val ruleGroupKey: String? = null,
+    val subKey: String? = null
 ) {
     ROOT("সেটিংস"),
+
+    // বিদ্যালয়
     SCHOOL("বিদ্যালয় ও শিক্ষাবর্ষ", "school"),
+    SCHOOL_IDENTITY("বিদ্যালয়ের পরিচিতি", "school_identity"),
+    SCHOOL_YEAR("শিক্ষাবর্ষ ও নতুন বছর", "school_year"),
+    SCHOOL_AGE_FISCAL("বয়স ও অর্থবছর", "school_age_fiscal"),
     COLLAB("আমন্ত্রণ কোড ও যোগদান অনুরোধ", "collab"),
     MEMBERS("সদস্য তালিকা ও অনুমতি", "members"),
-    SIGNATURES("শ্রেণি, শিক্ষক ও স্বাক্ষর হাব", "signatures"),
-    RULES("ফলাফল ও পাস-ফেল শর্তাবলী"),
-    RULES_PASS("পাশ নম্বর ও অনুপস্থিতি", ruleGroupKey = "pass"),
+    MEMBER_DETAIL("ভূমিকা ও অনুমতি", "member_detail"),
+    SIGNATURES("শ্রেণি, শিক্ষক ও স্বাক্ষর", "signatures"),
+
+    // ফলাফল
+    RULES("ফলাফল ও পাস-ফেল"),
+    RULES_PRESETS("দ্রুত প্রিসেট", ruleGroupKey = "presets"),
+    RULES_PASS("পাশ ও অনুপস্থিতি", ruleGroupKey = "pass"),
     RULES_CORE_SUBJECTS("মূল বিষয়ভিত্তিক ফলাফল", ruleGroupKey = "core_subjects"),
-    RULES_MERIT("উত্তীর্ণ ও মেধাক্রম বিন্যাস", ruleGroupKey = "merit"),
+    RULES_MERIT("উত্তীর্ণ ও মেধাক্রম", ruleGroupKey = "merit"),
     RULES_ATTENDANCE_TERM("উপস্থিতি, প্রান্তিক গড় ও দশমিক", ruleGroupKey = "attendance_term"),
     RULES_GUIDELINES("সরকারি মূল্যায়ন নির্দেশিকা", ruleGroupKey = "guidelines"),
-    THEME("অ্যাপের থিম"),
-    FONTS_MENU("ফন্ট ব্যবস্থাপনা"),
-    APP_FONT_BN("অ্যাপের বাংলা ফন্ট"),
-    APP_FONT_EN("অ্যাপের ইংরেজি ফন্ট"),
-    PDF_FONT_BN("PDF বাংলা ফন্ট"),
-    PDF_FONT_EN("PDF ইংরেজি ফন্ট"),
+
+    // প্রদর্শনী ও ফন্ট
+    THEME("অ্যাপ থিম"),
+    FONTS_MENU("ফন্ট"),
+    APP_FONTS_MENU("অ্যাপ ফন্ট"),
+    APP_FONT_BN("বাংলা"),
+    APP_FONT_EN("ইংরেজি"),
+    PDF_FONTS_MENU("PDF ফন্ট"),
+    PDF_FONT_BN("বাংলা"),
+    PDF_FONT_EN("ইংরেজি"),
+
+    // রিপোর্ট, প্রিন্ট ও ফর্ম
     REPORTS_MENU("রিপোর্ট, প্রিন্ট ও ফর্ম"),
-    MARK_PRECISION("নম্বর ও ফলাফলের দশমিক ঘর", "mark_precision"),
+    MARK_PRECISION("দশমিক ঘর", "mark_precision"),
     PASSPORT_PHOTO_SIZE("পাসপোর্ট ছবির সাইজ", "passport_photo_size"),
-    STUDENT_ID_FORMAT("শিক্ষার্থী আইডি কম্বিনেশন", "student_id_format"),
-    LOGO("প্রাথমিক শিক্ষা অধিদপ্তর লোগো", "logo"),
-    CUSTOM_FIELDS("কাস্টম ডাটাবেস ফিল্ড", "custom_fields"),
+    STUDENT_ID_FORMAT("শিক্ষার্থী আইডি", "student_id_format"),
+    LOGO("অধিদপ্তর লোগো", "logo"),
+    CUSTOM_FIELDS("কাস্টম ফিল্ড", "custom_fields"),
+
+    // ডাটা ও ব্যাকআপ
     BACKUP("অটো ব্যাকআপ ও সিঙ্ক", "backup"),
-    CSV_JSON("PDF, CSV ও JSON ডাটা", "csv_json"),
+    BACKUP_MODULAR("Drive মডুলার সিঙ্ক", "backup_modular", subKey = "modular"),
+    BACKUP_PHOTOS("শিক্ষার্থীর ছবি ব্যাকআপ", "backup_photos", subKey = "photos"),
+    BACKUP_DRIVE("পূর্ণ ব্যাকআপ", "backup_drive", subKey = "drive"),
+    BACKUP_LOCAL("লোকাল (JSON)", "backup_local", subKey = "local"),
+    BACKUP_CSV("CSV/Excel", "backup_csv", subKey = "csv"),
+    CSV_JSON("PDF, CSV ও JSON", "csv_json"),
+    CSV_JSON_PDF("PDF রিপোর্ট", "csv_json_pdf", subKey = "pdf"),
+    CSV_JSON_CSV_EXPORT("CSV এক্সপোর্ট", "csv_json_csv_export", subKey = "csv_export"),
+    CSV_JSON_CSV_IMPORT("CSV ইমপোর্ট", "csv_json_csv_import", subKey = "csv_import"),
+    CSV_JSON_JSON("JSON ব্যাকআপ ও রিস্টোর", "csv_json_json", subKey = "json"),
     DANGER("ডাটা রিসেট ও মুছে ফেলা", "danger"),
-    AI_MODELS("Gemini AI ও মডেল", "aiproxy"),
-    ACCOUNT("অ্যাকাউন্ট ও অ্যাপ তথ্য", "account")
+
+    // AI ও অ্যাকাউন্ট
+    AI_MODELS("Gemini AI", "aiproxy"),
+    AI_API_KEY("API Key", "ai_api_key", subKey = "api_key"),
+    AI_MODEL_PICKER("মডেল বাছাই", "ai_model_picker", subKey = "model_picker"),
+    AI_CUSTOM_MODEL("কাস্টম মডেল", "ai_custom_model", subKey = "custom_model"),
+    ACCOUNT("অ্যাকাউন্ট", "account"),
+    ACCOUNT_SESSION("সেশন ও নিরাপত্তা", "account_session"),
+    ACCOUNT_ABOUT("অ্যাপ তথ্য", "account_about")
 }
 
 internal fun chromePageForRuleGroup(ruleGroupKey: String): SettingsChromePage = when (ruleGroupKey) {
+    "presets" -> SettingsChromePage.RULES_PRESETS
     "pass" -> SettingsChromePage.RULES_PASS
     "core_subjects" -> SettingsChromePage.RULES_CORE_SUBJECTS
     "merit" -> SettingsChromePage.RULES_MERIT
     "attendance_term" -> SettingsChromePage.RULES_ATTENDANCE_TERM
     "guidelines" -> SettingsChromePage.RULES_GUIDELINES
     else -> SettingsChromePage.RULES
+}
+
+internal fun chromePageForBackupSub(subKey: String): SettingsChromePage = when (subKey) {
+    "modular" -> SettingsChromePage.BACKUP_MODULAR
+    "photos" -> SettingsChromePage.BACKUP_PHOTOS
+    "drive" -> SettingsChromePage.BACKUP_DRIVE
+    "local" -> SettingsChromePage.BACKUP_LOCAL
+    "csv" -> SettingsChromePage.BACKUP_CSV
+    else -> SettingsChromePage.BACKUP
+}
+
+internal fun chromePageForDataSub(subKey: String): SettingsChromePage = when (subKey) {
+    "pdf" -> SettingsChromePage.CSV_JSON_PDF
+    "csv_export" -> SettingsChromePage.CSV_JSON_CSV_EXPORT
+    "csv_import" -> SettingsChromePage.CSV_JSON_CSV_IMPORT
+    "json" -> SettingsChromePage.CSV_JSON_JSON
+    else -> SettingsChromePage.CSV_JSON
+}
+
+internal fun chromePageForAiSub(subKey: String): SettingsChromePage = when (subKey) {
+    "api_key" -> SettingsChromePage.AI_API_KEY
+    "model_picker" -> SettingsChromePage.AI_MODEL_PICKER
+    "custom_model" -> SettingsChromePage.AI_CUSTOM_MODEL
+    else -> SettingsChromePage.AI_MODELS
 }
 
 internal fun chromePageStackForFocus(
@@ -146,27 +206,47 @@ internal fun chromePageStackForFocus(
     }
     return when (groupKey.trim().lowercase()) {
         "school" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.SCHOOL)
+        "school_identity" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.SCHOOL, SettingsChromePage.SCHOOL_IDENTITY)
+        "school_year", "academic_year" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.SCHOOL, SettingsChromePage.SCHOOL_YEAR)
+        "school_age_fiscal", "age_base", "fiscal_year" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.SCHOOL, SettingsChromePage.SCHOOL_AGE_FISCAL)
         "collab" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.COLLAB)
         "members" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.MEMBERS)
         "classes", "teachers", "signatures" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.SIGNATURES)
         "rules" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.RULES)
+        "rules_presets", "presets" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.RULES, SettingsChromePage.RULES_PRESETS)
         "theme" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.THEME)
         "fonts", "fonts_menu" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.FONTS_MENU)
-        "app_font", "app_font_bn" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.FONTS_MENU, SettingsChromePage.APP_FONT_BN)
-        "app_font_en" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.FONTS_MENU, SettingsChromePage.APP_FONT_EN)
-        "font", "pdf_font", "pdf_font_bn" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.FONTS_MENU, SettingsChromePage.PDF_FONT_BN)
-        "pdf_font_en" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.FONTS_MENU, SettingsChromePage.PDF_FONT_EN)
+        "app_fonts", "app_fonts_menu" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.FONTS_MENU, SettingsChromePage.APP_FONTS_MENU)
+        "app_font", "app_font_bn" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.FONTS_MENU, SettingsChromePage.APP_FONTS_MENU, SettingsChromePage.APP_FONT_BN)
+        "app_font_en" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.FONTS_MENU, SettingsChromePage.APP_FONTS_MENU, SettingsChromePage.APP_FONT_EN)
+        "pdf_fonts", "pdf_fonts_menu" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.FONTS_MENU, SettingsChromePage.PDF_FONTS_MENU)
+        "font", "pdf_font", "pdf_font_bn" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.FONTS_MENU, SettingsChromePage.PDF_FONTS_MENU, SettingsChromePage.PDF_FONT_BN)
+        "pdf_font_en" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.FONTS_MENU, SettingsChromePage.PDF_FONTS_MENU, SettingsChromePage.PDF_FONT_EN)
         "reports", "reports_menu" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.REPORTS_MENU)
-        "mark_precision" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.REPORTS_MENU, SettingsChromePage.MARK_PRECISION)
-        "passport_photo_size" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.REPORTS_MENU, SettingsChromePage.PASSPORT_PHOTO_SIZE)
-        "student_id_format" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.REPORTS_MENU, SettingsChromePage.STUDENT_ID_FORMAT)
-        "logo" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.REPORTS_MENU, SettingsChromePage.LOGO)
-        "custom_fields" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.REPORTS_MENU, SettingsChromePage.CUSTOM_FIELDS)
+        "mark_precision" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.MARK_PRECISION)
+        "passport_photo_size" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.PASSPORT_PHOTO_SIZE)
+        "student_id_format" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.STUDENT_ID_FORMAT)
+        "logo" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.LOGO)
+        "custom_fields" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.CUSTOM_FIELDS)
         "backup" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.BACKUP)
+        "backup_modular", "drive_sync" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.BACKUP, SettingsChromePage.BACKUP_MODULAR)
+        "backup_photos", "photo_sync" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.BACKUP, SettingsChromePage.BACKUP_PHOTOS)
+        "backup_drive", "full_backup" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.BACKUP, SettingsChromePage.BACKUP_DRIVE)
+        "backup_local", "local_backup" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.BACKUP, SettingsChromePage.BACKUP_LOCAL)
+        "backup_csv", "csv_backup" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.BACKUP, SettingsChromePage.BACKUP_CSV)
         "csv_json" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.CSV_JSON)
+        "csv_json_pdf", "pdf_export" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.CSV_JSON, SettingsChromePage.CSV_JSON_PDF)
+        "csv_json_csv_export", "csv_export" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.CSV_JSON, SettingsChromePage.CSV_JSON_CSV_EXPORT)
+        "csv_json_csv_import", "csv_import" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.CSV_JSON, SettingsChromePage.CSV_JSON_CSV_IMPORT)
+        "csv_json_json", "json_backup" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.CSV_JSON, SettingsChromePage.CSV_JSON_JSON)
         "danger" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.DANGER)
         "aiproxy", "ai" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.AI_MODELS)
+        "ai_api_key", "api_key" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.AI_MODELS, SettingsChromePage.AI_API_KEY)
+        "ai_model_picker", "ai_models" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.AI_MODELS, SettingsChromePage.AI_MODEL_PICKER)
+        "ai_custom_model", "custom_model" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.AI_MODELS, SettingsChromePage.AI_CUSTOM_MODEL)
         "account" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.ACCOUNT)
+        "account_session" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.ACCOUNT, SettingsChromePage.ACCOUNT_SESSION)
+        "account_about", "about" -> listOf(SettingsChromePage.ROOT, SettingsChromePage.ACCOUNT, SettingsChromePage.ACCOUNT_ABOUT)
         else -> listOf(SettingsChromePage.ROOT)
     }
 }
@@ -831,3 +911,72 @@ internal fun ChromeTextField(
         )
     )
 }
+
+@Composable
+internal fun ChromeSwitchRow(
+    title: String,
+    subtitle: String? = null,
+    icon: ImageVector,
+    iconTint: Color? = null,
+    checked: Boolean,
+    enabled: Boolean = true,
+    testTag: String,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val resolvedContainerColor = iconTint?.copy(alpha = 0.12f) ?: TealSoft
+    val resolvedIconTint = iconTint ?: TealDark
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Surface(
+            color = resolvedContainerColor,
+            shape = CircleShape,
+            modifier = Modifier.size(40.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = resolvedIconTint,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+        }
+        Spacer(Modifier.width(16.dp))
+        Column(
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Normal,
+                color = if (enabled) SlateText else SlateMuted,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    fontSize = 12.sp,
+                    color = SlateMuted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    lineHeight = 16.sp
+                )
+            }
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+            modifier = Modifier.testTag(testTag)
+        )
+    }
+}
+

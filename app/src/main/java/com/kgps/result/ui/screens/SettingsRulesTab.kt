@@ -116,6 +116,7 @@ import com.kgps.result.ui.theme.TealSoft
 import com.kgps.result.ui.theme.appFilterChipBorder
 import com.kgps.result.ui.theme.appFilterChipColors
 
+private const val GROUP_PRESETS = "presets"
 private const val GROUP_PASS = "pass"
 private const val GROUP_CORE_SUBJECTS = "core_subjects"
 private const val GROUP_MERIT = "merit"
@@ -298,15 +299,44 @@ fun SettingsRulesTab(
         }
 
         // ১. এক নজরে সক্রিয় শর্তসার ও দ্রুত প্রিসেট
-        if (!chromeDrillDown || activeRuleGroupKey == null) {
+        val rulePresetOptions = listOf(
+            "default" to "সরকারি ডিফল্ট",
+            "combined_avg_pass" to "মিলিত গড়-পাস (A = ০)",
+            "component_strict" to "অংশভিত্তিক কঠোর (৪০% + ৪০%)",
+            "strict" to "কঠোর (উপস্থিতি + সব বিষয়)",
+            "flexible" to "নমনীয় (শুধু গড় ৪০%)"
+        )
+        val activePresetId = when {
+            isDefaultPreset -> "default"
+            isCombinedAvgPassPreset -> "combined_avg_pass"
+            isComponentStrictPreset -> "component_strict"
+            isStrictPreset -> "strict"
+            isFlexiblePreset -> "flexible"
+            else -> "custom"
+        }
+        val activePresetLabel = rulePresetOptions.firstOrNull { it.first == activePresetId }?.second
+            ?: "কাস্টম নীতি"
+
+        if (chromeDrillDown && activeRuleGroupKey == null) {
+            ChromePreferenceGroup {
+                ChromePreferenceRow(
+                    title = "দ্রুত প্রিসেট",
+                    subtitle = "সক্রিয়: $activePresetLabel",
+                    icon = Icons.Rounded.AutoAwesome,
+                    badgeText = activePresetLabel,
+                    testTag = "rules_group_presets",
+                    onClick = { onOpenRuleGroup?.invoke(GROUP_PRESETS) }
+                )
+            }
+        } else if (!chromeDrillDown || activeRuleGroupKey == GROUP_PRESETS) {
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             shape = RoundedCornerShape(26.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -432,23 +462,6 @@ fun SettingsRulesTab(
                 }
 
                 // দ্রুত প্রিসেট (ড্রপডাউন)
-                val rulePresetOptions = listOf(
-                    "default" to "সরকারি ডিফল্ট",
-                    "combined_avg_pass" to "মিলিত গড়-পাস (A = ০)",
-                    "component_strict" to "অংশভিত্তিক কঠোর (৪০% + ৪০%)",
-                    "strict" to "কঠোর (উপস্থিতি + সব বিষয়)",
-                    "flexible" to "নমনীয় (শুধু গড় ৪০%)"
-                )
-                val activePresetId = when {
-                    isDefaultPreset -> "default"
-                    isCombinedAvgPassPreset -> "combined_avg_pass"
-                    isComponentStrictPreset -> "component_strict"
-                    isStrictPreset -> "strict"
-                    isFlexiblePreset -> "flexible"
-                    else -> "custom"
-                }
-                val activePresetLabel = rulePresetOptions.firstOrNull { it.first == activePresetId }?.second
-                    ?: "কাস্টম নীতি"
                 CompactOptionDropdown(
                     label = "ফলাফল নীতির দ্রুত প্রিসেট",
                     valueText = activePresetLabel,
@@ -657,53 +670,102 @@ fun SettingsRulesTab(
                         }
                     }
 
-                    Text(
-                        text = "বিষয়ের অংশভিত্তিক পাস ধরন:",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TealDark,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        SubjectComponentPassMode.entries.forEach { mode ->
-                            RuleRadioOptionCard(
-                                title = mode.labelBn,
-                                description = mode.descriptionBn,
-                                selected = rules.subjectComponentPassMode == mode,
-                                enabled = isAdmin,
-                                testTag = "rule_2_comp_mode_${mode.id}",
-                                onSelect = {
-                                    applyRulesUpdate(
-                                        rules.copy(subjectComponentPassMode = mode),
-                                        "অংশভিত্তিক পাস ধরন '${mode.shortLabelBn}' নির্ধারিত হয়েছে"
-                                    )
-                                }
-                            )
+                    if (chromeDrillDown) {
+                        CompactOptionDropdown(
+                            label = "অংশভিত্তিক পাস ধরন",
+                            valueText = rules.subjectComponentPassMode.labelBn,
+                            options = SubjectComponentPassMode.entries,
+                            isSelected = { rules.subjectComponentPassMode == it },
+                            optionLabel = { it.labelBn },
+                            optionSubtitle = { it.descriptionBn },
+                            enabled = isAdmin,
+                            testTag = "rule_2_comp_mode_dropdown",
+                            optionTestTag = { "rule_2_comp_mode_${it.id}" },
+                            onSelect = { mode ->
+                                applyRulesUpdate(
+                                    rules.copy(subjectComponentPassMode = mode),
+                                    "অংশভিত্তিক পাস ধরন '${mode.shortLabelBn}' নির্ধারিত হয়েছে"
+                                )
+                            }
+                        )
+                        Text(
+                            text = rules.subjectComponentPassMode.descriptionBn,
+                            fontSize = 11.sp,
+                            color = SlateMuted,
+                            modifier = Modifier.padding(horizontal = 2.dp)
+                        )
+                        CompactOptionDropdown(
+                            label = "বার্ষিক পাস হিসাব",
+                            valueText = rules.annualPassAggregationMode.labelBn,
+                            options = AnnualPassAggregationMode.entries,
+                            isSelected = { rules.annualPassAggregationMode == it },
+                            optionLabel = { it.labelBn },
+                            optionSubtitle = { it.descriptionBn },
+                            enabled = isAdmin,
+                            testTag = "rule_2_annual_mode_dropdown",
+                            optionTestTag = { "rule_2_annual_mode_${it.id}" },
+                            onSelect = { mode ->
+                                applyRulesUpdate(
+                                    rules.copy(annualPassAggregationMode = mode),
+                                    "বার্ষিক পাস হিসাব '${mode.shortLabelBn}' নির্ধারিত হয়েছে"
+                                )
+                            }
+                        )
+                        Text(
+                            text = rules.annualPassAggregationMode.descriptionBn,
+                            fontSize = 11.sp,
+                            color = SlateMuted,
+                            modifier = Modifier.padding(horizontal = 2.dp)
+                        )
+                    } else {
+                        Text(
+                            text = "বিষয়ের অংশভিত্তিক পাস ধরন:",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TealDark,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            SubjectComponentPassMode.entries.forEach { mode ->
+                                RuleRadioOptionCard(
+                                    title = mode.labelBn,
+                                    description = mode.descriptionBn,
+                                    selected = rules.subjectComponentPassMode == mode,
+                                    enabled = isAdmin,
+                                    testTag = "rule_2_comp_mode_${mode.id}",
+                                    onSelect = {
+                                        applyRulesUpdate(
+                                            rules.copy(subjectComponentPassMode = mode),
+                                            "অংশভিত্তিক পাস ধরন '${mode.shortLabelBn}' নির্ধারিত হয়েছে"
+                                        )
+                                    }
+                                )
+                            }
                         }
-                    }
 
-                    Text(
-                        text = "প্রান্তিক থেকে বার্ষিক পাস হিসাব:",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TealDark,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        AnnualPassAggregationMode.entries.forEach { mode ->
-                            RuleRadioOptionCard(
-                                title = mode.labelBn,
-                                description = mode.descriptionBn,
-                                selected = rules.annualPassAggregationMode == mode,
-                                enabled = isAdmin,
-                                testTag = "rule_2_annual_mode_${mode.id}",
-                                onSelect = {
-                                    applyRulesUpdate(
-                                        rules.copy(annualPassAggregationMode = mode),
-                                        "বার্ষিক পাস হিসাব '${mode.shortLabelBn}' নির্ধারিত হয়েছে"
-                                    )
-                                }
-                            )
+                        Text(
+                            text = "প্রান্তিক থেকে বার্ষিক পাস হিসাব:",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TealDark,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            AnnualPassAggregationMode.entries.forEach { mode ->
+                                RuleRadioOptionCard(
+                                    title = mode.labelBn,
+                                    description = mode.descriptionBn,
+                                    selected = rules.annualPassAggregationMode == mode,
+                                    enabled = isAdmin,
+                                    testTag = "rule_2_annual_mode_${mode.id}",
+                                    onSelect = {
+                                        applyRulesUpdate(
+                                            rules.copy(annualPassAggregationMode = mode),
+                                            "বার্ষিক পাস হিসাব '${mode.shortLabelBn}' নির্ধারিত হয়েছে"
+                                        )
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -756,32 +818,68 @@ fun SettingsRulesTab(
                     )
                 }
             )
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                AbsentFailPolicy.entries.forEach { policy ->
-                    val selected = effAbsentPolicy == policy
-                    RuleRadioOptionCard(
-                        title = policy.labelBn,
-                        description = policy.descriptionBn,
-                        selected = selected,
-                        enabled = isAdmin,
-                        testTag = "rule_7_absent_policy_${policy.id}",
-                        onSelect = {
-                            val countsAsFail = policy != AbsentFailPolicy.PASS_IF_AVG_OR_TOTAL_PASSES
-                            val nextIgnored = if (countsAsFail) {
-                                rules.ignoredGuidelineIds - "GOVT_3_4_ABSENT"
-                            } else {
-                                rules.ignoredGuidelineIds + "GOVT_3_4_ABSENT"
-                            }
-                            applyRulesUpdate(
-                                rules.copy(
-                                    absentFailPolicy = policy,
-                                    absentCountsAsFail = countsAsFail,
-                                    ignoredGuidelineIds = nextIgnored
-                                ),
-                                "অনুপস্থিত নীতি '${policy.shortLabelBn}' নির্ধারিত হয়েছে"
-                            )
+            if (chromeDrillDown) {
+                CompactOptionDropdown(
+                    label = "অনুপস্থিত নীতি",
+                    valueText = effAbsentPolicy.labelBn,
+                    options = AbsentFailPolicy.entries,
+                    isSelected = { effAbsentPolicy == it },
+                    optionLabel = { it.labelBn },
+                    optionSubtitle = { it.descriptionBn },
+                    enabled = isAdmin,
+                    testTag = "rule_7_absent_policy_dropdown",
+                    optionTestTag = { "rule_7_absent_policy_${it.id}" },
+                    onSelect = { policy ->
+                        val countsAsFail = policy != AbsentFailPolicy.PASS_IF_AVG_OR_TOTAL_PASSES
+                        val nextIgnored = if (countsAsFail) {
+                            rules.ignoredGuidelineIds - "GOVT_3_4_ABSENT"
+                        } else {
+                            rules.ignoredGuidelineIds + "GOVT_3_4_ABSENT"
                         }
-                    )
+                        applyRulesUpdate(
+                            rules.copy(
+                                absentFailPolicy = policy,
+                                absentCountsAsFail = countsAsFail,
+                                ignoredGuidelineIds = nextIgnored
+                            ),
+                            "অনুপস্থিত নীতি '${policy.shortLabelBn}' নির্ধারিত হয়েছে"
+                        )
+                    }
+                )
+                Text(
+                    text = effAbsentPolicy.descriptionBn,
+                    fontSize = 11.sp,
+                    color = SlateMuted,
+                    modifier = Modifier.padding(horizontal = 2.dp)
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    AbsentFailPolicy.entries.forEach { policy ->
+                        val selected = effAbsentPolicy == policy
+                        RuleRadioOptionCard(
+                            title = policy.labelBn,
+                            description = policy.descriptionBn,
+                            selected = selected,
+                            enabled = isAdmin,
+                            testTag = "rule_7_absent_policy_${policy.id}",
+                            onSelect = {
+                                val countsAsFail = policy != AbsentFailPolicy.PASS_IF_AVG_OR_TOTAL_PASSES
+                                val nextIgnored = if (countsAsFail) {
+                                    rules.ignoredGuidelineIds - "GOVT_3_4_ABSENT"
+                                } else {
+                                    rules.ignoredGuidelineIds + "GOVT_3_4_ABSENT"
+                                }
+                                applyRulesUpdate(
+                                    rules.copy(
+                                        absentFailPolicy = policy,
+                                        absentCountsAsFail = countsAsFail,
+                                        ignoredGuidelineIds = nextIgnored
+                                    ),
+                                    "অনুপস্থিত নীতি '${policy.shortLabelBn}' নির্ধারিত হয়েছে"
+                                )
+                            }
+                        )
+                    }
                 }
             }
 
