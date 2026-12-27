@@ -187,10 +187,14 @@ import com.kgps.result.ui.components.AddCustomClassDialog
 import com.kgps.result.ui.components.BiometricDeleteConfirmDialog
 import com.kgps.result.ui.components.DataResetDialog
 import com.kgps.result.ui.components.FloatingGroupStickyBar
+import com.kgps.result.ui.components.ModernTreeConnectorItem
 import com.kgps.result.ui.components.PhotoArchiveDialog
 import com.kgps.result.ui.components.TeacherPermissionsEditorDialog
 import com.kgps.result.ui.components.TrackedGroupBox
 import com.kgps.result.ui.components.TrackedGroupInfo
+import com.kgps.result.ui.components.TreeBreadcrumbBar
+import com.kgps.result.ui.components.TreeRootCategoryCard
+import com.kgps.result.ui.components.TreeSubBranchNode
 import com.kgps.result.ui.components.TwoTierArchiveYearConfirmDialog
 import com.kgps.result.ui.theme.AmberBg
 import com.kgps.result.ui.theme.AmberBorder
@@ -219,13 +223,73 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-@Suppress("UNUSED_PARAMETER")
+private const val CAT_GENERAL = "cat_general"
+private const val CAT_APPEARANCE = "cat_appearance"
+private const val CAT_REPORTS_FORMS = "cat_reports_forms"
+private const val CAT_BACKUP_DATA = "cat_backup_data"
+private const val CAT_AI_ACCOUNT = "cat_ai_account"
+
+private val ALL_SETTINGS_CATEGORIES = setOf(
+    CAT_GENERAL,
+    CAT_APPEARANCE,
+    CAT_REPORTS_FORMS,
+    CAT_BACKUP_DATA,
+    CAT_AI_ACCOUNT
+)
+
+private fun parentCategoryForGroup(groupKey: String): String? = when (groupKey) {
+    "school", "collab", "members", "signatures" -> CAT_GENERAL
+    "theme", "app_font", "font" -> CAT_APPEARANCE
+    "mark_precision", "passport_photo_size", "student_id_format", "logo", "custom_fields" -> CAT_REPORTS_FORMS
+    "backup", "csv_json", "danger" -> CAT_BACKUP_DATA
+    "aiproxy", "account" -> CAT_AI_ACCOUNT
+    else -> null
+}
+
+private fun categoryTitleBn(catKey: String, showCollaborationUi: Boolean): String = when (catKey) {
+    CAT_GENERAL -> if (showCollaborationUi) "সাধারণ ও শিক্ষক দল" else "সাধারণ"
+    CAT_APPEARANCE -> "থিম ও ফন্ট"
+    CAT_REPORTS_FORMS -> "রিপোর্ট, প্রিন্ট ও ফর্ম"
+    CAT_BACKUP_DATA -> "ডাটা ও ব্যাকআপ"
+    CAT_AI_ACCOUNT -> "AI ও অ্যাকাউন্ট"
+    else -> ""
+}
+
+private fun groupTitleBn(groupKey: String): String = when (groupKey) {
+    "school" -> "বিদ্যালয় ও শিক্ষাবর্ষ"
+    "collab" -> "আমন্ত্রণ কোড ও অনুরোধ"
+    "members" -> "সদস্য তালিকা ও অনুমতি"
+    "signatures" -> "শিক্ষক, শ্রেণি ও স্বাক্ষর হাব"
+    "theme" -> "অ্যাপের থিম"
+    "app_font" -> "অ্যাপসের নিজস্ব ফন্ট"
+    "font" -> "রিপোর্ট ও PDF ফন্ট"
+    "mark_precision" -> "নম্বর ও ফলাফলের দশমিক ঘর"
+    "passport_photo_size" -> "পাসপোর্ট ছবির সাইজ"
+    "student_id_format" -> "শিক্ষার্থী আইডি কম্বিনেশন"
+    "logo" -> "অধিদপ্তর লোগো"
+    "custom_fields" -> "কাস্টম ডাটাবেস ফিল্ড"
+    "backup" -> "অটো ব্যাকআপ ও সিঙ্ক"
+    "csv_json" -> "PDF, CSV ও JSON ডাটা"
+    "danger" -> "ডাটা রিসেট ও মুছে ফেলা"
+    "aiproxy" -> "Gemini AI ও মডেল"
+    "account" -> "অ্যাকাউন্ট ও অ্যাপ তথ্য"
+    else -> ""
+}
+
 @Composable
 private fun TreeBranchItem(
     isLast: Boolean = false,
+    active: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    content()
+    ModernTreeConnectorItem(
+        isLast = isLast,
+        active = active,
+        railWidth = 14.dp,
+        branchAnchorY = 24.dp,
+        showNodeDot = true,
+        content = content
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -376,7 +440,11 @@ fun SettingsScreen(
 
     var s by remember(settings) { mutableStateOf(settings) }
     var selectedTab by remember { mutableIntStateOf(0) }
+    var expandedCategoryKeys by remember { mutableStateOf(setOf(CAT_GENERAL)) }
     var expandedGroupKey by remember { mutableStateOf<String?>(null) }
+    var expandedSchoolSubKey by remember { mutableStateOf<String?>("academic_year") }
+    var expandedCollabSubKey by remember { mutableStateOf<String?>("invite_code") }
+    var expandedAccountSubKey by remember { mutableStateOf<String?>("session") }
     var dangerOptionsRevealed by remember { mutableStateOf(false) }
     var browseLockEnabled by remember { mutableStateOf(false) }
     var pendingScrollGroupKey by remember { mutableStateOf<String?>(null) }
@@ -417,6 +485,11 @@ fun SettingsScreen(
                 "ai", "ai_models", "aiproxy" -> "aiproxy"
                 "" -> null
                 else -> key
+            }
+            if (resolvedKey != null) {
+                parentCategoryForGroup(resolvedKey)?.let { parentCat ->
+                    expandedCategoryKeys = expandedCategoryKeys + parentCat
+                }
             }
             expandedGroupKey = resolvedKey
             pendingScrollGroupKey = resolvedKey
@@ -684,7 +757,7 @@ fun SettingsScreen(
 
     LaunchedEffect(pendingScrollGroupKey, selectedTab) {
         val targetKey = pendingScrollGroupKey ?: return@LaunchedEffect
-        delay(120L)
+        delay(260L)
         val info = trackedGroups[targetKey] ?: trackedGroups["rules_$targetKey"]
         if (info != null) {
             val scrollTarget = (info.topInContent - with(density) { 8.dp.toPx() })
@@ -1008,48 +1081,59 @@ fun SettingsScreen(
         icon: ImageVector,
         headerTestTag: String,
         isDanger: Boolean = false,
+        isLastInTree: Boolean = false,
         content: @Composable ColumnScope.() -> Unit
     ) {
         val expanded = expandedGroupKey == groupKey
-        TrackedGroupBox(
-            key = groupKey,
-            title = title,
-            badgeText = badgeText,
-            icon = icon,
-            expanded = expanded,
-            contentRootY = { contentRootY },
-            trackedGroups = trackedGroups,
-            onCollapse = {
-                if (expandedGroupKey == groupKey) {
-                    expandedGroupKey = null
-                }
-            }
+        ModernTreeConnectorItem(
+            isLast = isLastInTree,
+            active = expanded,
+            isDanger = isDanger,
+            railWidth = 18.dp,
+            branchAnchorY = 34.dp,
+            gapBelow = 8.dp,
+            showNodeDot = true
         ) {
-            ModernAccordionCard(
+            TrackedGroupBox(
+                key = groupKey,
                 title = title,
-                subtitle = subtitle,
                 badgeText = badgeText,
-                badgeColor = badgeColor,
-                badgeContainerColor = badgeContainerColor,
                 icon = icon,
-                isDanger = isDanger,
                 expanded = expanded,
-                isScrolling = { scrollState.isScrollInProgress },
-                headerTestTag = headerTestTag,
-                onToggle = {
-                    expandedGroupKey = if (expanded) null else groupKey
+                contentRootY = { contentRootY },
+                trackedGroups = trackedGroups,
+                onCollapse = {
+                    if (expandedGroupKey == groupKey) {
+                        expandedGroupKey = null
+                    }
                 }
             ) {
-                BrowseLockShield(
-                    locked = browseLockEnabled,
-                    onBlockedTap = onBrowseLockedTap,
-                    onUnlock = { browseLockEnabled = false }
+                ModernAccordionCard(
+                    title = title,
+                    subtitle = subtitle,
+                    badgeText = badgeText,
+                    badgeColor = badgeColor,
+                    badgeContainerColor = badgeContainerColor,
+                    icon = icon,
+                    isDanger = isDanger,
+                    expanded = expanded,
+                    isScrolling = { scrollState.isScrollInProgress },
+                    headerTestTag = headerTestTag,
+                    onToggle = {
+                        expandedGroupKey = if (expanded) null else groupKey
+                    }
                 ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        content = content
-                    )
+                    BrowseLockShield(
+                        locked = browseLockEnabled,
+                        onBlockedTap = onBrowseLockedTap,
+                        onUnlock = { browseLockEnabled = false }
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            content = content
+                        )
+                    }
                 }
             }
         }
@@ -1221,18 +1305,71 @@ fun SettingsScreen(
                     }
                 }
 
+                val allCatsExpanded = expandedCategoryKeys.containsAll(ALL_SETTINGS_CATEGORIES)
                 SettingsBrowseSafetyBar(
                     browseLockEnabled = browseLockEnabled,
-                    hasExpandedCard = expandedGroupKey != null,
+                    hasExpandedCard = expandedGroupKey != null || expandedCategoryKeys.isNotEmpty(),
                     onToggleBrowseLock = { browseLockEnabled = !browseLockEnabled },
-                    onCollapseAll = { expandedGroupKey = null }
+                    onCollapseAll = {
+                        expandedGroupKey = null
+                        expandedCategoryKeys = emptySet()
+                    },
+                    allCategoriesExpanded = allCatsExpanded,
+                    onToggleExpandAll = {
+                        if (allCatsExpanded) {
+                            expandedGroupKey = null
+                            expandedCategoryKeys = emptySet()
+                        } else {
+                            expandedCategoryKeys = ALL_SETTINGS_CATEGORIES
+                        }
+                    }
                 )
 
-                SettingsModernCategoryHeader(
+                val breadcrumbSegments = remember(expandedGroupKey, expandedCategoryKeys, showCollaborationUi) {
+                    val activeGroup = expandedGroupKey
+                    if (activeGroup != null) {
+                        val parent = parentCategoryForGroup(activeGroup)
+                        buildList {
+                            if (parent != null) add(categoryTitleBn(parent, showCollaborationUi))
+                            val grpLabel = groupTitleBn(activeGroup)
+                            if (grpLabel.isNotBlank()) add(grpLabel)
+                        }
+                    } else if (expandedCategoryKeys.size == 1) {
+                        listOf(categoryTitleBn(expandedCategoryKeys.first(), showCollaborationUi))
+                    } else {
+                        emptyList()
+                    }
+                }
+                TreeBreadcrumbBar(
+                    segments = breadcrumbSegments,
+                    onRootClick = {
+                        if (expandedGroupKey != null) {
+                            expandedGroupKey = null
+                        } else {
+                            expandedCategoryKeys = emptySet()
+                        }
+                    }
+                )
+
+                val generalChildCount = if (showCollaborationUi && activeSchool != null) 4 else 2
+                val generalActive = expandedGroupKey in setOf("school", "collab", "members", "signatures")
+                TreeRootCategoryCard(
                     title = if (showCollaborationUi) "সাধারণ ও শিক্ষক দল" else "সাধারণ",
-                    icon = Icons.Rounded.School
-                )
-
+                    subtitle = "${s.school.ifBlank { "বিদ্যালয়ের তথ্য" }} · শিক্ষাবর্ষ ${bn(s.year)}",
+                    countBadgeText = "${bn(generalChildCount.toString())}টি",
+                    hasActiveChild = generalActive,
+                    icon = Icons.Rounded.School,
+                    expanded = CAT_GENERAL in expandedCategoryKeys,
+                    headerTestTag = "settings_tree_cat_general",
+                    onToggle = {
+                        expandedCategoryKeys = if (CAT_GENERAL in expandedCategoryKeys) {
+                            if (generalActive) expandedGroupKey = null
+                            expandedCategoryKeys - CAT_GENERAL
+                        } else {
+                            expandedCategoryKeys + CAT_GENERAL
+                        }
+                    }
+                ) {
             SettingsTrackedGroup(
                 groupKey = "school",
                 title = "বিদ্যালয় ও শিক্ষাবর্ষ",
@@ -1241,7 +1378,17 @@ fun SettingsScreen(
                 icon = Icons.Rounded.School,
                 headerTestTag = "settings_group_school"
             ) {
-                TreeBranchItem(isLast = true) {
+                TreeSubBranchNode(
+                    title = "বিদ্যালয়ের নাম ও ঠিকানা",
+                    subtitle = s.school.ifBlank { "নাম যুক্ত করুন" },
+                    icon = Icons.Rounded.School,
+                    expanded = expandedSchoolSubKey == "school_info",
+                    isLast = false,
+                    headerTestTag = "settings_sub_school_info",
+                    onToggle = {
+                        expandedSchoolSubKey = if (expandedSchoolSubKey == "school_info") null else "school_info"
+                    }
+                ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ChromeTextField(
                             value = s.school,
@@ -1272,7 +1419,21 @@ fun SettingsScreen(
                             }
                         }
 
-                        Spacer(Modifier.height(2.dp))
+                    }
+                }
+
+                TreeSubBranchNode(
+                    title = "শিক্ষাবর্ষ ও নতুন বছর",
+                    subtitle = if (isViewingArchivedYear) "আর্কাইভ বছর দেখছেন: ${bn(s.year)}" else "সক্রিয় শিক্ষাবর্ষ: ${bn(s.year)}",
+                    badgeText = bn(s.year),
+                    icon = Icons.Rounded.CalendarMonth,
+                    expanded = expandedSchoolSubKey == "academic_year",
+                    isLast = false,
+                    headerTestTag = "settings_sub_academic_year",
+                    onToggle = {
+                        expandedSchoolSubKey = if (expandedSchoolSubKey == "academic_year") null else "academic_year"
+                    }
+                ) {
                         SettingsAcademicYearCard(
                             viewedYear = s.year,
                             multiYearState = multiYearState,
@@ -1285,8 +1446,7 @@ fun SettingsScreen(
                             onOpenSwitchYearSetup = { showSwitchYearSetupDialog = true },
                             onOpenPromotionWizard = onOpenPromotionWizard
                         )
-
-                        Spacer(Modifier.height(4.dp))
+                }
                         val effectiveAgeBaseDate = remember(s) {
                             StudentProfileHelper.resolveEffectiveAgeBaseDate(s)
                         }
@@ -1296,6 +1456,19 @@ fun SettingsScreen(
                         val academicYearNum = remember(s.year) {
                             StudentProfileHelper.resolveAcademicYearNumber(s)
                         }
+                TreeSubBranchNode(
+                    title = "বয়স গণনার বেস তারিখ",
+                    subtitle = "${effectiveAgeBaseDate.toBnDdMmYyyy()} " +
+                        if (isCustomAgeBaseDate) "(নির্ধারিত)" else "(স্বয়ংক্রিয়: ১ জানুয়ারি)",
+                    badgeText = if (isCustomAgeBaseDate) "কাস্টম" else "১ জানু",
+                    icon = Icons.Rounded.Cake,
+                    expanded = expandedSchoolSubKey == "age_base_date",
+                    isLast = false,
+                    headerTestTag = "settings_sub_age_base_date",
+                    onToggle = {
+                        expandedSchoolSubKey = if (expandedSchoolSubKey == "age_base_date") null else "age_base_date"
+                    }
+                ) {
                         Surface(
                             color = TealSoft,
                             border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.25f)),
@@ -1407,8 +1580,21 @@ fun SettingsScreen(
                                 }
                             }
                         }
+                }
 
-                        Spacer(Modifier.height(4.dp))
+                TreeSubBranchNode(
+                    title = "মাসিক রিটার্নের সরকারি অর্থবছর",
+                    subtitle = fiscalYearRangeLabelBn(fiscalStartMonth),
+                    badgeText = RETURN_MONTH_NAMES_BN[(fiscalStartMonth - 1).coerceIn(0, 11)],
+                    icon = Icons.Rounded.CalendarMonth,
+                    expanded = expandedSchoolSubKey == "fiscal_year",
+                    isLast = true,
+                    gapBelow = 0.dp,
+                    headerTestTag = "settings_sub_fiscal_year",
+                    onToggle = {
+                        expandedSchoolSubKey = if (expandedSchoolSubKey == "fiscal_year") null else "fiscal_year"
+                    }
+                ) {
                         Surface(
                             color = TealSoft,
                             border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.25f)),
@@ -1468,7 +1654,6 @@ fun SettingsScreen(
                                 )
                             }
                         }
-                    }
                 }
             }
 
@@ -1487,7 +1672,20 @@ fun SettingsScreen(
                     icon = Icons.Rounded.QrCode2,
                     headerTestTag = "settings_group_collab"
                 ) {
-                    TreeBranchItem(isLast = !(isAdmin && joinRequests.isNotEmpty())) {
+                    val hasJoinRequests = isAdmin && joinRequests.isNotEmpty()
+                    TreeSubBranchNode(
+                        title = "আমন্ত্রণ কোড ও অনুমোদন নীতি",
+                        subtitle = "কোড: ${activeSchool.joinCode}",
+                        badgeText = "কোড",
+                        icon = Icons.Rounded.QrCode2,
+                        expanded = expandedCollabSubKey == "invite_code",
+                        isLast = !hasJoinRequests,
+                        gapBelow = if (hasJoinRequests) 6.dp else 0.dp,
+                        headerTestTag = "settings_sub_invite_code",
+                        onToggle = {
+                            expandedCollabSubKey = if (expandedCollabSubKey == "invite_code") null else "invite_code"
+                        }
+                    ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Surface(
                                 color = TealSoft,
@@ -1555,7 +1753,21 @@ fun SettingsScreen(
                     }
 
                     if (isAdmin && joinRequests.isNotEmpty()) {
-                        TreeBranchItem(isLast = true) {
+                        TreeSubBranchNode(
+                            title = "অপেক্ষমান যোগদানের অনুরোধ",
+                            subtitle = "${bn(joinRequests.size.toString())}টি অনুরোধ পর্যালোচনার অপেক্ষায়",
+                            badgeText = bn(joinRequests.size.toString()),
+                            badgeColor = AmberNotice,
+                            badgeContainerColor = AmberBg,
+                            icon = Icons.Rounded.AdminPanelSettings,
+                            expanded = expandedCollabSubKey == "join_requests",
+                            isLast = true,
+                            gapBelow = 0.dp,
+                            headerTestTag = "settings_sub_join_requests",
+                            onToggle = {
+                                expandedCollabSubKey = if (expandedCollabSubKey == "join_requests") null else "join_requests"
+                            }
+                        ) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(
                                     "অপেক্ষমান যোগদানের অনুরোধ (${bn(joinRequests.size.toString())})",
@@ -1719,7 +1931,8 @@ fun SettingsScreen(
                     "${bn(allClassesList.size.toString())} শ্রেণি"
                 },
                 icon = Icons.Rounded.Badge,
-                headerTestTag = "settings_group_signatures"
+                headerTestTag = "settings_group_signatures",
+                isLastInTree = true
             ) {
                 TreeBranchItem(isLast = true) {
                     SettingsSignatureHubContent(
@@ -1739,12 +1952,26 @@ fun SettingsScreen(
                     )
                 }
             }
+                }
 
-            SettingsModernCategoryHeader(
-                title = "থিম ও ফন্ট",
-                icon = Icons.Rounded.FontDownload
-            )
-
+                val appearanceActive = expandedGroupKey in setOf("theme", "app_font", "font")
+                TreeRootCategoryCard(
+                    title = "থিম ও ফন্ট",
+                    subtitle = "${appThemeMode.labelBn} · UI ও PDF ফন্ট",
+                    countBadgeText = "৩টি",
+                    hasActiveChild = appearanceActive,
+                    icon = Icons.Rounded.FontDownload,
+                    expanded = CAT_APPEARANCE in expandedCategoryKeys,
+                    headerTestTag = "settings_tree_cat_appearance",
+                    onToggle = {
+                        expandedCategoryKeys = if (CAT_APPEARANCE in expandedCategoryKeys) {
+                            if (appearanceActive) expandedGroupKey = null
+                            expandedCategoryKeys - CAT_APPEARANCE
+                        } else {
+                            expandedCategoryKeys + CAT_APPEARANCE
+                        }
+                    }
+                ) {
             SettingsTrackedGroup(
                 groupKey = "theme",
                 title = "অ্যাপের থিম",
@@ -1907,7 +2134,8 @@ fun SettingsScreen(
                 subtitle = "প্রগতি প্রতিবেদন ও ফাঁকা শিট · $activeFontLabel",
                 badgeText = "PDF ফন্ট",
                 icon = Icons.Rounded.FontDownload,
-                headerTestTag = "settings_group_font"
+                headerTestTag = "settings_group_font",
+                isLastInTree = true
             ) {
                 TreeBranchItem(isLast = true) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1979,12 +2207,26 @@ fun SettingsScreen(
                     }
                 }
             }
+                }
 
-            SettingsModernCategoryHeader(
-                title = "রিপোর্ট, প্রিন্ট ও ফর্ম",
-                icon = Icons.Rounded.Description
-            )
-
+                val reportsActive = expandedGroupKey in setOf("mark_precision", "passport_photo_size", "student_id_format", "logo", "custom_fields")
+                TreeRootCategoryCard(
+                    title = "রিপোর্ট, প্রিন্ট ও ফর্ম",
+                    subtitle = "দশমিক: ${s.resultRules.markDecimalPrecision.shortLabelBn} · ছবি · আইডি · লোগো · ফিল্ড",
+                    countBadgeText = "৫টি",
+                    hasActiveChild = reportsActive,
+                    icon = Icons.Rounded.Description,
+                    expanded = CAT_REPORTS_FORMS in expandedCategoryKeys,
+                    headerTestTag = "settings_tree_cat_reports",
+                    onToggle = {
+                        expandedCategoryKeys = if (CAT_REPORTS_FORMS in expandedCategoryKeys) {
+                            if (reportsActive) expandedGroupKey = null
+                            expandedCategoryKeys - CAT_REPORTS_FORMS
+                        } else {
+                            expandedCategoryKeys + CAT_REPORTS_FORMS
+                        }
+                    }
+                ) {
             SettingsTrackedGroup(
                 groupKey = "mark_precision",
                 title = "নম্বর ও ফলাফলের দশমিক ঘর",
@@ -2335,7 +2577,8 @@ fun SettingsScreen(
                 subtitle = if (s.customFields.isEmpty()) "কোনো অতিরিক্ত ফিল্ড নেই" else "বর্তমান ${bn(s.customFields.size.toString())}টি অতিরিক্ত ফিল্ড",
                 badgeText = "${bn(s.customFields.size.toString())}টি",
                 icon = Icons.Rounded.Tune,
-                headerTestTag = "settings_group_custom_fields"
+                headerTestTag = "settings_group_custom_fields",
+                isLastInTree = true
             ) {
                 TreeBranchItem(isLast = true) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -2550,12 +2793,27 @@ fun SettingsScreen(
                     }
                 }
             }
+                }
 
-            SettingsModernCategoryHeader(
-                title = "ডাটা ও ব্যাকআপ",
-                icon = Icons.Rounded.Backup
-            )
-
+                val backupChildCount = if (isAdmin) 3 else 2
+                val backupActive = expandedGroupKey in setOf("backup", "csv_json", "danger")
+                TreeRootCategoryCard(
+                    title = "ডাটা ও ব্যাকআপ",
+                    subtitle = backupSubtitle,
+                    countBadgeText = "${bn(backupChildCount.toString())}টি",
+                    hasActiveChild = backupActive,
+                    icon = Icons.Rounded.Backup,
+                    expanded = CAT_BACKUP_DATA in expandedCategoryKeys,
+                    headerTestTag = "settings_tree_cat_backup",
+                    onToggle = {
+                        expandedCategoryKeys = if (CAT_BACKUP_DATA in expandedCategoryKeys) {
+                            if (backupActive) expandedGroupKey = null
+                            expandedCategoryKeys - CAT_BACKUP_DATA
+                        } else {
+                            expandedCategoryKeys + CAT_BACKUP_DATA
+                        }
+                    }
+                ) {
             SettingsTrackedGroup(
                 groupKey = "backup",
                 title = "অটো ব্যাকআপ ও সিঙ্ক",
@@ -2628,7 +2886,8 @@ fun SettingsScreen(
                 subtitle = "মোট ${bn(students.size.toString())} জন শিক্ষার্থীর ফাইল",
                 badgeText = "ফাইল",
                 icon = Icons.Rounded.UploadFile,
-                headerTestTag = "settings_group_csv_json"
+                headerTestTag = "settings_group_csv_json",
+                isLastInTree = !isAdmin
             ) {
                 val allClsIds = remember(s.customClasses) { activeClassIds(s) }
                 val countByClass = remember(students, allClsIds) {
@@ -2676,7 +2935,8 @@ fun SettingsScreen(
                     badgeContainerColor = RoseBg,
                     icon = Icons.Rounded.WarningAmber,
                     headerTestTag = "settings_group_danger",
-                    isDanger = true
+                    isDanger = true,
+                    isLastInTree = true
                 ) {
                     DangerZoneRevealGuard(
                         unlocked = dangerOptionsRevealed,
@@ -2731,12 +2991,26 @@ fun SettingsScreen(
                     }
                 }
             }
+                }
 
-            SettingsModernCategoryHeader(
-                title = "AI ও অ্যাকাউন্ট",
-                icon = Icons.Rounded.AutoAwesome
-            )
-
+                val aiAccountActive = expandedGroupKey in setOf("aiproxy", "account")
+                TreeRootCategoryCard(
+                    title = "AI ও অ্যাকাউন্ট",
+                    subtitle = "Gemini: $aiBadgeText · সংস্করণ ১.০.০",
+                    countBadgeText = "২টি",
+                    hasActiveChild = aiAccountActive,
+                    icon = Icons.Rounded.AutoAwesome,
+                    expanded = CAT_AI_ACCOUNT in expandedCategoryKeys,
+                    headerTestTag = "settings_tree_cat_ai_account",
+                    onToggle = {
+                        expandedCategoryKeys = if (CAT_AI_ACCOUNT in expandedCategoryKeys) {
+                            if (aiAccountActive) expandedGroupKey = null
+                            expandedCategoryKeys - CAT_AI_ACCOUNT
+                        } else {
+                            expandedCategoryKeys + CAT_AI_ACCOUNT
+                        }
+                    }
+                ) {
             SettingsTrackedGroup(
                 groupKey = "aiproxy",
                 title = "Gemini AI ও মডেল",
@@ -2799,9 +3073,20 @@ fun SettingsScreen(
                 subtitle = if (showCollaborationUi) "সাইন আউট, বিদ্যালয় ত্যাগ ও সংস্করণ" else "সাইন আউট ও অ্যাপ সংস্করণ",
                 badgeText = "১.০.০",
                 icon = Icons.Rounded.AccountCircle,
-                headerTestTag = "settings_group_account"
+                headerTestTag = "settings_group_account",
+                isLastInTree = true
             ) {
-                TreeBranchItem(isLast = false) {
+                TreeSubBranchNode(
+                    title = "সেশন ও নিরাপত্তা",
+                    subtitle = if (showCollaborationUi && activeSchool != null && !isOwner) "সাইন আউট ও বিদ্যালয় ত্যাগ" else "অ্যাকাউন্ট থেকে সাইন আউট",
+                    icon = Icons.AutoMirrored.Rounded.Logout,
+                    expanded = expandedAccountSubKey == "session",
+                    isLast = false,
+                    headerTestTag = "settings_sub_account_session",
+                    onToggle = {
+                        expandedAccountSubKey = if (expandedAccountSubKey == "session") null else "session"
+                    }
+                ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (showCollaborationUi && activeSchool != null && !isOwner) {
                             OutlinedButton(
@@ -2828,21 +3113,27 @@ fun SettingsScreen(
                     }
                 }
 
-                TreeBranchItem(isLast = true) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        border = null,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text("অ্যাপ্লিকেশন তথ্য", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = SlateText)
-                            Text("অ্যাপ আইডি: com.pathshala.school · ভার্সন: 1.0.0", fontSize = 11.5.sp, color = SlateMuted)
-                            Text("ফরম্যাট: NCTB প্রাথমিক বিদ্যালয় (১ম–৫ম ও কাস্টম শ্রেণি) A4 Landscape ভাঁজযোগ্য বুকলেট", fontSize = 11.5.sp, color = SlateMuted)
-                        }
+                TreeSubBranchNode(
+                    title = "অ্যাপ্লিকেশন তথ্য ও সংস্করণ",
+                    subtitle = "com.pathshala.school · 1.0.0",
+                    badgeText = "১.০.০",
+                    icon = Icons.Rounded.AccountCircle,
+                    expanded = expandedAccountSubKey == "app_info",
+                    isLast = true,
+                    gapBelow = 0.dp,
+                    headerTestTag = "settings_sub_account_info",
+                    onToggle = {
+                        expandedAccountSubKey = if (expandedAccountSubKey == "app_info") null else "app_info"
+                    }
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("অ্যাপ্লিকেশন তথ্য", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = SlateText)
+                        Text("অ্যাপ আইডি: com.pathshala.school · ভার্সন: 1.0.0", fontSize = 11.5.sp, color = SlateMuted)
+                        Text("ফরম্যাট: NCTB প্রাথমিক বিদ্যালয় (১ম–৫ম ও কাস্টম শ্রেণি) A4 Landscape ভাঁজযোগ্য বুকলেট", fontSize = 11.5.sp, color = SlateMuted)
                     }
                 }
             }
+                }
             }
 
             Spacer(Modifier.height(12.dp))

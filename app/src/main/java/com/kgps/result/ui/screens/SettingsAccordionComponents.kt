@@ -234,6 +234,8 @@ internal fun SettingsBrowseSafetyBar(
     hasExpandedCard: Boolean,
     onToggleBrowseLock: () -> Unit,
     onCollapseAll: () -> Unit,
+    allCategoriesExpanded: Boolean = false,
+    onToggleExpandAll: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
@@ -304,41 +306,76 @@ internal fun SettingsBrowseSafetyBar(
             }
         }
 
-        AnimatedVisibility(
-            visible = hasExpandedCard,
-            enter = fadeIn(tween(150)),
-            exit = fadeOut(tween(130))
-        ) {
+        if (onToggleExpandAll != null) {
             Surface(
-                color = TealSoft,
+                color = if (allCategoriesExpanded) TealContainer.copy(alpha = 0.72f) else TealSoft,
                 shape = RoundedCornerShape(50),
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(50))
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onCollapseAll()
+                        onToggleExpandAll()
                     }
-                    .testTag("settings_collapse_open_card_btn")
+                    .testTag("settings_tree_toggle_all_btn")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.UnfoldLess,
-                        contentDescription = "সব কার্ড বন্ধ করুন",
+                        imageVector = if (allCategoriesExpanded) Icons.Rounded.UnfoldLess else Icons.Rounded.ExpandMore,
+                        contentDescription = if (allCategoriesExpanded) "সব শাখা বন্ধ করুন" else "সব শাখা খুলুন",
                         tint = TealDark,
                         modifier = Modifier.size(17.dp)
                     )
                     Text(
-                        text = "বন্ধ",
-                        fontSize = 12.sp,
+                        text = if (allCategoriesExpanded) "সব বন্ধ" else "সব খুলুন",
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = TealDark,
                         maxLines = 1
                     )
+                }
+            }
+        } else {
+            AnimatedVisibility(
+                visible = hasExpandedCard,
+                enter = fadeIn(tween(150)),
+                exit = fadeOut(tween(130))
+            ) {
+                Surface(
+                    color = TealSoft,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(50))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onCollapseAll()
+                        }
+                        .testTag("settings_collapse_open_card_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.UnfoldLess,
+                            contentDescription = "সব কার্ড বন্ধ করুন",
+                            tint = TealDark,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Text(
+                            text = "বন্ধ",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TealDark,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }

@@ -96,8 +96,10 @@ import com.kgps.result.fromBn
 import com.kgps.result.roundMark
 import com.kgps.result.subjectsFor
 import com.kgps.result.ui.components.CompactOptionDropdown
+import com.kgps.result.ui.components.ModernTreeConnectorItem
 import com.kgps.result.ui.components.TrackedGroupBox
 import com.kgps.result.ui.components.TrackedGroupInfo
+import com.kgps.result.ui.components.TreeBreadcrumbBar
 import com.kgps.result.ui.theme.AmberBg
 import com.kgps.result.ui.theme.AmberBorder
 import com.kgps.result.ui.theme.AmberNotice
@@ -534,6 +536,21 @@ fun SettingsRulesTab(
                 )
             }
         }
+        }
+
+        if (!chromeDrillDown) {
+            val activeRuleTitle = when {
+                GROUP_PASS in expandedGroups -> "পাশ নম্বর ও অনুপস্থিতি"
+                GROUP_CORE_SUBJECTS in expandedGroups -> "মূল বিষয়ভিত্তিক ফলাফল"
+                GROUP_MERIT in expandedGroups -> "উত্তীর্ণ ও মেধাক্রম বিন্যাস"
+                GROUP_ATTENDANCE_TERM in expandedGroups -> "উপস্থিতি, প্রান্তিক গড় ও দশমিক"
+                GROUP_GUIDELINES in expandedGroups -> "সরকারি মূল্যায়ন নির্দেশিকা"
+                else -> null
+            }
+            TreeBreadcrumbBar(
+                segments = if (activeRuleTitle != null) listOf("শর্তাবলী", activeRuleTitle) else emptyList(),
+                onRootClick = { expandedGroups = emptySet() }
+            )
         }
 
         // গ্রুপ ১: পাশ নম্বর, নির্দেশক ও অনুপস্থিতি (শর্ত ২, ৩, ৭)
@@ -1799,6 +1816,7 @@ fun SettingsRulesTab(
             badgeWarning = ignoredCount > 0,
             expanded = GROUP_GUIDELINES in expandedGroups,
             headerTestTag = "rules_group_guidelines",
+            isLastInTree = true,
             isScrolling = isScrolling,
             browseLocked = browseLocked,
             onBlockedTap = onBlockedTap,
@@ -2092,6 +2110,7 @@ private fun RuleGroupCard(
     badgeWarning: Boolean = false,
     expanded: Boolean,
     headerTestTag: String,
+    isLastInTree: Boolean = false,
     chromeDisplayMode: RuleCardDisplayMode = RuleCardDisplayMode.ACCORDION,
     isScrolling: () -> Boolean = { false },
     browseLocked: Boolean = false,
@@ -2147,46 +2166,55 @@ private fun RuleGroupCard(
         RuleCardDisplayMode.ACCORDION -> Unit
     }
 
-    ModernAccordionCard(
-        title = title,
-        subtitle = subtitle,
-        badgeText = badgeText,
-        badgeColor = when {
-            badgeWarning -> AmberNotice
-            badgeActive -> TealDark
-            else -> SlateMuted
-        },
-        badgeContainerColor = when {
-            badgeWarning -> AmberBg
-            badgeActive -> TealContainer
-            else -> MaterialTheme.colorScheme.surfaceVariant
-        },
-        icon = icon,
-        iconTint = when {
-            badgeWarning -> AmberNotice
-            badgeActive -> TealDark
-            else -> SlateMuted
-        },
-        iconContainerColor = when {
-            badgeWarning -> AmberBg
-            badgeActive -> TealSoft
-            else -> MaterialTheme.colorScheme.surfaceVariant
-        },
-        expanded = expanded,
-        isScrolling = isScrolling,
-        headerTestTag = headerTestTag,
-        onToggle = onToggle
+    ModernTreeConnectorItem(
+        isLast = isLastInTree,
+        active = expanded,
+        railWidth = 16.dp,
+        branchAnchorY = 34.dp,
+        gapBelow = 8.dp,
+        showNodeDot = true
     ) {
-        BrowseLockShield(
-            locked = browseLocked,
-            onBlockedTap = onBlockedTap,
-            onUnlock = onUnlockBrowseLock
+        ModernAccordionCard(
+            title = title,
+            subtitle = subtitle,
+            badgeText = badgeText,
+            badgeColor = when {
+                badgeWarning -> AmberNotice
+                badgeActive -> TealDark
+                else -> SlateMuted
+            },
+            badgeContainerColor = when {
+                badgeWarning -> AmberBg
+                badgeActive -> TealContainer
+                else -> MaterialTheme.colorScheme.surfaceVariant
+            },
+            icon = icon,
+            iconTint = when {
+                badgeWarning -> AmberNotice
+                badgeActive -> TealDark
+                else -> SlateMuted
+            },
+            iconContainerColor = when {
+                badgeWarning -> AmberBg
+                badgeActive -> TealSoft
+                else -> MaterialTheme.colorScheme.surfaceVariant
+            },
+            expanded = expanded,
+            isScrolling = isScrolling,
+            headerTestTag = headerTestTag,
+            onToggle = onToggle
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+            BrowseLockShield(
+                locked = browseLocked,
+                onBlockedTap = onBlockedTap,
+                onUnlock = onUnlockBrowseLock
             ) {
-                content()
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    content()
+                }
             }
         }
     }
@@ -2198,18 +2226,27 @@ private fun CompactRuleHeader(
     title: String,
     icon: ImageVector
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        modifier = Modifier.padding(top = 2.dp)
+    Surface(
+        color = TealSoft.copy(alpha = 0.45f),
+        border = BorderStroke(0.75.dp, TealPrimary.copy(alpha = 0.22f)),
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 2.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(14.dp))
-        Text(
-            "$numberBn। $title",
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = TealDark
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(15.dp))
+            Text(
+                "$numberBn। $title",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = TealDark
+            )
+        }
     }
 }
 
