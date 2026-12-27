@@ -1,6 +1,9 @@
 package com.kgps.result
 
 import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -2070,10 +2073,31 @@ object Repo {
     private const val KEY_APP_UI_FONT = "app_ui_font"
     private const val KEY_APP_UI_ENGLISH_FONT = "app_ui_english_font"
     private const val KEY_APP_THEME_MODE = "app_theme_mode"
+    private const val KEY_SHOW_TEACHER_CHAT_FAB = "show_teacher_chat_fab"
     private const val KEY_PDF_FONT_OVERRIDE = "pdf_font_override"
     private const val KEY_PDF_ENGLISH_FONT_OVERRIDE = "pdf_english_font_override"
     private const val KEY_SCHOOL_ADDRESS_OVERRIDE = "school_address_override"
     private const val KEY_UI_PREFS_UPDATED_AT_MS = "ui_prefs_updated_at_ms"
+
+    private val _showTeacherChatFabFlow = MutableStateFlow(true)
+    val showTeacherChatFabFlow: StateFlow<Boolean> = _showTeacherChatFabFlow.asStateFlow()
+
+    fun loadShowTeacherChatFab(ctx: Context): Boolean {
+        val enabled = ctx.getSharedPreferences(APP_UI_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_SHOW_TEACHER_CHAT_FAB, true)
+        _showTeacherChatFabFlow.value = enabled
+        return enabled
+    }
+
+    fun saveShowTeacherChatFab(ctx: Context, enabled: Boolean) {
+        ctx.getSharedPreferences(APP_UI_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_SHOW_TEACHER_CHAT_FAB, enabled)
+            .putLong(KEY_UI_PREFS_UPDATED_AT_MS, System.currentTimeMillis())
+            .apply()
+        _showTeacherChatFabFlow.value = enabled
+        LocalDataChangeBus.emitAreaChanged(LocalDataArea.APP_UI_PREFS)
+    }
 
     fun loadAppThemeMode(ctx: Context): com.kgps.result.ui.theme.AppThemeMode {
         val raw = ctx.getSharedPreferences(APP_UI_PREFS, Context.MODE_PRIVATE)
@@ -2194,6 +2218,7 @@ object Repo {
             put("appFontId", loadAppFont(ctx))
             put("appEnglishFontId", loadAppEnglishFont(ctx))
             put("appThemeMode", loadAppThemeMode(ctx).id)
+            put("showTeacherChatFab", loadShowTeacherChatFab(ctx))
             loadPdfFontOverride(ctx)?.let { put("pdfFontOverride", it) }
             loadPdfEnglishFontOverride(ctx)?.let { put("pdfEnglishFontOverride", it) }
             loadSchoolAddressOverride(ctx)?.let { put("schoolAddressOverride", it) }
@@ -2222,6 +2247,11 @@ object Repo {
             }
             obj.optString("appThemeMode").takeIf { it.isNotBlank() }?.let { raw ->
                 editor.putString(KEY_APP_THEME_MODE, com.kgps.result.ui.theme.AppThemeMode.fromId(raw).id)
+            }
+            if (obj.has("showTeacherChatFab") && !obj.isNull("showTeacherChatFab")) {
+                val enabled = obj.optBoolean("showTeacherChatFab", true)
+                editor.putBoolean(KEY_SHOW_TEACHER_CHAT_FAB, enabled)
+                _showTeacherChatFabFlow.value = enabled
             }
             obj.optString("pdfFontOverride").takeIf { it.isNotBlank() && BENGALI_PDF_FONT_LIST.any { f -> f.id == it } }?.let {
                 editor.putString(KEY_PDF_FONT_OVERRIDE, it)

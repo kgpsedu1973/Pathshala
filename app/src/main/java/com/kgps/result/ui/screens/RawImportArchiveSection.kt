@@ -445,23 +445,23 @@ internal fun SettingsRawImportBackupCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = null,
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .size(40.dp)
+                        .clip(CircleShape)
                         .background(SkyInfo.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
@@ -474,14 +474,14 @@ internal fun SettingsRawImportBackupCard(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "কাঁচা স্ক্যান / CSV ব্যাকআপ ফাইল (Drive)",
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold,
+                        text = "কাঁচা স্ক্যান / CSV ব্যাকআপ ফাইল",
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.SemiBold,
                         color = SlateText
                     )
                     Text(
-                        text = "শুধু কাঁচা স্ক্যান/CSV টেক্সট ১টি আলাদা Google Drive ফাইলে জমা থাকবে (ছবি ছাড়া); মেয়াদ শেষে স্বয়ংক্রিয়ভাবে মুছবে।",
-                        fontSize = 11.sp,
+                        text = "Google Drive · শুধু টেক্সট · মেয়াদ ${bn(status.retentionDays.toString())} দিন",
+                        fontSize = 11.5.sp,
                         color = SlateMuted
                     )
                 }

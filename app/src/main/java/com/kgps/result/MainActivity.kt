@@ -1751,6 +1751,10 @@ fun ResultMakerWorkspace(
     }
     val showPrimaryChrome = !isEditing && secondaryTitle == null
     var rosterFabMenuExpanded by remember { mutableStateOf(false) }
+    val teacherChatFabEnabled by Repo.showTeacherChatFabFlow.collectAsStateWithLifecycle()
+    LaunchedEffect(ctx) {
+        Repo.loadShowTeacherChatFab(ctx)
+    }
     var showTeacherChatFab by remember { mutableStateOf(true) }
     var requestedExamTabIndex by remember { mutableStateOf<Int?>(null) }
     var requestedOfficeTabIndex by remember { mutableStateOf<Int?>(null) }
@@ -1898,7 +1902,7 @@ fun ResultMakerWorkspace(
                         modifier = Modifier.padding(bottom = chatFabBottomPadding)
                     ) {
                         AnimatedVisibility(
-                            visible = showTeacherChatFab && !rosterFabMenuExpanded && !hideChatFabOnScannerTab,
+                            visible = teacherChatFabEnabled && showTeacherChatFab && !rosterFabMenuExpanded && !hideChatFabOnScannerTab,
                             enter = scaleIn(tween(180)) + fadeIn(tween(160)),
                             exit = scaleOut(tween(140)) + fadeOut(tween(120))
                         ) {

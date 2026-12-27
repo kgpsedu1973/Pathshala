@@ -292,46 +292,20 @@ internal fun SettingsSignatureHubContent(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // Intro banner
-        Surface(
-            color = TealSoft,
-            border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.28f)),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = "একীভূত শিক্ষক, শ্রেণি ও স্বাক্ষর হাব",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TealDark
-                )
-                Text(
-                    text = "প্রতিটি শিক্ষকের নাম, পদবি, মোবাইল ও স্বাক্ষর একবার যুক্ত করুন। এরপর যেকোনো এক বা একাধিক শ্রেণিতে সহজেই অ্যাসাইন করা যাবে — নতুন শিক্ষাবর্ষে রুটিন বদলালে শুধু শ্রেণি পাল্টে দিলেই হবে।",
-                    fontSize = 10.5.sp,
-                    color = SlateText,
-                    lineHeight = 14.5.sp
-                )
-            }
-        }
-
         // Collapsible Headmaster & Fallback Title Card
         Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(24.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(24.dp))
                         .clickable { headmasterExpanded = !headmasterExpanded }
-                        .heightIn(min = 56.dp)
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .heightIn(min = 60.dp)
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
                         .testTag("settings_hub_hm_toggle"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -472,7 +446,7 @@ internal fun SettingsSignatureHubContent(
 
         // Inner mode pill toggle: শিক্ষক তালিকা vs শ্রেণি বণ্টন
         Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant,
+            color = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(50),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -520,8 +494,8 @@ internal fun SettingsSignatureHubContent(
 
             if (teacherProfiles.isEmpty()) {
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(24.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -539,40 +513,28 @@ internal fun SettingsSignatureHubContent(
                         )
                         Text(
                             text = "এখনো কোনো শিক্ষক যুক্ত নেই",
-                            fontSize = 13.sp,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = SlateText
-                        )
-                        Text(
-                            text = "নাম, পদবি, মোবাইল ও স্বাক্ষরসহ শিক্ষক যোগ করে এক বা একাধিক শ্রেণিতে দায়িত্ব দিন।",
-                            fontSize = 11.sp,
-                            color = SlateMuted,
-                            lineHeight = 15.sp
                         )
                     }
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    teacherProfiles.forEach { teacher ->
+                ChromePreferenceGroup {
+                    teacherProfiles.forEachIndexed { idx, teacher ->
+                        if (idx > 0) {
+                            ChromeRowDivider()
+                        }
                         val sigBmp = teacherSigBitmaps[teacher.id]
                         val assignedLabels = teacher.assignedClassIds.mapNotNull { classNameById[it] }
                         val initial = teacher.name.trim().firstOrNull()?.toString() ?: "শি"
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                            shape = RoundedCornerShape(18.dp),
-                            border = if (assignedLabels.isNotEmpty()) {
-                                BorderStroke(1.dp, TealPrimary.copy(alpha = 0.25f))
-                            } else null,
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("settings_teacher_card_${teacher.id}")
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                                .testTag("settings_teacher_card_${teacher.id}"),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -682,8 +644,7 @@ internal fun SettingsSignatureHubContent(
                                     ) {
                                         assignedLabels.forEach { label ->
                                             Surface(
-                                                color = TealPrimary.copy(alpha = 0.12f),
-                                                border = BorderStroke(0.75.dp, TealPrimary.copy(alpha = 0.35f)),
+                                                color = TealSoft,
                                                 shape = RoundedCornerShape(50)
                                             ) {
                                                 Text(
@@ -741,64 +702,61 @@ internal fun SettingsSignatureHubContent(
                                             Spacer(Modifier.width(4.dp))
                                             Text("এডিট", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                                         }
-                                        OutlinedButton(
+                                        Surface(
                                             onClick = { pendingDeleteTeacher = teacher },
-                                            shape = RoundedCornerShape(50),
-                                            border = BorderStroke(1.dp, RoseDanger.copy(alpha = 0.45f)),
-                                            contentPadding = PaddingValues(0.dp),
+                                            color = RoseBg,
+                                            shape = CircleShape,
                                             modifier = Modifier
                                                 .size(48.dp)
                                                 .testTag("settings_teacher_delete_${teacher.id}")
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.DeleteOutline,
-                                                contentDescription = "${teacher.name} মুছুন",
-                                                tint = RoseDanger,
-                                                modifier = Modifier.size(18.dp)
-                                            )
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.DeleteOutline,
+                                                    contentDescription = "${teacher.name} মুছুন",
+                                                    tint = RoseDanger,
+                                                    modifier = Modifier.size(19.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
-                            }
                         }
                     }
                 }
             }
         } else {
             // TAB 1: Class-by-Class Assignment View (for quick annual routine swaps)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "নতুন শিক্ষাবর্ষে রুটিন অনুযায়ী শ্রেণি শিক্ষক বাছুন",
-                    fontSize = 11.sp,
-                    color = SlateMuted,
-                    modifier = Modifier.weight(1f)
-                )
-                if (isAdmin && assignedClassCount > 0) {
+            if (isAdmin && assignedClassCount > 0) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.End
+                ) {
                     TextButton(
                         onClick = { confirmClearAllAssignments = true },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         modifier = Modifier
-                            .heightIn(min = 44.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("settings_hub_clear_assignments_btn")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.RestartAlt,
                             contentDescription = null,
                             tint = RoseDanger,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(16.dp)
                         )
-                        Spacer(Modifier.width(3.dp))
-                        Text("সব বণ্টন রিসেট", fontSize = 11.sp, color = RoseDanger, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(4.dp))
+                        Text("সব বণ্টন রিসেট", fontSize = 12.sp, color = RoseDanger, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                classList.forEach { cDef ->
+            ChromePreferenceGroup {
+                classList.forEachIndexed { idx, cDef ->
+                    if (idx > 0) {
+                        ChromeRowDivider()
+                    }
                     val cId = cDef.id
                     val isFocused = highlightedClassId == cId
                     val assigned = teacherByClassId[cId]
@@ -807,17 +765,10 @@ internal fun SettingsSignatureHubContent(
                         ?: SignatureHubStore.hasClassTeacherSignature(ctx, cId)
                     val tierText = if (cDef.syllabusTier <= 2) "১ম–২য় (৫০/৫০)" else "৩য়–৫ম (৩০/৭০)"
 
-                    Surface(
-                        color = if (isFocused) TealSoft.copy(alpha = 0.7f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                        border = if (isFocused) {
-                            BorderStroke(1.5.dp, TealPrimary.copy(alpha = 0.75f))
-                        } else if (assigned != null) {
-                            BorderStroke(0.85.dp, TealPrimary.copy(alpha = 0.28f))
-                        } else null,
-                        shape = RoundedCornerShape(16.dp),
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (isFocused) TealSoft.copy(alpha = 0.7f) else Color.Transparent)
                             .then(
                                 if (isAdmin) {
                                     Modifier.clickable { pickingTeacherForClass = cDef }
@@ -828,8 +779,8 @@ internal fun SettingsSignatureHubContent(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 66.dp)
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .heightIn(min = 68.dp)
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {

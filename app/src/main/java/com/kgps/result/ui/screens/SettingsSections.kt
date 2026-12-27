@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -661,8 +662,7 @@ internal fun BackupStatusBadgePill(
     activeText: Color = TealDark
 ) {
     Surface(
-        color = if (active) activeBg else SlateBg,
-        border = BorderStroke(1.dp, if (active) activeBorder else SlateOutline),
+        color = if (active) activeBg else MaterialTheme.colorScheme.surfaceVariant,
         shape = RoundedCornerShape(50)
     ) {
         Text(
@@ -670,7 +670,7 @@ internal fun BackupStatusBadgePill(
             fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
             color = if (active) activeText else SlateMuted,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
         )
     }
 }
@@ -693,23 +693,23 @@ private fun AutoBackupTierCard(
 ) {
     Surface(
         color = containerColor,
-        tonalElevation = 1.dp,
-        border = BorderStroke(1.dp, borderColor),
-        shape = RoundedCornerShape(16.dp),
+        tonalElevation = 0.dp,
+        border = null,
+        shape = RoundedCornerShape(24.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Surface(
                     color = iconBgColor,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = CircleShape,
                     modifier = Modifier.size(40.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -717,7 +717,7 @@ private fun AutoBackupTierCard(
                             imageVector = icon,
                             contentDescription = title,
                             tint = iconTintColor,
-                            modifier = Modifier.size(21.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -728,20 +728,16 @@ private fun AutoBackupTierCard(
                     ) {
                         Text(
                             text = title,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.5.sp,
                             color = SlateText,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
                         Surface(
-                            color = if (checked) iconBgColor else SlateBg,
-                            shape = RoundedCornerShape(6.dp),
-                            border = BorderStroke(
-                                0.75.dp,
-                                if (checked) iconTintColor.copy(alpha = 0.35f) else SlateOutline
-                            )
+                            color = if (checked) iconBgColor else MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(50)
                         ) {
                             Text(
                                 text = tagText,
@@ -749,15 +745,17 @@ private fun AutoBackupTierCard(
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (checked) iconTintColor else SlateMuted,
                                 maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                             )
                         }
                     }
                     Text(
                         text = subtitle,
-                        fontSize = 11.sp,
+                        fontSize = 11.5.sp,
                         color = SlateMuted,
-                        lineHeight = 14.5.sp
+                        lineHeight = 15.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Switch(
@@ -840,33 +838,26 @@ internal fun SettingsAutoBackupContent(
         if (!isChromeDrillDown || isChromeMenu) {
         // Quick Action & Live Sync Summary Card
         Surface(
-            color = TealSoft,
-            border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.35f)),
-            shape = RoundedCornerShape(16.dp),
+            color = TealContainer.copy(alpha = 0.55f),
+            shape = RoundedCornerShape(26.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = "ব্যাকআপ ও সিঙ্ক নিয়ন্ত্রণ প্যানেল",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.5.sp,
-                            color = TealDark
-                        )
-                        Text(
-                            text = "প্রতিটি স্তর আলাদা কার্ডে সাজানো — প্রয়োজনে প্রতিটি সক্রিয়/বন্ধ করুন",
-                            fontSize = 11.sp,
-                            color = SlateMuted
-                        )
-                    }
+                    Text(
+                        text = "ব্যাকআপ ও সিঙ্ক নিয়ন্ত্রণ",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        color = TealDark,
+                        modifier = Modifier.weight(1f)
+                    )
                     BackupStatusBadgePill(
                         label = syncBadge.labelBn,
                         active = syncBadge.state != TopSyncBadgeState.DISABLED &&
@@ -1006,7 +997,7 @@ internal fun SettingsAutoBackupContent(
         // Card 1: Primary Google Drive Modular Incremental Sync (Idle-debounced chunks, Data-only)
         AutoBackupTierCard(
             title = "প্রাইমারি Drive মডুলার সিঙ্ক",
-            subtitle = "প্রোফাইল, শ্রেণির শিক্ষার্থী, নম্বর, রিটার্ন, ফর্ম ও টুলসের পরিবর্তিত অংশ সিঙ্ক হয় (ছবি ছাড়া হালকা ব্যাকআপ)",
+            subtitle = "Google Drive · ছবি ছাড়া হালকা ডেটা সিঙ্ক",
             tagText = "তাৎক্ষণিক সিঙ্ক",
             icon = Icons.Rounded.Sync,
             iconBgColor = TealSoft,
@@ -1138,7 +1129,7 @@ internal fun SettingsAutoBackupContent(
         val localPhotoKb = ((localPhotoSummary.totalBytes.coerceAtLeast(0L) + 512L) / 1024L).coerceAtLeast(0L)
         AutoBackupTierCard(
             title = "শিক্ষার্থীর ছবি সাব-ব্যাকআপ (Google Drive)",
-            subtitle = "তথ্য ব্যাকআপ থেকে আলাদা: শিক্ষাবর্ষ/শ্রেণি অনুযায়ী ১ বার জমা থাকে, প্রমোশনে কপি হয় না — ১টি ছবি বদলালে শুধু সেটিই সিঙ্ক হয়",
+            subtitle = "Google Drive · আলাদা ছবি সিঙ্ক ও আর্কাইভ",
             tagText = "আলাদা ছবি সিঙ্ক",
             icon = Icons.Rounded.PhotoLibrary,
             iconBgColor = EmeraldSoft,
@@ -1292,7 +1283,7 @@ internal fun SettingsAutoBackupContent(
         // Card 2: Primary Google Drive Periodic Full-File Backup (pure backup, NOT sync)
         AutoBackupTierCard(
             title = "প্রাইমারি পূর্ণ এক-ফাইল ব্যাকআপ",
-            subtitle = "নির্দিষ্ট সময় পরপর সবকিছুর ১টি পূর্ণাঙ্গ JSON ফাইল Google Drive-এ সংরক্ষণ (এটি sync নয়)",
+            subtitle = "Google Drive · নির্ধারিত সময়ে ১টি JSON ফাইল",
             tagText = "পূর্ণ ফাইল",
             icon = Icons.Rounded.CloudDone,
             iconBgColor = SkyInfo.copy(alpha = 0.14f),
@@ -1383,7 +1374,7 @@ internal fun SettingsAutoBackupContent(
         // Card 3: Secondary Email Periodic Full-File Backup ONLY (NOT sync)
         AutoBackupTierCard(
             title = "সেকেন্ডারি ইমেইল পূর্ণ ব্যাকআপ",
-            subtitle = "নির্দিষ্ট সময় পরপর আরেকটি আলাদা Gmail Drive-এ ১ ফাইল পূর্ণ ব্যাকআপ (শুধু ব্যাকআপ, sync নয়)",
+            subtitle = "দ্বিতীয় Gmail Drive · শুধু ব্যাকআপ (sync নয়)",
             tagText = "দ্বিতীয় Gmail",
             icon = Icons.Rounded.Email,
             iconBgColor = AmberBg,
@@ -1855,8 +1846,8 @@ internal fun SettingsCsvJsonContent(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if ("pdf" in effectiveDataKeys) {
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(24.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -1933,9 +1924,9 @@ internal fun SettingsCsvJsonContent(
                 if ("csv_export" in effectiveDataKeys) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                color = MaterialTheme.colorScheme.surface,
                                 border = null,
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(24.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2042,8 +2033,8 @@ internal fun SettingsCsvJsonContent(
                 if ("csv_import" in effectiveDataKeys) {
                             if (permissions.canManageStudents) {
                                 Surface(
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    shape = RoundedCornerShape(24.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2102,8 +2093,8 @@ internal fun SettingsCsvJsonContent(
                 }
                 if ("json" in effectiveDataKeys) {
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(24.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -2955,20 +2946,8 @@ private fun LegacyDriveMigrationCollapsibleCard(
     var expanded by remember(isHidden) { mutableStateOf(!isHidden) }
 
     Surface(
-        color = if (isHidden && !expanded) {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isHidden && !expanded) {
-                MaterialTheme.colorScheme.outlineVariant
-            } else {
-                TealPrimary.copy(alpha = 0.35f)
-            }
-        ),
-        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(24.dp),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("settings_legacy_drive_card")
@@ -2980,23 +2959,24 @@ private fun LegacyDriveMigrationCollapsibleCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { expanded = !expanded }
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .heightIn(min = 64.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
                     .testTag("settings_legacy_drive_toggle_row"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(40.dp)
+                        .clip(CircleShape)
                         .background(if (isHidden) MaterialTheme.colorScheme.surfaceVariant else TealSoft),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.CloudDownload,
                         contentDescription = null,
-                        tint = if (isHidden) SlateMuted else TealPrimary,
-                        modifier = Modifier.size(18.dp)
+                        tint = if (isHidden) SlateMuted else TealDark,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
@@ -3037,24 +3017,11 @@ private fun LegacyDriveMigrationCollapsibleCard(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "যেকোনো Google ইমেইলের ড্রাইভে থাকা \"Result Maker Backups\" বা \"PathShala Backups\" ফোল্ডার ও \"student_photos\" থেকে সব ডেটা ও ছবি একসাথে আনা যাবে (শুধু পড়ার অনুমতি / drive.readonly)।",
-                        fontSize = 11.5.sp,
-                        color = SlateText,
+                        text = "যেকোনো Google ইমেইলের Drive ব্যাকআপ ও ছবি একসাথে আনুন (drive.readonly)।",
+                        fontSize = 12.sp,
+                        color = SlateMuted,
                         lineHeight = 16.sp
                     )
-                    Surface(
-                        color = TealSoft.copy(alpha = 0.6f),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "নির্দেশনা: রিস্টোর সম্পন্ন হলে এই অপশনটি স্বয়ংক্রিয়ভাবে এখানেই লুকানো থাকবে। ভবিষ্যতে আবার দরকার হলে যান: সেটিংস → অটো ব্যাকআপ ও সিঙ্ক → সিঙ্ক ট্যাব → 'উন্নত রিস্টোর অপশন'।",
-                            fontSize = 10.5.sp,
-                            color = TealDark,
-                            lineHeight = 15.sp,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp)
-                        )
-                    }
                     if (!isAdmin) {
                         Text(
                             text = "নোট: অন্য ড্রাইভ থেকে রিস্টোর শুধুমাত্র বিদ্যালয়ের অ্যাডমিন করতে পারবেন।",

@@ -27,9 +27,11 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,6 +45,7 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -292,7 +295,8 @@ internal fun ChromeSettingsTopBar(
     searchQuery: String,
     onNavigateUp: () -> Unit,
     onToggleSearch: (Boolean) -> Unit,
-    onSearchQueryChange: (String) -> Unit
+    onSearchQueryChange: (String) -> Unit,
+    onShowInfo: (() -> Unit)? = null
 ) {
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(searchOpen) {
@@ -437,6 +441,19 @@ internal fun ChromeSettingsTopBar(
                                     imageVector = Icons.Rounded.Search,
                                     contentDescription = "সেটিংস খুঁজুন",
                                     tint = SlateText
+                                )
+                            }
+                        } else if (onShowInfo != null) {
+                            IconButton(
+                                onClick = onShowInfo,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("settings_chrome_info_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Info,
+                                    contentDescription = "নির্দেশনা দেখুন",
+                                    tint = TealDark
                                 )
                             }
                         } else {
@@ -831,6 +848,105 @@ internal fun ChromeSubpageFooterNote(
                 .padding(horizontal = 14.dp, vertical = 6.dp)
         )
     }
+}
+
+/**
+ * Concise contextual help shown when tapping the top-bar Info `(i)` button on Chrome sub-pages,
+ * keeping inline screens uncluttered.
+ */
+internal fun chromePageHelpInfoBn(page: SettingsChromePage): Pair<String, String>? = when (page) {
+    SettingsChromePage.SIGNATURES ->
+        "একীভূত শিক্ষক, শ্রেণি ও স্বাক্ষর হাব" to
+            "প্রতিটি শিক্ষকের নাম, পদবি, মোবাইল ও স্বাক্ষর একবার যুক্ত করুন। এরপর যেকোনো এক বা একাধিক শ্রেণিতে সহজেই অ্যাসাইন করা যাবে — নতুন শিক্ষাবর্ষে রুটিন বদলালে শুধু শ্রেণি পাল্টে দিলেই হবে।"
+    SettingsChromePage.THEME ->
+        "অ্যাপ থিম নির্দেশনা" to
+            "সিস্টেম ডিফল্ট বাছাই করলে ফোনের ডার্ক/লাইট মোডের সাথে অ্যাপের থিম স্বয়ংক্রিয়ভাবে পরিবর্তিত হবে।"
+    SettingsChromePage.PASSPORT_PHOTO_SIZE ->
+        "পাসপোর্ট ছবির সাইজ" to
+            "পাসপোর্ট ছবি তৈরি ও প্রিন্ট শিটের জন্য নির্ধারিত মাপটি স্বয়ংক্রিয়ভাবে ব্যবহৃত হবে।"
+    SettingsChromePage.LOGO ->
+        "প্রাথমিক শিক্ষা অধিদপ্তর লোগো" to
+            "রিপোর্ট কার্ড, কভার ও প্রশংসাপত্রে নির্বাচিত লোগোটি স্বয়ংক্রিয়ভাবে ব্যবহৃত হবে।"
+    SettingsChromePage.CUSTOM_FIELDS ->
+        "কাস্টম ডাটাবেস ফিল্ড" to
+            "প্রয়োজনীয় ফিল্ডসমূহ (পিতার নাম, মাতার নাম, জন্মতারিখ, জন্ম নিবন্ধন নম্বর, লিঙ্গ, ইমেইল, ভর্তির তারিখ, শিক্ষার্থী আইডি, বিশেষ চাহিদা ও শিক্ষাবর্ষ) এখন স্থায়ী মেইন ফিল্ড। কাস্টম ফিল্ড মুছলেও এগুলো কখনো মুছে বা লুকিয়ে যাবে না।"
+    SettingsChromePage.BACKUP ->
+        "ব্যাকআপ ও সিঙ্ক নির্দেশনা" to
+            "প্রতিটি ব্যাকআপ স্তর আলাদাভাবে চালু বা বন্ধ করা যায়:\n• Drive মডুলার সিঙ্ক: হালকা ডেটা সিঙ্ক (ছবি ছাড়া)।\n• ছবি ব্যাকআপ: আলাদা ফোল্ডারে শিক্ষার্থীর ছবি সিঙ্ক।\n• পূর্ণ ব্যাকআপ: নির্দিষ্ট সময় পরপর পুরো ডেটার ১টি JSON ফাইল।\n• লোকাল ও CSV/Excel: ফোনে নিরাপদ কপি ও এক্সপোর্ট।"
+    SettingsChromePage.BACKUP_MODULAR ->
+        "Drive মডুলার সিঙ্ক" to
+            "প্রোফাইল, শ্রেণির শিক্ষার্থী, নম্বর, রিটার্ন, ফর্ম ও টুলসের পরিবর্তিত অংশ হালকা আকারে Google Drive-এ সিঙ্ক হয় (ছবি ছাড়া)।"
+    SettingsChromePage.BACKUP_PHOTOS ->
+        "ছবি, কাঁচা স্ক্যান ও অন্য ড্রাইভ রিস্টোর" to
+            "শিক্ষার্থীর ছবি শিক্ষাবর্ষ/শ্রেণি অনুযায়ী ১ বার জমা থাকে ও প্রমোশনে কপি হয় না।\n\nকাঁচা স্ক্যান/CSV টেক্সট ১টি আলাদা Google Drive ফাইলে জমা থাকে এবং নির্ধারিত মেয়াদ শেষে স্বয়ংক্রিয়ভাবে মুছবে।\n\nঅন্য ড্রাইভ থেকে রিস্টোর সম্পন্ন হলে অপশনটি স্বয়ংক্রিয়ভাবে লুকিয়ে থাকে — প্রয়োজনে এখান থেকে আবার খোলা যাবে।"
+    SettingsChromePage.BACKUP_DRIVE ->
+        "পূর্ণ এক-ফাইল ব্যাকআপ" to
+            "নির্দিষ্ট সময় পরপর সবকিছুর ১টি পূর্ণাঙ্গ JSON ফাইল Google Drive-এ সংরক্ষিত হয় (এটি তাৎক্ষণিক sync নয়)। চাইলে দ্বিতীয় Gmail অ্যাকাউন্টেও আলাদা ব্যাকআপ রাখতে পারবেন।"
+    SettingsChromePage.BACKUP_LOCAL ->
+        "লোকাল ডিভাইস (JSON)" to
+            "ইন্টারনেট ছাড়াই আপনার নির্বাচিত ফোন ফোল্ডারে স্বয়ংক্রিয়ভাবে JSON ব্যাকআপ সংরক্ষিত হবে।"
+    SettingsChromePage.BACKUP_CSV ->
+        "CSV / Excel অটো ব্যাকআপ" to
+            "Excel বা স্প্রেডশিটে খোলার উপযোগী CSV/Excel ব্যাকআপ স্বয়ংক্রিয়ভাবে সংরক্ষিত হবে।"
+    SettingsChromePage.DANGER ->
+        "নিরাপত্তা নির্দেশনা" to
+            "যেকোনো ডাটা রিসেট বা মুছে ফেলার আগে সতর্কবার্তা দেখানো হবে এবং ডিভাইসের ফিঙ্গারপ্রিন্ট সেন্সর যাচাই করা বাধ্যতামূলক।"
+    SettingsChromePage.SCHOOL_YEAR ->
+        "শিক্ষাবর্ষ ও নতুন বছর" to
+            "নতুন শিক্ষাবর্ষ তৈরি করলে সেটি সম্পূর্ণ খালিভাবে তৈরি হবে। পূর্বের শিক্ষাবর্ষ দেখতে ফিঙ্গারপ্রিন্ট যাচাই লাগবে এবং প্রয়োজনে শিক্ষার্থী ট্যাবের রোল পরিবর্তন থেকে আলাদাভাবে প্রমোশন করা যাবে।"
+    SettingsChromePage.SCHOOL_AGE_FISCAL ->
+        "বয়স ও অর্থবছর" to
+            "শিক্ষার্থীর বয়স হিসাবের ভিত্তি তারিখ ও রিপোর্টের অর্থবছরের শুরুর মাস এখান থেকে নির্ধারণ করুন।"
+    SettingsChromePage.RULES,
+    SettingsChromePage.RULES_PASS,
+    SettingsChromePage.RULES_MERIT,
+    SettingsChromePage.RULES_ATTENDANCE_TERM,
+    SettingsChromePage.RULES_GUIDELINES ->
+        "ফলাফল ও পাস-ফেল নির্দেশনা" to
+            "সরকারি মূল্যায়ন নির্দেশিকা বা বিদ্যালয়ের নিজস্ব নিয়ম অনুযায়ী পাস নম্বর, অনুপস্থিত নীতি, মেধাক্রম ও উপস্থিতি শর্ত পরিবর্তন করুন। পরিবর্তন তাৎক্ষণিকভাবে ফলাফল ও রিপোর্টে প্রতিফলিত হয়।"
+    else -> null
+}
+
+@Composable
+internal fun ChromePageInfoDialog(
+    title: String,
+    body: String,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                imageVector = Icons.Outlined.Info,
+                contentDescription = null,
+                tint = TealDark
+            )
+        },
+        title = {
+            Text(
+                text = title,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = SlateText
+            )
+        },
+        text = {
+            Text(
+                text = body,
+                fontSize = 13.5.sp,
+                color = SlateText,
+                lineHeight = 20.sp
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("settings_chrome_info_dialog_ok")
+            ) {
+                Text("বুঝেছি", fontWeight = FontWeight.SemiBold, color = TealDark)
+            }
+        }
+    )
 }
 
 @Composable

@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -64,6 +65,7 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.FontDownload
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Image
@@ -106,6 +108,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -379,6 +382,10 @@ fun SettingsScreen(
     val ctx = LocalContext.current
     remember(ctx) { PassportPhotoPrefsStore.load(ctx) }
     val activePassportSize by PassportPhotoPrefsStore.sizeFlow.collectAsStateWithLifecycle()
+    val teacherChatFabEnabled by Repo.showTeacherChatFabFlow.collectAsStateWithLifecycle()
+    LaunchedEffect(ctx) {
+        Repo.loadShowTeacherChatFab(ctx)
+    }
     remember(ctx) { StudentIdPrefsStore.load(ctx) }
     val activeStudentIdConfig by StudentIdPrefsStore.configFlow.collectAsStateWithLifecycle()
     val studentIdPreview = remember(activeStudentIdConfig, settings.year, settings.customClasses) {
@@ -399,9 +406,9 @@ fun SettingsScreen(
     var pageStack by remember { mutableStateOf(listOf(SettingsChromePage.ROOT)) }
     val currentPage = pageStack.last()
     val parentPage = if (pageStack.size > 1) pageStack[pageStack.lastIndex - 1] else null
-    val scrollState = rememberScrollState()
     val scrollPositions = remember { mutableStateMapOf<SettingsChromePage, Int>() }
-    var lastNavWasPop by remember { mutableStateOf(false) }
+    val activeScrollStates = remember { mutableMapOf<SettingsChromePage, ScrollState>() }
+    var showPageInfoDialog by remember { mutableStateOf(false) }
     var selectedMemberUid by remember { mutableStateOf<String?>(null) }
     var dangerOptionsRevealed by remember { mutableStateOf(false) }
     var searchOpen by remember { mutableStateOf(false) }
@@ -409,10 +416,15 @@ fun SettingsScreen(
     var fontFilterQuery by remember { mutableStateOf("") }
     var highlightedSigClassId by remember { mutableStateOf<Int?>(null) }
 
+    val saveCurrentPageScroll: () -> Unit = {
+        activeScrollStates[currentPage]?.let { st ->
+            scrollPositions[currentPage] = st.value
+        }
+    }
     val pushChromePage: (SettingsChromePage) -> Unit = { target ->
         if (pageStack.lastOrNull() != target) {
-            scrollPositions[currentPage] = scrollState.value
-            lastNavWasPop = false
+            saveCurrentPageScroll()
+            scrollPositions.remove(target)
             pageStack = pageStack + target
         }
     }
@@ -423,8 +435,9 @@ fun SettingsScreen(
                 settingsSearchQuery = ""
             }
             pageStack.size > 1 -> {
-                scrollPositions[currentPage] = scrollState.value
-                lastNavWasPop = true
+                val popped = pageStack.last()
+                scrollPositions.remove(popped)
+                activeScrollStates.remove(popped)
                 pageStack = pageStack.dropLast(1)
             }
             else -> onBack()
@@ -433,15 +446,17 @@ fun SettingsScreen(
     val jumpToSettingsTarget: (Int, String, Int?) -> Unit = { tab, rawGroupKey, focusClassId ->
         searchOpen = false
         settingsSearchQuery = ""
-        lastNavWasPop = false
-        pageStack = chromePageStackForFocus(tab, rawGroupKey)
+        val nextStack = chromePageStackForFocus(tab, rawGroupKey)
+        scrollPositions.remove(nextStack.last())
+        pageStack = nextStack
         highlightedSigClassId = focusClassId
     }
     val jumpToChromeStack: (List<SettingsChromePage>) -> Unit = { stack ->
         searchOpen = false
         settingsSearchQuery = ""
-        lastNavWasPop = false
-        pageStack = if (stack.isEmpty()) listOf(SettingsChromePage.ROOT) else stack
+        val nextStack = if (stack.isEmpty()) listOf(SettingsChromePage.ROOT) else stack
+        scrollPositions.remove(nextStack.last())
+        pageStack = nextStack
     }
     BackHandler {
         popChromePage()
@@ -644,12 +659,10 @@ fun SettingsScreen(
 
     LaunchedEffect(currentPage) {
         fontFilterQuery = ""
+        showPageInfoDialog = false
         if (currentPage != SettingsChromePage.DANGER) {
             dangerOptionsRevealed = false
         }
-        val targetScroll = if (lastNavWasPop) scrollPositions[currentPage] ?: 0 else 0
-        lastNavWasPop = false
-        scrollState.scrollTo(targetScroll)
     }
 
     LaunchedEffect(focusRequest) {
@@ -861,6 +874,15 @@ fun SettingsScreen(
             keywords = "font family ui pdf ফন্ট",
             icon = Icons.Rounded.FontDownload,
             testTag = "settings_search_fonts_menu"
+        ),
+        ChromeSettingsSearchItem(
+            pageStack = listOf(SettingsChromePage.ROOT),
+            titleBn = "শিক্ষক চ্যাট বাটন (FAB)",
+            subtitleBn = if (teacherChatFabEnabled) "চালু · হোম ও ট্যাবে দেখানো হচ্ছে" else "বন্ধ · ভাসমান বাটন লুকানো",
+            sectionLabelBn = "প্রদর্শনী ও ফন্ট",
+            keywords = "teacher chat fab floating button ai চ্যাট শিক্ষক বাটন ভাসমান ফ্লোটিং",
+            icon = Icons.Rounded.Forum,
+            testTag = "settings_search_teacher_chat_fab"
         ),
         ChromeSettingsSearchItem(
             pageStack = listOf(SettingsChromePage.ROOT, SettingsChromePage.FONTS_MENU, SettingsChromePage.APP_FONTS_MENU, SettingsChromePage.APP_FONT_BN),
@@ -1131,6 +1153,7 @@ fun SettingsScreen(
             .background(chromeSettingsCanvasColor())
             .imePadding()
     ) {
+        val currentPageHelp = remember(currentPage) { chromePageHelpInfoBn(currentPage) }
         ChromeSettingsTopBar(
             title = currentPage.titleBn,
             parentBreadcrumb = parentPage?.titleBn,
@@ -1142,8 +1165,16 @@ fun SettingsScreen(
                 searchOpen = open
                 if (!open) settingsSearchQuery = ""
             },
-            onSearchQueryChange = { settingsSearchQuery = it }
+            onSearchQueryChange = { settingsSearchQuery = it },
+            onShowInfo = if (currentPageHelp != null) ({ showPageInfoDialog = true }) else null
         )
+        if (showPageInfoDialog && currentPageHelp != null) {
+            ChromePageInfoDialog(
+                title = currentPageHelp.first,
+                body = currentPageHelp.second,
+                onDismiss = { showPageInfoDialog = false }
+            )
+        }
 
         Box(
             modifier = Modifier
@@ -1227,13 +1258,30 @@ fun SettingsScreen(
                                 )
                         }
                     },
+                    contentKey = { stack -> stack.joinToString("/") { it.name } },
                     label = "chrome_settings_nav"
                 ) { activeStack ->
                     val page = activeStack.last()
+                    // Dedicated ScrollState per stack entry avoids sharing a single ScrollState
+                    // between simultaneously composed exiting & entering AnimatedContent pages.
+                    val pageScrollState = remember(activeStack) {
+                        ScrollState(initial = scrollPositions[page] ?: 0)
+                    }
+                    DisposableEffect(activeStack) {
+                        activeScrollStates[page] = pageScrollState
+                        onDispose {
+                            if (page in pageStack) {
+                                scrollPositions[page] = pageScrollState.value
+                            }
+                            if (activeScrollStates[page] === pageScrollState) {
+                                activeScrollStates.remove(page)
+                            }
+                        }
+                    }
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .verticalScroll(scrollState)
+                            .verticalScroll(pageScrollState)
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
@@ -1367,6 +1415,21 @@ fun SettingsScreen(
                                             testTag = "settings_group_fonts_menu",
                                             onClick = { pushChromePage(SettingsChromePage.FONTS_MENU) }
                                         )
+                                        ChromeRowDivider()
+                                        ChromeSwitchRow(
+                                            title = "শিক্ষক চ্যাট বাটন (FAB)",
+                                            subtitle = if (teacherChatFabEnabled) "হোম ও ট্যাবে ভাসমান চ্যাট বাটন দেখাবে" else "ভাসমান চ্যাট বাটন লুকানো থাকবে",
+                                            icon = Icons.Rounded.Forum,
+                                            checked = teacherChatFabEnabled,
+                                            testTag = "settings_teacher_chat_fab_switch",
+                                            onCheckedChange = { enabled ->
+                                                Repo.saveShowTeacherChatFab(ctx, enabled)
+                                                onShowMessage(
+                                                    if (enabled) "শিক্ষক চ্যাট বাটন চালু করা হয়েছে"
+                                                    else "শিক্ষক চ্যাট বাটন বন্ধ করা হয়েছে"
+                                                )
+                                            }
+                                        )
                                     }
 
                                     ChromeSectionTitle("রিপোর্ট, প্রিন্ট ও ফর্ম")
@@ -1477,10 +1540,6 @@ fun SettingsScreen(
                                             onClick = { pushChromePage(SettingsChromePage.ACCOUNT) }
                                         )
                                     }
-
-                                    ChromeSubpageFooterNote(
-                                        text = "যেকোনো সারিতে ট্যাপ করে তার ভেতরের বিস্তারিত সেটিংস খুলুন। উপরে সার্চ আইকনে যেকোনো অপশন সরাসরি খুঁজে পাবেন।"
-                                    )
                                 }
 
                                 SettingsChromePage.SCHOOL -> {
@@ -1987,23 +2046,21 @@ fun SettingsScreen(
                                 }
 
                                 SettingsChromePage.SIGNATURES -> {
-                                    ChromeSubpageCard {
-                                        SettingsSignatureHubContent(
-                                            students = students,
-                                            settings = s,
-                                            isAdmin = isAdmin,
-                                            signatureVersion = signatureVersion,
-                                            highlightedClassId = highlightedSigClassId,
-                                            onUpdateSettings = { next ->
-                                                s = next
-                                                onUpdateSettings(next)
-                                            },
-                                            onRequestAddCustomClass = { showAddCustomClassDialog = true },
-                                            onRequestRemoveCustomClass = { cc -> pendingRemoveCustomClass = cc },
-                                            onSignatureChanged = onSignatureChanged,
-                                            onShowMessage = onShowMessage
-                                        )
-                                    }
+                                    SettingsSignatureHubContent(
+                                        students = students,
+                                        settings = s,
+                                        isAdmin = isAdmin,
+                                        signatureVersion = signatureVersion,
+                                        highlightedClassId = highlightedSigClassId,
+                                        onUpdateSettings = { next ->
+                                            s = next
+                                            onUpdateSettings(next)
+                                        },
+                                        onRequestAddCustomClass = { showAddCustomClassDialog = true },
+                                        onRequestRemoveCustomClass = { cc -> pendingRemoveCustomClass = cc },
+                                        onSignatureChanged = onSignatureChanged,
+                                        onShowMessage = onShowMessage
+                                    )
                                 }
 
                                 SettingsChromePage.RULES,
@@ -2055,9 +2112,6 @@ fun SettingsScreen(
                                             )
                                         }
                                     }
-                                    ChromeSubpageFooterNote(
-                                        text = "সিস্টেম ডিফল্ট বাছাই করলে ফোনের ডার্ক/লাইট মোডের সাথে অ্যাপের থিম স্বয়ংক্রিয়ভাবে পরিবর্তিত হবে।"
-                                    )
                                 }
 
                                 SettingsChromePage.FONTS_MENU -> {
@@ -2447,7 +2501,6 @@ fun SettingsScreen(
                                             }
                                         }
                                     }
-                                    ChromeSubpageFooterNote("পাসপোর্ট ছবি তৈরি ও প্রিন্ট শিটের জন্য নির্ধারিত মাপটি স্বয়ংক্রিয়ভাবে ব্যবহৃত হবে।")
                                 }
 
                                 SettingsChromePage.STUDENT_ID_FORMAT -> {
@@ -2598,24 +2651,10 @@ fun SettingsScreen(
                                             )
                                         }
                                     }
-                                    ChromeSubpageFooterNote("রিপোর্ট কার্ড, কভার ও প্রশংসাপত্রে নির্বাচিত লোগোটি স্বয়ংক্রিয়ভাবে ব্যবহৃত হবে।")
                                 }
 
                                 SettingsChromePage.CUSTOM_FIELDS -> {
                                     ChromeSubpageCard(verticalSpacing = 8.dp) {
-                                        Surface(
-                                            color = TealSoft.copy(alpha = 0.65f),
-                                            border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.25f)),
-                                            shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Text(
-                                                text = "প্রয়োজনীয় ফিল্ডসমূহ (পিতার নাম, মাতার নাম, জন্মতারিখ, জন্ম নিবন্ধন নম্বর, লিঙ্গ, ইমেইল, ভর্তির তারিখ, শিক্ষার্থী আইডি, বিশেষ চাহিদা ও শিক্ষাবর্ষ) এখন স্থায়ী মেইন ফিল্ড। কাস্টম ফিল্ড মুছলেও এগুলো কখনো মুছে বা লুকিয়ে যাবে না।",
-                                                fontSize = 11.sp,
-                                                color = TealDark,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                                            )
-                                        }
                                         val dupCleanup = remember(students, s.customFields) {
                                             StudentProfileHelper.findDuplicateBuiltInCleanupPreview(students, s)
                                         }
@@ -2814,13 +2853,7 @@ fun SettingsScreen(
                                             }
                                         )
                                     }
-                                    if (page.subKey == null) {
-                                        renderBackupContent()
-                                    } else {
-                                        ChromeSubpageCard {
-                                            renderBackupContent()
-                                        }
-                                    }
+                                    renderBackupContent()
                                 }
 
                                 SettingsChromePage.CSV_JSON,
@@ -2868,13 +2901,7 @@ fun SettingsScreen(
                                             }
                                         )
                                     }
-                                    if (page.subKey == null) {
-                                        renderCsvJsonContent()
-                                    } else {
-                                        ChromeSubpageCard {
-                                            renderCsvJsonContent()
-                                        }
-                                    }
+                                    renderCsvJsonContent()
                                 }
 
                                 SettingsChromePage.DANGER -> {
@@ -2886,12 +2913,6 @@ fun SettingsScreen(
                                                 onLock = { dangerOptionsRevealed = false }
                                             ) {
                                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    Text(
-                                                        "সতর্কতা: যেকোনো রিসেট বা মুছে ফেলার আগে সতর্কবার্তা দেখানো হবে এবং ডিভাইসের ফিঙ্গারপ্রিন্ট সেন্সর যাচাই করা বাধ্যতামূলক।",
-                                                        fontSize = 11.5.sp,
-                                                        color = RoseDanger,
-                                                        lineHeight = 16.sp
-                                                    )
                                                     Button(
                                                         onClick = {
                                                             dataResetInitialCategory = null
@@ -2976,13 +2997,7 @@ fun SettingsScreen(
                                             }
                                         )
                                     }
-                                    if (page.subKey == null) {
-                                        renderAiContent()
-                                    } else {
-                                        ChromeSubpageCard {
-                                            renderAiContent()
-                                        }
-                                    }
+                                    renderAiContent()
                                 }
 
                                 SettingsChromePage.ACCOUNT -> {
