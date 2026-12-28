@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -165,6 +166,8 @@ import com.kgps.result.ui.components.BiometricDeleteConfirmDialog
 import com.kgps.result.ui.components.ReligionEmblemBadge
 import com.kgps.result.ui.components.SpecialNeedsBadge
 import com.kgps.result.ui.components.StudentPhotoAvatar
+import com.kgps.result.photo.QuickStudentPhotoStore
+import com.kgps.result.ui.components.QuickStudentPhotoCaptureDialog
 import com.kgps.result.ui.components.StudentPhotoManagerDialog
 import com.kgps.result.ui.components.TreeBranchItem
 import com.kgps.result.ui.components.WhatsAppBubbleIcon
@@ -250,6 +253,7 @@ fun RosterScreen(
     var pendingLeaverStudent by remember { mutableStateOf<Student?>(null) }
     var pendingRestoreLeaver by remember { mutableStateOf<ArchivedStudentRecord?>(null) }
     var photoTargetStudent by remember { mutableStateOf<Student?>(null) }
+    var showQuickPhotoCamera by remember { mutableStateOf(false) }
     var rollManagerTargetClass by remember { mutableStateOf<Int?>(null) }
     var showImportFromPrevYearDialog by remember { mutableStateOf(false) }
     var toolsMenuExpanded by remember { mutableStateOf(false) }
@@ -257,6 +261,9 @@ fun RosterScreen(
     var showTransferredSection by remember { mutableStateOf(false) }
 
     val rosterCtx = LocalContext.current
+    LaunchedEffect(Unit) { QuickStudentPhotoStore.ensureLoaded(rosterCtx) }
+    val pendingQuickPhotos by QuickStudentPhotoStore.pendingPhotos.collectAsStateWithLifecycle()
+    val canQuickCapturePhotos = permissions.canManageStudents && visibleClasses.isNotEmpty() && !isYearEditLocked
     val previousYearsWithStudents = remember(previousYearSessions) {
         previousYearSessions
             .filter { it.students.isNotEmpty() }
@@ -618,6 +625,50 @@ fun RosterScreen(
                     shape = RoundedCornerShape(12.dp)
                 )
 
+                if (canQuickCapturePhotos) {
+                    Box {
+                        Surface(
+                            color = TealSoft,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .heightIn(min = 52.dp)
+                                .clickable { showQuickPhotoCamera = true }
+                                .testTag("roster_quick_photo_btn")
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CameraAlt,
+                                    contentDescription = "দ্রুত ছবি তুলুন",
+                                    tint = TealDark,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        if (pendingQuickPhotos.isNotEmpty()) {
+                            Surface(
+                                color = AmberNotice,
+                                shape = RoundedCornerShape(999.dp),
+                                border = BorderStroke(1.dp, Color.White),
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = 3.dp, y = (-3).dp)
+                            ) {
+                                Text(
+                                    text = bn(pendingQuickPhotos.size.toString()),
+                                    color = Color.White,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
                 if (hasTools) {
                     Box {
                         OutlinedButton(
@@ -652,6 +703,22 @@ fun RosterScreen(
                             expanded = toolsMenuExpanded,
                             onDismissRequest = { toolsMenuExpanded = false }
                         ) {
+                            if (canQuickCapturePhotos) {
+                                DropdownMenuItem(
+                                    text = {
+                                        val badge = if (pendingQuickPhotos.isNotEmpty()) " (${bn(pendingQuickPhotos.size.toString())})" else ""
+                                        Text("দ্রুত ছবি তুলুন$badge")
+                                    },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = TealPrimary)
+                                    },
+                                    onClick = {
+                                        toolsMenuExpanded = false
+                                        showQuickPhotoCamera = true
+                                    },
+                                    modifier = Modifier.testTag("roster_tools_quick_photo_btn")
+                                )
+                            }
                             if (onOpenBirthCertScan != null) {
                                 DropdownMenuItem(
                                     text = { Text("জন্ম নিবন্ধন স্ক্যান") },
@@ -1337,6 +1404,21 @@ fun RosterScreen(
             studentName = target.name,
             canEditPhoto = canEditPhoto,
             onDismiss = { photoTargetStudent = null },
+            onMessage = onShowMessage
+        )
+    }
+
+    if (showQuickPhotoCamera) {
+        val preferredCls = expandedClass?.takeIf { it > 0 && it in visibleClasses }
+            ?: cls.takeIf { it > 0 && it in visibleClasses }
+            ?: visibleClasses.firstOrNull()
+            ?: 0
+        QuickStudentPhotoCaptureDialog(
+            students = students,
+            settings = settings,
+            availableClasses = visibleClasses,
+            initialClass = preferredCls,
+            onDismiss = { showQuickPhotoCamera = false },
             onMessage = onShowMessage
         )
     }
