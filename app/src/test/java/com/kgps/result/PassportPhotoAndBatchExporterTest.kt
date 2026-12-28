@@ -222,10 +222,18 @@ class PassportPhotoAndBatchExporterTest {
             val x = idx % w
             val y = idx / w
             when {
-                // Subject: hair, face, neck, magenta uniform shirt
+                // Subject: hair, face, neck, magenta uniform shirt (with enclosed shaded teal loops inside shoulder straps!)
                 x in 42..58 && y in 64..78 -> skinColor
                 x in 35..65 && y in 30..64 -> skinColor
                 x in 32..68 && y in 18..42 -> hairColor
+                // Shaded pale-teal wall trapped inside left shoulder-strap loop
+                x in 18..25 && y in 84..89 -> (0xFF shl 24) or (152 shl 16) or (198 shl 8) or 198
+                // Darker shaded teal wall trapped inside right shoulder-strap loop
+                x in 74..81 && y in 84..89 -> (0xFF shl 24) or (85 shl 16) or (140 shl 8) or 137
+                // Dark greenish-teal pocket right beside the neck
+                x in 60..63 && y in 68..73 -> (0xFF shl 24) or (77 shl 16) or (94 shl 8) or 88
+                // Navy-blue school pocket badge on lower-right chest (must NOT be erased!)
+                x in 56..64 && y in 106..113 -> (0xFF shl 24) or (114 shl 16) or (131 shl 8) or 157
                 x in 12..88 && y in 78 until h -> magentaShirt
                 // Upper-left weathered wooden/gray strip on teal wall
                 x in 0..24 && y in 26..34 -> stainMark
@@ -243,7 +251,7 @@ class PassportPhotoAndBatchExporterTest {
         assertNotNull("Expected valid mask for two-tone peeling wall", mask)
         val m = mask!!
 
-        // Left teal wall, right white plaster, weathered bar, isolated stain, and wall beside neck/shoulder MUST be removed
+        // Left teal wall, right white plaster, weathered bar, isolated stain, enclosed epaulette loops, and neck pocket MUST be removed
         assertTrue("Top-left teal corner=${m[2 * w + 2]}", m[2 * w + 2] <= 0.1f)
         assertTrue("Mid-left teal wall=${m[50 * w + 10]}", m[50 * w + 10] <= 0.1f)
         assertTrue("Lower-left teal beside shoulder=${m[74 * w + 8]}", m[74 * w + 8] <= 0.1f)
@@ -251,6 +259,9 @@ class PassportPhotoAndBatchExporterTest {
         assertTrue("Right white plaster=${m[30 * w + 88]}", m[30 * w + 88] <= 0.1f)
         assertTrue("Floating right wall speck=${m[44 * w + 80]}", m[44 * w + 80] <= 0.1f)
         assertTrue("White patch inside left teal=${m[60 * w + 22]}", m[60 * w + 22] <= 0.1f)
+        assertTrue("Left epaulette shaded teal loop=${m[86 * w + 21]}", m[86 * w + 21] <= 0.1f)
+        assertTrue("Right epaulette shaded teal loop=${m[86 * w + 77]}", m[86 * w + 77] <= 0.1f)
+        assertTrue("Right neck dark teal pocket=${m[70 * w + 61]}", m[70 * w + 61] <= 0.1f)
 
         // Hair, face, neck, and magenta uniform MUST remain solid foreground
         assertTrue("Hair crown=${m[22 * w + 50]}", m[22 * w + 50] >= 0.85f)
@@ -259,6 +270,7 @@ class PassportPhotoAndBatchExporterTest {
         assertTrue("Magenta shirt left=${m[96 * w + 26]}", m[96 * w + 26] >= 0.9f)
         assertTrue("Magenta shirt center=${m[96 * w + 50]}", m[96 * w + 50] >= 0.9f)
         assertTrue("Magenta shirt right=${m[96 * w + 74]}", m[96 * w + 74] >= 0.9f)
+        assertTrue("Navy chest badge=${m[109 * w + 60]}", m[109 * w + 60] >= 0.9f)
 
         // Null faceBounds degrades gracefully on the same two-tone peeling wall
         val noFaceMask = PassportPhotoEngine.computeFallbackPortraitMaskForBounds(pixels, w, h, null)

@@ -1137,6 +1137,57 @@ object PassportPhotoEngine {
             bgDistinctFromFg[k] = minFgD >= 46f
         }
 
+        // Build unit chroma vectors for dominant wall hues that are strictly distinct from skin, hair, and shirt.
+        // This catches shaded/pale variations of a colored wall (e.g. teal behind neck or inside shoulder-strap loops)
+        // without risking false positives when a student wears a uniform matching the wall color.
+        val maxHueVecs = 4
+        val hueUCb = FloatArray(maxHueVecs)
+        val hueUCr = FloatArray(maxHueVecs)
+        val hueY = FloatArray(maxHueVecs)
+        var hueVecCount = 0
+        val minHueSupport = max(3, sampCount / 25)
+        for (k in 0 until bgClusterCount) {
+            if (hueVecCount >= maxHueVecs) break
+            if (!bgDistinctFromFg[k] || bgCCnt[k] < minHueSupport) continue
+            val dcb = bgCCb[k] - 128f
+            val dcr = bgCCr[k] - 128f
+            val chroma = sqrt(dcb * dcb + dcr * dcr)
+            if (chroma < 14f) continue
+            val ucb = dcb / chroma
+            val ucr = dcr / chroma
+            // Safety: verify no foreground prototype shares this hue direction
+            var conflictsFg = false
+            if (hasSkin) {
+                val scb = skinCb - 128f
+                val scr = skinCr - 128f
+                val sc = sqrt(scb * scb + scr * scr)
+                if (sc >= 10f && (scb * ucb + scr * ucr) / sc >= 0.35f) conflictsFg = true
+            }
+            if (!conflictsFg && hasHair) {
+                val hcb = hairCb - 128f
+                val hcr = hairCr - 128f
+                val hc = sqrt(hcb * hcb + hcr * hcr)
+                if (hc >= 10f && (hcb * ucb + hcr * ucr) / hc >= 0.35f) conflictsFg = true
+            }
+            if (!conflictsFg) {
+                for (s in 0 until shirtClusterCount) {
+                    val tcb = shirtCCb[s] - 128f
+                    val tcr = shirtCCr[s] - 128f
+                    val tc = sqrt(tcb * tcb + tcr * tcr)
+                    if (tc >= 10f && (tcb * ucb + tcr * ucr) / tc >= 0.35f) {
+                        conflictsFg = true
+                        break
+                    }
+                }
+            }
+            if (!conflictsFg) {
+                hueUCb[hueVecCount] = ucb
+                hueUCr[hueVecCount] = ucr
+                hueY[hueVecCount] = bgCY[k]
+                hueVecCount++
+            }
+        }
+
         // Precompute zone-affinity weights per cluster (0..1)
         val bgFracL = FloatArray(bgClusterCount) { k -> bgZoneL[k].toFloat() / max(1, bgCCnt[k]).toFloat() }
         val bgFracT = FloatArray(bgClusterCount) { k -> bgZoneT[k].toFloat() / max(1, bgCCnt[k]).toFloat() }
@@ -1151,12 +1202,14 @@ object PassportPhotoEngine {
         val stepTol = (24f + intraSpread * 0.75f).coerceIn(24f, 44f)
         val belowShoulderTol = if (shirtSimilarToBg) bgStrongTol * 0.62f else bgStrongTol * 0.86f
         val belowShoulderStepTol = if (shirtSimilarToBg) stepTol * 0.58f else stepTol * 0.78f
+        val hairLumaFloor = if (hasHair) max(64f, hairY + 18f) else 64f
 
         // --- Stage 3: Precompute Per-Pixel Background & Foreground Distances ---
         val dBgArr = FloatArray(total)
         val dFgArr = FloatArray(total)
         val dShirtArr = FloatArray(total)
         val bgIsDistinct = BooleanArray(total)
+        val sameDistinctWallHue = BooleanArray(total)
         val invW = 1f / w.toFloat()
         val invH = 1f / h.toFloat()
 
@@ -1210,8 +1263,27 @@ object PassportPhotoEngine {
                         }
                     }
                 }
+                // Hue-direction affinity for shaded/pale variations of a distinct chromatic wall color
+                var matchesWallHue = false
+                if (hueVecCount > 0 && yv >= hairLumaFloor) {
+                    val pcb = cbv - 128f
+                    val pcr = crv - 128f
+                    val pChroma = sqrt(pcb * pcb + pcr * pcr)
+                    if (pChroma >= 7.5f) {
+                        for (hIdx in 0 until hueVecCount) {
+                            val cos = (pcb * hueUCb[hIdx] + pcr * hueUCr[hIdx]) / pChroma
+                            if (cos >= 0.86f) {
+                                matchesWallHue = true
+                                bestDistinct = true
+                                val effHueD = (1f - cos) * 45f + abs(yv - hueY[hIdx]) * 0.25f
+                                if (effHueD < bestBg) bestBg = effHueD
+                            }
+                        }
+                    }
+                }
                 dBgArr[idx] = bestBg
                 bgIsDistinct[idx] = bestDistinct
+                sameDistinctWallHue[idx] = matchesWallHue
 
                 // Spatially gated foreground distance (prevents corner stains/beams matching skin or hair)
                 var bestFg = 160f
@@ -1293,6 +1365,8 @@ object PassportPhotoEngine {
                         false
                     } else if (shirtSimilarToBg && abs(nx - fCx) <= rawFaceW * 1.15f && ds <= 32f) {
                         db <= belowShoulderTol * 0.78f && dLocal <= belowShoulderStepTol * 0.78f
+                    } else if (sameDistinctWallHue[n]) {
+                        db + 8f < df
                     } else if (bgIsDistinct[n]) {
                         // Clearly non-person wall color right beside shoulders/arms (e.g. teal wall vs magenta shirt)
                         db <= bgStrongTol && db + 10f < df
@@ -1302,7 +1376,8 @@ object PassportPhotoEngine {
                     }
                 } else {
                     // Above shoulders: allow seamless crossing across peeling seams between distinct wall clusters!
-                    (db <= bgStrongTol && db + 10f < df) ||
+                    (sameDistinctWallHue[n] && db + 8f < df) ||
+                        (db <= bgStrongTol && db + 10f < df) ||
                         (bgIsDistinct[n] && db <= bgLooseTol && db + 18f < df) ||
                         (db <= bgLooseTol && dLocal <= stepTol && db + 12f < df)
                 }
@@ -1315,7 +1390,7 @@ object PassportPhotoEngine {
             }
         }
 
-        // --- Stage 5: Clear Detached Unambiguous Wall Pockets (e.g. teal peeking near hair/neck) ---
+        // --- Stage 5: Clear Detached Unambiguous Wall Pockets (e.g. teal inside shoulder straps & neck gap) ---
         val headClearRx = (rawFaceW * 0.40f).coerceAtLeast(4f)
         val headClearRy = (rawFaceH * 0.46f).coerceAtLeast(4f)
         for (y in 0 until h) {
@@ -1327,7 +1402,9 @@ object PassportPhotoEngine {
                 if (!bgIsDistinct[idx]) continue
                 val dx = (x - fCx) / headClearRx
                 if (dx * dx + dy * dy <= 1.0f) continue
-                if (dBgArr[idx] <= bgStrongTol * 0.92f && dBgArr[idx] + 30f < dFgArr[idx]) {
+                val clearByHue = sameDistinctWallHue[idx] && dBgArr[idx] + 10f < dFgArr[idx]
+                val clearByColor = dBgArr[idx] <= bgStrongTol * 0.92f && dBgArr[idx] + 30f < dFgArr[idx]
+                if (clearByHue || clearByColor) {
                     isBg[idx] = true
                 }
             }
@@ -1388,10 +1465,27 @@ object PassportPhotoEngine {
                 val db = dBgArr[idx]
                 val df = dFgArr[idx]
                 val fringeLimit = if (bgNeighbors >= 2) bgLooseTol * 1.15f else bgStrongTol * 1.12f
-                if (db <= fringeLimit && db + 6f < df) {
+                if (sameDistinctWallHue[idx] && db + 4f < df) {
+                    trimmedBg[idx] = true
+                } else if (db <= fringeLimit && db + 6f < df) {
                     trimmedBg[idx] = true
                 }
             }
+        }
+        // Second tight chromatic-hue halo pass removes 2px cyan/teal bleed along ears & shoulder straps
+        if (hueVecCount > 0) {
+            val pass2 = trimmedBg.copyOf()
+            for (y in 1 until h - 1) {
+                val rowOff = y * w
+                for (x in 1 until w - 1) {
+                    val idx = rowOff + x
+                    if (trimmedBg[idx] || isProtected[idx] || !sameDistinctWallHue[idx]) continue
+                    if (trimmedBg[idx - 1] || trimmedBg[idx + 1] || trimmedBg[idx - w] || trimmedBg[idx + w]) {
+                        if (dBgArr[idx] + 6f < dFgArr[idx]) pass2[idx] = true
+                    }
+                }
+            }
+            pass2.copyInto(trimmedBg)
         }
 
         // Convert to soft float foreground mask with 1-pass 3x3 box blur for crisp, natural edges
