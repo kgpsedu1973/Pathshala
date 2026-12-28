@@ -96,6 +96,7 @@ object LedgerAiBuilder {
         )
 
         var lastError: Throwable? = null
+        val outcomes = linkedMapOf<String, String>()
         for (modelId in models) {
             try {
                 val rawResponse = DirectGeminiAiRepository.callGenerateContent(
@@ -114,15 +115,28 @@ object LedgerAiBuilder {
                 )
             } catch (e: Throwable) {
                 lastError = e
+                outcomes[modelId] = DirectGeminiAiRepository.shortErrorTag(e)
             }
         }
 
-        val friendly = lastError?.let {
+        val hadImage = imageBase64 != null
+        val rawMsg = lastError?.let {
             it.message?.takeIf { m -> m.isNotBlank() } ?: it.localizedMessage
         }.orEmpty()
-        throw IllegalStateException(
-            friendly.ifBlank { "AI থেকে উত্তর পাওয়া যায়নি। ইন্টারনেট সংযোগ ও API Key যাচাই করে আবার চেষ্টা করুন।" }
-        )
+        val isTimeout = rawMsg.contains("অতিরিক্ত সময়") || rawMsg.contains("timeout", ignoreCase = true) ||
+            outcomes.values.any { it.contains("টাইমআউট") }
+        val baseFriendly = when {
+            isTimeout && !hadImage ->
+                "AI মডেল থেকে উত্তর আসতে অতিরিক্ত সময় লেগেছে। অনুগ্রহ করে আবার চেষ্টা করুন, অথবা সেটিংস → Gemini AI থেকে দ্রুততর Flash / Flash-Lite মডেল নির্বাচন করুন।"
+            isTimeout && hadImage ->
+                "ছবিটি বিশ্লেষণে অতিরিক্ত সময় লেগেছে। ছবিটি আরও ছোট/স্পষ্ট করে ক্রপ করে আবার দিন অথবা দ্রুততর Flash মডেল বেছে নিন।"
+            rawMsg.isNotBlank() -> rawMsg
+            else -> "AI থেকে উত্তর পাওয়া যায়নি। ইন্টারনেট সংযোগ ও API Key যাচাই করে আবার চেষ্টা করুন।"
+        }
+        val traceSuffix = if (outcomes.isNotEmpty()) {
+            "\n(চেষ্টা করা মডেল: ${outcomes.entries.joinToString(" → ") { "${it.key} [${it.value}]" }})"
+        } else ""
+        throw IllegalStateException(baseFriendly + traceSuffix)
     }
 
     private fun buildChatPayload(
@@ -132,28 +146,35 @@ object LedgerAiBuilder {
         currentDraft: LedgerBook?,
         defaultAcademicYear: String
     ): JSONObject {
-        val systemInstruction = buildSystemPrompt(defaultAcademicYear)
         val contents = JSONArray()
+        val recentTurns = history.filter { !it.isError }.takeLast(4)
+        val promptBuilder = StringBuilder()
+        promptBuilder.appendLine(buildSystemPrompt(defaultAcademicYear))
+        promptBuilder.appendLine()
 
-        // সাম্প্রতিক ৬টি টার্ন পাঠাই যাতে প্রসঙ্গ বজায় থাকে কিন্তু টোকেন অতিরিক্ত না হয়
-        history.filter { !it.isError }.takeLast(6).forEach { msg ->
-            val role = if (msg.isUser) "user" else "model"
-            val textBody = if (msg.isUser) {
-                val imgHint = if (!msg.imageUri.isNullOrBlank()) "[ব্যবহারকারী একটি খাতার/ছকের ছবি সংযুক্ত করেছিলেন]\n" else ""
-                imgHint + msg.text.ifBlank { "এই ছবিটি দেখে হিসাব খাতা সাজিয়ে দাও।" }
-            } else {
-                val draftHint = msg.draftBook?.let { "\n[সর্বশেষ খসড়া: ${it.title}]" }.orEmpty()
-                msg.text + draftHint
+        if (recentTurns.isNotEmpty()) {
+            promptBuilder.appendLine("আগের সংক্ষিপ্ত আলাপ:")
+            recentTurns.forEach { msg ->
+                val who = if (msg.isUser) "ব্যবহারকারী" else "AI"
+                val imgTag = if (msg.isUser && !msg.imageUri.isNullOrBlank()) "[ছবি সংযুক্ত] " else ""
+                promptBuilder.appendLine("$who: $imgTag${msg.text.take(280)}")
             }
-            contents.put(
-                JSONObject().apply {
-                    put("role", role)
-                    put("parts", JSONArray().put(JSONObject().put("text", textBody)))
-                }
-            )
+            promptBuilder.appendLine()
         }
 
-        // বর্তমান ইউজার মেসেজ + চলমান খসড়া JSON (থাকলে) + ছবি (থাকলে)
+        if (currentDraft != null) {
+            promptBuilder.appendLine("বর্তমান খসড়া JSON (পরিবর্তন চাইলে এটিই আপডেট করো):")
+            promptBuilder.appendLine(serializeBookForPrompt(currentDraft))
+            promptBuilder.appendLine()
+        }
+        if (imageBase64 != null) {
+            promptBuilder.appendLine("সংযুক্ত ছবিটি (খাতা/ছক/রসিদ/Excel) দেখে কলাম, একক, ফরম্যাটিং, সম্ভাব্য ফর্মুলা ও অপশন শনাক্ত করে ফরমেট তৈরি করো। ছবির ডেটা/মান কপি করবে না।")
+        }
+        val cleanedUserPrompt = userPrompt.trim().ifBlank {
+            if (imageBase64 != null) "এই ছবিটির মতো হিসাব খাতার ফরমেট তৈরি করে দাও।" else "একটি সহজ হিসাব খাতা সাজিয়ে দাও।"
+        }
+        promptBuilder.append("অনুরোধ: ").append(cleanedUserPrompt)
+
         val currentParts = JSONArray()
         if (imageBase64 != null) {
             currentParts.put(
@@ -165,19 +186,6 @@ object LedgerAiBuilder {
                 }
             )
         }
-        val promptBuilder = StringBuilder()
-        if (currentDraft != null) {
-            promptBuilder.appendLine("বর্তমান খসড়া হিসাব খাতা (JSON) — ব্যবহারকারী কোনো পরিবর্তন চাইলে এই খসড়াটিই আপডেট করে সম্পূর্ণ নতুন `book` রিটার্ন করো:")
-            promptBuilder.appendLine(serializeBookForPrompt(currentDraft))
-            promptBuilder.appendLine()
-        }
-        if (imageBase64 != null) {
-            promptBuilder.appendLine("নির্দেশনা: সংযুক্ত ছবিটি (খাতার পাতা, ছক, রসিদ, Excel স্ক্রিনশট বা রেজিস্টার) ভালোভাবে বিশ্লেষণ করো। ছবির প্রতিটি কলামের নাম, ধরন, একক, ফরম্যাটিং (টাকা/শতাংশ/দশমিক/গাঢ়/রঙ/অ্যালাইনমেন্ট), সম্ভাব্য ফর্মুলা (যেমন পরিমাণ×দর, আগের জের+জমা−ভাগ, বরাদ্দ−খরচ), এবং ক্যাটাগরি/ড্রপডাউন অপশন শনাক্ত করে সম্পূর্ণ হিসাব খাতা ডিজাইন করো। ছবির আসল ডেটা/মান কপি করবে না, কেবল ফরমেট তৈরি করবে।")
-        }
-        val cleanedUserPrompt = userPrompt.trim().ifBlank {
-            if (imageBase64 != null) "এই ছবিটির মতো একটি হিসাব খাতার ফরমেট তৈরি করে দাও।" else "আমার জন্য একটি সহজ ও কার্যকর হিসাব খাতা সাজিয়ে দাও।"
-        }
-        promptBuilder.append("ব্যবহারকারীর অনুরোধ: ").append(cleanedUserPrompt)
         currentParts.put(JSONObject().put("text", promptBuilder.toString()))
 
         contents.put(
@@ -188,13 +196,10 @@ object LedgerAiBuilder {
         )
 
         return JSONObject().apply {
-            put("system_instruction", JSONObject().apply {
-                put("parts", JSONArray().put(JSONObject().put("text", systemInstruction)))
-            })
             put("contents", contents)
             put("generationConfig", JSONObject().apply {
-                put("temperature", 0.2)
-                put("maxOutputTokens", 4096)
+                put("temperature", 0.15)
+                put("maxOutputTokens", 3072)
                 put("responseMimeType", "application/json")
             })
         }
@@ -242,67 +247,18 @@ object LedgerAiBuilder {
     }
 
     private fun buildSystemPrompt(defaultYear: String): String = """
-তুমি বাংলাদেশের একটি স্কুল ও সাধারণ হিসাব ব্যবস্থাপনা অ্যাপের "হিসাব খাতা ডিজাইনার"।
-তোমার কাজ হলো ব্যবহারকারীর বাংলা (বা ইংরেজি) বর্ণনা এবং/অথবা সংযুক্ত ছবি (হাতে লেখা খাতা, ছক, Excel স্ক্রিনশট, রসিদ, রেজিস্টার) বুঝে অ্যাপের ইউনিভার্সাল হিসাব খাতা ইঞ্জিনের জন্য একটি কার্যকর, সহজ ও সুন্দর ফরমেট তৈরি বা সংশোধন করা।
-
-অবশ্যই শুধুমাত্র বৈধ JSON রিটার্ন করবে (কোনো markdown fence বা বাড়তি টেক্সট নয়):
-{
-  "reply": "বাংলায় সংক্ষিপ্ত ও বন্ধুত্বপূর্ণ ব্যাখ্যা (কী কী কলাম, হিসাব ও ফরম্যাটিং রাখা হয়েছে; কোনো সীমাবদ্ধতা থাকলে সহজ ভাষায় বলো)",
-  "ready": true,
-  "book": {
-    "title": "সংক্ষিপ্ত বাংলা শিরোনাম",
-    "subtitle": "১ লাইনের সংক্ষিপ্ত বিবরণ",
-    "unitLabel": "৳",
-    "balanceMode": "none | money_flow | stock_flow",
-    "openingBalance": 0,
-    "accentKey": "teal | indigo | amber | emerald | sky | slate",
-    "categories": ["খাত ১", "খাত ২"],
-    "dueFormulaFieldId": "বাকি ফর্মুলা কলামের id (থাকলে, নতুবা খালি)",
-    "budgetFieldId": "বাজেট কলামের id (থাকলে, নতুবা খালি)",
-    "actualFieldId": "প্রকৃত খরচ কলামের id (থাকলে, নতুবা খালি)",
-    "reorderFieldId": "স্টক সতর্কতা সীমা কলামের id (থাকলে, নতুবা খালি)",
-    "fields": [
-      {
-        "id": "lowercase_ascii_snake_case",
-        "label": "বাংলা কলাম নাম",
-        "type": "text | date | number | money | income | expense | category | dropdown | boolean | phone | notes | student | teacher | staff | formula",
-        "formulaExpr": "কেবল type=formula হলে; যেমন {qty} * {rate} বা max(0, {total_fee} - {discount} - {paid})",
-        "summaryMode": "none | sum | avg | count_true",
-        "isMoneyFormatted": true,
-        "prefix": "",
-        "suffix": "",
-        "decimalPlaces": -1,
-        "showThousandsSeparator": true,
-        "textAlign": "start | center | end",
-        "colorTone": "green | red | teal | amber | indigo",
-        "isBold": false,
-        "highlightNegativeRed": false,
-        "widthHintDp": 0,
-        "required": false,
-        "showInCard": true,
-        "selectOptions": ["কেবল type=dropdown হলে অপশন তালিকা"]
-      }
-    ]
-  }
-}
-
-গুরুত্বপূর্ণ নিয়মাবলি:
-1. প্রতিটি field.id অবশ্যই ইউনিক, ছোট ইংরেজি অক্ষর/সংখ্যা/underscore (যেমন: date, particulars, qty, rate, total, paid, due, status, mobile, notes)।
-2. অনুমোদিত ফর্মুলা অপারেটর: +, -, *, /, %, (), {field_id}, min(a,b), max(a,b), abs(a), round(a)। কখনো অন্য কোনো ফাংশন (যেমন IF, SUM, AVG) লিখবে না।
-3. `income` কলাম চলমান জেরে যোগ হয় (+) এবং `expense` বিয়োগ হয় (−)। স্টক রেজিস্টার হলে `balanceMode = "stock_flow"` ও `unitLabel` (যেমন "টি", "কেজি", "প্যাকেট") দাও। ক্যাশবুক/দোকান/আয়-ব্যয় হলে `balanceMode = "money_flow"` দাও।
-4. ফি/চাঁদা/বাকি হিসাবে সাধারণত `balanceMode = "none"`, জমা কলাম `income`, এবং বাকি কলাম `formula` (`max(0, {fee} - {discount} - {paid})`) করে `dueFormulaFieldId` সেট করো।
-5. ফরম্যাটিং স্মার্টলি দাও:
-   - টাকা/আয়/ব্যয়/ফর্মুলা মোট: `textAlign: "end"`, `showThousandsSeparator: true`
-   - জমা/আয় কলাম: `colorTone: "green"`; খরচ/বাকি: `colorTone: "red"` বা `highlightNegativeRed: true`
-   - নিট মোট/বাকি/চলমান ফলাফল: `isBold: true`
-   - শতাংশ কলাম: `isMoneyFormatted: false`, `suffix: "%"`, `decimalPlaces: 1` (বা 0), `textAlign: "end"`
-   - তারিখ বা হ্যাঁ/না/স্ট্যাটাস: `textAlign: "center"`
-   - ব্যবহারকারীর যেকোনো বিশেষ অপশন তালিকা (যেমন: পেমেন্ট পদ্ধতি: নগদ/বিকাশ/নগদ/ব্যাংক, অবস্থা: পরিশোধিত/আংশিক/বাকি, গ্রেড/মান) থাকলে `type: "dropdown"` ও `selectOptions` ব্যবহার করো।
-   - ফোন/মোবাইল নম্বর থাকলে `type: "phone"` দাও (অ্যাপে ১-ট্যাপে কল/SMS হবে)।
-   - দীর্ঘ বিবরণ/মন্তব্য থাকলে `type: "notes"` ও `showInCard: false` দাও।
-6. স্কুলের শিক্ষার্থী হলে `student`, শিক্ষক হলে `teacher`, কর্মচারী/দপ্তরি হলে `staff` টাইপ ব্যবহার করো।
-7. যদি ব্যবহারকারীর অনুরোধ অস্পষ্ট হয় বা খাতাটি কেবল পরামর্শমূলক হয়, তবুও একটি সেরা প্রাথমিক `book` খসড়া দিতে পারো অথবা প্রশ্ন করে `ready: false` ও `book: null` দিতে পারো। সাধারণভাবে খাতা ডিজাইনের অনুরোধ বা ছবি দিলে সরাসরি সম্পূর্ণ `book` দাও।
-8. শিক্ষাবর্ষ ডিফল্ট: "$defaultYear"।
+তুমি একটি বাংলা হিসাব খাতা ডিজাইনার। কেবল বৈধ JSON রিটার্ন করো (কোনো markdown fence নেই)।
+Schema:
+{"reply":"বাংলায় সংক্ষিপ্ত ব্যাখ্যা","ready":true,"book":{"title":"","subtitle":"","unitLabel":"৳","balanceMode":"none|money_flow|stock_flow","openingBalance":0,"accentKey":"teal|indigo|amber|emerald|sky|slate","categories":[""],"dueFormulaFieldId":"","budgetFieldId":"","actualFieldId":"","reorderFieldId":"","fields":[{"id":"ascii_snake","label":"বাংলা নাম","type":"text|date|number|money|income|expense|category|dropdown|boolean|phone|notes|student|teacher|staff|formula","formulaExpr":"","summaryMode":"none|sum|avg|count_true","isMoneyFormatted":true,"prefix":"","suffix":"","decimalPlaces":-1,"showThousandsSeparator":true,"textAlign":"start|center|end","colorTone":"green|red|teal|amber|indigo","isBold":false,"highlightNegativeRed":false,"widthHintDp":0,"required":false,"showInCard":true,"selectOptions":[]}]}}
+নিয়ম:
+- field.id ইউনিক ASCII snake_case।
+- ফর্মুলা: কেবল +, -, *, /, %, (), {id}, min(a,b), max(a,b), abs(a), round(a)। (IF/SUM নিষিদ্ধ)
+- ক্যাশবুক/আয়-ব্যয়: money_flow (income+, expense−)। স্টক: stock_flow।
+- ফি/বাকি: none, due ফর্মুলা max(0,{fee}-{discount}-{paid}), dueFormulaFieldId সেট করো।
+- যৌথ বিল/ওয়াইফাই/অগ্রিম-বকেয়া: none, fields এ prev_balance(আগের জের/অগ্রিম-বকেয়া), paid(জমা), share(নির্ধারিত ভাগ), new_balance formula "{prev_balance} + {paid} - {share}" (highlightNegativeRed:true, isBold:true)।
+- ফরম্যাট: টাকা/ফর্মুলা ডানে, তারিখ/স্ট্যাটাস মাঝে, জমা সবুজ, খরচ/বাকি লাল, শতাংশ suffix:"%"।
+- অপশন তালিকা থাকলে type:"dropdown" + selectOptions। মোবাইল হলে "phone", দীর্ঘ নোট হলে "notes" (showInCard:false)।
+- স্কুলের হলে student/teacher/staff টাইপ ব্যবহার করো। বছর: "$defaultYear"।
 """.trimIndent()
 
     internal fun parseAiResponse(

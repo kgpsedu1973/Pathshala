@@ -1,8 +1,13 @@
 package com.kgps.result.ui.screens.ledger
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.view.ViewGroup
+import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,14 +25,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
@@ -35,6 +43,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Functions
@@ -52,6 +61,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +76,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,7 +84,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
 import com.kgps.result.LedgerBalanceMode
 import com.kgps.result.LedgerBook
 import com.kgps.result.LedgerEngine
@@ -96,6 +109,7 @@ import com.kgps.result.ui.theme.SlateText
 import com.kgps.result.ui.theme.TealDark
 import com.kgps.result.ui.theme.TealPrimary
 import com.kgps.result.ui.theme.TealSoft
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -130,6 +144,22 @@ fun LedgerAiChatDialog(
     var pendingBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var pendingPreviewPath by remember { mutableStateOf<String?>(null) }
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+    var copyNotice by remember { mutableStateOf<String?>(null) }
+
+    val copyToClipboard: (String, String) -> Unit = { text, label ->
+        if (text.isNotBlank()) {
+            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            cm?.setPrimaryClip(ClipData.newPlainText(label, text))
+            copyNotice = "$label কপি হয়েছে"
+        }
+    }
+
+    LaunchedEffect(copyNotice) {
+        if (copyNotice != null) {
+            delay(1800)
+            copyNotice = null
+        }
+    }
 
     val attachUri: (Uri) -> Unit = { uri ->
         scope.launch {
@@ -209,26 +239,49 @@ fun LedgerAiChatDialog(
     }
 
     LaunchedEffect(messages.size, isLoading) {
-        if (messages.isNotEmpty() || isLoading) {
-            val target = (messages.size + if (isLoading) 1 else 0).coerceAtLeast(0)
-            runCatching { listState.animateScrollToItem(target) }
+        val totalItems = messages.size + if (isLoading) 1 else 0
+        if (totalItems > 0) {
+            runCatching { listState.animateScrollToItem((totalItems - 1).coerceAtLeast(0)) }
         }
     }
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = SlateBg,
+        val dialogView = LocalView.current
+        SideEffect {
+            val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
+            if (dialogWindow != null) {
+                WindowCompat.setDecorFitsSystemWindows(dialogWindow, false)
+                @Suppress("DEPRECATION")
+                dialogWindow.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+                dialogWindow.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            }
+        }
+
+        Box(
             modifier = Modifier
-                .fillMaxWidth(0.96f)
-                .widthIn(max = 600.dp)
-                .heightIn(min = 420.dp, max = 820.dp)
-                .testTag("ledger_ai_chat_dialog")
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.44f))
+                .systemBarsPadding()
+                .imePadding()
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = SlateBg,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 600.dp)
+                    .testTag("ledger_ai_chat_dialog")
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Column(modifier = Modifier.fillMaxSize()) {
                 // Header
                 Box(
                     modifier = Modifier
@@ -269,6 +322,18 @@ fun LedgerAiChatDialog(
                             )
                         }
                         if (messages.isNotEmpty()) {
+                            IconButton(
+                                onClick = {
+                                    val transcript = messages.joinToString("\n\n") { m ->
+                                        val who = if (m.isUser) "আমি" else if (m.isError) "ত্রুটি" else "AI"
+                                        "$who:\n${m.text}"
+                                    }
+                                    copyToClipboard(transcript, "পুরো চ্যাট")
+                                },
+                                modifier = Modifier.minimumInteractiveComponentSize().testTag("ledger_ai_copy_all_btn")
+                            ) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = "পুরো চ্যাট কপি করুন", tint = Color.White, modifier = Modifier.size(20.dp))
+                            }
                             IconButton(
                                 onClick = {
                                     messages.clear()
@@ -397,9 +462,15 @@ fun LedgerAiChatDialog(
 
                     items(messages, key = { it.id }) { msg ->
                         if (msg.isUser) {
-                            AiUserBubble(msg)
+                            AiUserBubble(
+                                msg = msg,
+                                onCopy = { copyToClipboard(msg.text, "বার্তা") }
+                            )
                         } else {
-                            AiAssistantBubble(msg)
+                            AiAssistantBubble(
+                                msg = msg,
+                                onCopy = { copyToClipboard(msg.text, if (msg.isError) "ত্রুটি বার্তা" else "উত্তর") }
+                            )
                         }
                     }
 
@@ -567,20 +638,43 @@ fun LedgerAiChatDialog(
                         }
                     }
                 }
+                    }
+
+                    copyNotice?.let { notice ->
+                        Surface(
+                            color = TealDark.copy(alpha = 0.94f),
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 74.dp)
+                        ) {
+                            Text(
+                                notice,
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun AiUserBubble(msg: LedgerAiChatMessage) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+private fun AiUserBubble(
+    msg: LedgerAiChatMessage,
+    onCopy: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
         Surface(
             color = TealPrimary,
             shape = RoundedCornerShape(topStart = 20.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
             modifier = Modifier.widthIn(max = 320.dp)
         ) {
-            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val path = msg.imageUri
                 if (!path.isNullOrBlank()) {
                     val bmp = remember(path) { runCatching { BitmapFactory.decodeFile(path) }.getOrNull() }
@@ -596,7 +690,29 @@ private fun AiUserBubble(msg: LedgerAiChatMessage) {
                         )
                     }
                 }
-                Text(msg.text, color = Color.White, fontSize = 13.5.sp, lineHeight = 19.sp)
+                SelectionContainer {
+                    Text(msg.text, color = Color.White, fontSize = 13.5.sp, lineHeight = 19.sp)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Surface(
+                        onClick = onCopy,
+                        color = Color.White.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = "কপি করুন", tint = Color.White, modifier = Modifier.size(13.dp))
+                            Text("কপি", color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
             }
         }
     }
@@ -604,7 +720,10 @@ private fun AiUserBubble(msg: LedgerAiChatMessage) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AiAssistantBubble(msg: LedgerAiChatMessage) {
+private fun AiAssistantBubble(
+    msg: LedgerAiChatMessage,
+    onCopy: () -> Unit
+) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -615,8 +734,12 @@ private fun AiAssistantBubble(msg: LedgerAiChatMessage) {
             shape = RoundedCornerShape(topStart = 6.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
             modifier = Modifier.fillMaxWidth(0.95f)
         ) {
-            Column(modifier = Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(modifier = Modifier.padding(start = 13.dp, end = 8.dp, top = 8.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Icon(
                         if (msg.isError) Icons.Rounded.ErrorOutline else Icons.Rounded.AutoAwesome,
                         contentDescription = null,
@@ -639,13 +762,28 @@ private fun AiAssistantBubble(msg: LedgerAiChatMessage) {
                             )
                         }
                     }
+                    Spacer(Modifier.weight(1f))
+                    IconButton(
+                        onClick = onCopy,
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(
+                            Icons.Rounded.ContentCopy,
+                            contentDescription = "কপি করুন",
+                            tint = if (msg.isError) RoseDanger else SlateMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
-                Text(
-                    msg.text,
-                    fontSize = 13.sp,
-                    color = if (msg.isError) RoseDanger else SlateText,
-                    lineHeight = 19.sp
-                )
+                SelectionContainer {
+                    Text(
+                        msg.text,
+                        fontSize = 13.sp,
+                        color = if (msg.isError) RoseDanger else SlateText,
+                        lineHeight = 19.sp,
+                        modifier = Modifier.padding(end = 5.dp)
+                    )
+                }
                 msg.warnings.forEach { warn ->
                     Surface(color = AmberBg, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                         Text(
