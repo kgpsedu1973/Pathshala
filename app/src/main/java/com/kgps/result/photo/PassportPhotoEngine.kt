@@ -699,63 +699,34 @@ object PassportPhotoEngine {
         if (w < 12 || h < 12 || pixels.size < w * h) return null
         val total = w * h
 
-        // Collect border samples from top, upper-left, and upper-right edges
-        val borderRs = mutableListOf<Int>()
-        val borderGs = mutableListOf<Int>()
-        val borderBs = mutableListOf<Int>()
-        val topRows = max(2, (h * 0.06f).roundToInt())
-        val sideCols = max(2, (w * 0.05f).roundToInt())
-        val sideMaxY = (h * 0.68f).roundToInt().coerceIn(topRows, h)
-        for (y in 0 until topRows) {
-            for (x in 0 until w step 2) {
-                val px = pixels[y * w + x]
-                borderRs.add((px shr 16) and 0xFF)
-                borderGs.add((px shr 8) and 0xFF)
-                borderBs.add(px and 0xFF)
-            }
+        // Precompute perceptual YCbCr channels (flat primitive arrays: fast, zero boxing)
+        val pxY = FloatArray(total)
+        val pxCb = FloatArray(total)
+        val pxCr = FloatArray(total)
+        for (i in 0 until total) {
+            val px = pixels[i]
+            val r = ((px shr 16) and 0xFF).toFloat()
+            val g = ((px shr 8) and 0xFF).toFloat()
+            val b = (px and 0xFF).toFloat()
+            val yVal = 0.299f * r + 0.587f * g + 0.114f * b
+            pxY[i] = yVal
+            pxCb[i] = (b - yVal) * 0.564f + 128f
+            pxCr[i] = (r - yVal) * 0.713f + 128f
         }
-        for (y in topRows until sideMaxY step 2) {
-            for (x in 0 until sideCols) {
-                val px = pixels[y * w + x]
-                borderRs.add((px shr 16) and 0xFF)
-                borderGs.add((px shr 8) and 0xFF)
-                borderBs.add(px and 0xFF)
-            }
-            for (x in (w - sideCols) until w) {
-                val px = pixels[y * w + x]
-                borderRs.add((px shr 16) and 0xFF)
-                borderGs.add((px shr 8) and 0xFF)
-                borderBs.add(px and 0xFF)
-            }
-        }
-        if (borderRs.isEmpty()) return null
-        val sortedRs = borderRs.sorted()
-        val sortedGs = borderGs.sorted()
-        val sortedBs = borderBs.sorted()
-        val medR = sortedRs[sortedRs.size / 2].toFloat()
-        val medG = sortedGs[sortedGs.size / 2].toFloat()
-        val medB = sortedBs[sortedBs.size / 2].toFloat()
 
-        // Use 75th-percentile wall spread so a shoulder touching the lower edge can't skew tolerance
-        val dists = ArrayList<Float>(borderRs.size)
-        for (i in borderRs.indices) {
-            dists.add(colorDist(borderRs[i].toFloat(), borderGs[i].toFloat(), borderBs[i].toFloat(), medR, medG, medB))
-        }
-        dists.sort()
-        val spreadP75 = dists[((dists.size - 1) * 3) / 4].coerceAtMost(36f)
-        val globalTol = (30f + spreadP75 * 1.45f).coerceIn(32f, 78f)
-        val stepTol = (20f + spreadP75 * 0.55f).coerceIn(20f, 38f)
-
-        // Tight inner face core ONLY (eyes, nose, mouth, inner cheeks) so white wall pixels beside
-        // the hair, ears, cheeks, and neck are NEVER trapped inside a giant protected oval.
-        val rawFaceW = faceBounds?.width ?: (w * 0.30f)
-        val rawFaceH = faceBounds?.height ?: (h * 0.32f)
+        // Geometric anchors from detected face (or centered portrait defaults)
+        val rawFaceW = (faceBounds?.width ?: (w * 0.30f)).coerceAtLeast(6f)
+        val rawFaceH = (faceBounds?.height ?: (h * 0.32f)).coerceAtLeast(6f)
         val fCx = faceBounds?.centerX ?: (w * 0.5f)
         val fCy = (faceBounds?.centerY ?: (h * 0.37f)) + rawFaceH * 0.04f
+        val faceTop = faceBounds?.top ?: (fCy - rawFaceH * 0.5f)
+        val faceBottom = faceBounds?.bottom ?: (fCy + rawFaceH * 0.5f)
         val fRx = (rawFaceW * 0.30f).coerceAtLeast(3f)
         val fRy = (rawFaceH * 0.36f).coerceAtLeast(3f)
-        val shoulderLineY = (faceBounds?.bottom ?: (fCy + fRy * 1.4f)) + rawFaceH * 0.30f
+        val shoulderLineY = faceBottom + rawFaceH * 0.30f
 
+        // Tight inner face core & narrow inner chest strip ONLY so wall beside hair, ears,
+        // cheeks, and neck is never trapped inside a giant oval.
         val isProtected = BooleanArray(total)
         for (y in 0 until h) {
             val rowOff = y * w
@@ -771,20 +742,518 @@ object PassportPhotoEngine {
             }
         }
 
-        // Border-seeded flood fill using a primitive IntArray queue (zero boxing, low GC/OOM risk)
+        // --- Stage 1: Foreground Appearance Models (Skin, Hair, Shirt/Torso) ---
+        var hasSkin = false
+        var skinY = 0f
+        var skinCb = 128f
+        var skinCr = 128f
+        run {
+            val sx0 = (fCx - rawFaceW * 0.24f).roundToInt().coerceIn(0, w - 1)
+            val sx1 = (fCx + rawFaceW * 0.24f).roundToInt().coerceIn(sx0, w - 1)
+            val sy0 = (fCy - rawFaceH * 0.08f).roundToInt().coerceIn(0, h - 1)
+            val sy1 = (fCy + rawFaceH * 0.30f).roundToInt().coerceIn(sy0, h - 1)
+            val skinIdxs = IntArray(((sx1 - sx0) + 1) * ((sy1 - sy0) + 1))
+            var n = 0
+            for (y in sy0..sy1) {
+                val off = y * w
+                for (x in sx0..sx1) {
+                    val idx = off + x
+                    skinIdxs[n++] = idx
+                }
+            }
+            if (n >= 4) {
+                val ys = FloatArray(n) { pxY[skinIdxs[it]] }
+                val cbs = FloatArray(n) { pxCb[skinIdxs[it]] }
+                val crs = FloatArray(n) { pxCr[skinIdxs[it]] }
+                ys.sort()
+                val loLuma = ys[(n * 0.20f).toInt().coerceIn(0, n - 1)]
+                val hiLuma = ys[(n * 0.90f).toInt().coerceIn(0, n - 1)]
+                var sumY = 0f
+                var sumCb = 0f
+                var sumCr = 0f
+                var cnt = 0
+                for (i in 0 until n) {
+                    val idx = skinIdxs[i]
+                    val l = pxY[idx]
+                    if (l >= loLuma && l <= hiLuma) {
+                        sumY += l
+                        sumCb += pxCb[idx]
+                        sumCr += pxCr[idx]
+                        cnt++
+                    }
+                }
+                if (cnt > 0) {
+                    hasSkin = true
+                    skinY = sumY / cnt
+                    skinCb = sumCb / cnt
+                    skinCr = sumCr / cnt
+                } else {
+                    cbs.sort()
+                    crs.sort()
+                    hasSkin = true
+                    skinY = ys[n / 2]
+                    skinCb = cbs[n / 2]
+                    skinCr = crs[n / 2]
+                }
+            }
+        }
+
+        var hasHair = false
+        var hairY = 0f
+        var hairCb = 128f
+        var hairCr = 128f
+        run {
+            val hx0 = (fCx - rawFaceW * 0.34f).roundToInt().coerceIn(0, w - 1)
+            val hx1 = (fCx + rawFaceW * 0.34f).roundToInt().coerceIn(hx0, w - 1)
+            val hy0 = (faceTop - rawFaceH * 0.32f).roundToInt().coerceIn(0, h - 1)
+            val hy1 = (faceTop + rawFaceH * 0.16f).roundToInt().coerceIn(hy0, h - 1)
+            val darkCap = if (hasSkin) min(skinY - 20f, 120f).coerceAtLeast(55f) else 95f
+            var sumY = 0f
+            var sumCb = 0f
+            var sumCr = 0f
+            var cnt = 0
+            for (y in hy0..hy1) {
+                val off = y * w
+                for (x in hx0..hx1) {
+                    val idx = off + x
+                    val l = pxY[idx]
+                    if (l <= darkCap) {
+                        sumY += l
+                        sumCb += pxCb[idx]
+                        sumCr += pxCr[idx]
+                        cnt++
+                    }
+                }
+            }
+            if (cnt >= 4) {
+                hasHair = true
+                hairY = sumY / cnt
+                hairCb = sumCb / cnt
+                hairCr = sumCr / cnt
+            }
+        }
+
+        // Up to 2 dominant torso/shirt clusters (handles uniform + collar/tie/stripes)
+        val maxShirtClusters = 4
+        val shirtCY = FloatArray(maxShirtClusters)
+        val shirtCCb = FloatArray(maxShirtClusters)
+        val shirtCCr = FloatArray(maxShirtClusters)
+        val shirtCCnt = IntArray(maxShirtClusters)
+        var shirtClusterCount = 0
+        run {
+            val tx0 = (fCx - rawFaceW * 0.44f).roundToInt().coerceIn(0, w - 1)
+            val tx1 = (fCx + rawFaceW * 0.44f).roundToInt().coerceIn(tx0, w - 1)
+            val ty0 = (shoulderLineY + rawFaceH * 0.10f).roundToInt().coerceIn(0, h - 1)
+            val ty1 = (faceBottom + rawFaceH * 1.55f).roundToInt().coerceIn(ty0, h - 1)
+            var totalChest = 0
+            val sStep = max(1, min(tx1 - tx0, ty1 - ty0) / 18)
+            for (y in ty0..ty1 step sStep) {
+                val off = y * w
+                for (x in tx0..tx1 step sStep) {
+                    val idx = off + x
+                    val yv = pxY[idx]
+                    val cbv = pxCb[idx]
+                    val crv = pxCr[idx]
+                    totalChest++
+                    var bestK = -1
+                    var bestD = 26f
+                    for (k in 0 until shirtClusterCount) {
+                        val d = perceptualYCbCrDist(yv, cbv, crv, shirtCY[k], shirtCCb[k], shirtCCr[k])
+                        if (d < bestD) {
+                            bestD = d
+                            bestK = k
+                        }
+                    }
+                    if (bestK >= 0) {
+                        val c = shirtCCnt[bestK].toFloat()
+                        val nc = c + 1f
+                        shirtCY[bestK] = (shirtCY[bestK] * c + yv) / nc
+                        shirtCCb[bestK] = (shirtCCb[bestK] * c + cbv) / nc
+                        shirtCCr[bestK] = (shirtCCr[bestK] * c + crv) / nc
+                        shirtCCnt[bestK]++
+                    } else if (shirtClusterCount < maxShirtClusters) {
+                        val k = shirtClusterCount++
+                        shirtCY[k] = yv
+                        shirtCCb[k] = cbv
+                        shirtCCr[k] = crv
+                        shirtCCnt[k] = 1
+                    }
+                }
+            }
+            // Keep only top 2 well-supported shirt clusters
+            val minShirtSupport = max(3, (totalChest * 0.12f).roundToInt())
+            var keep = 0
+            // Simple selection sort descending by count
+            for (i in 0 until shirtClusterCount) {
+                var best = i
+                for (j in i + 1 until shirtClusterCount) {
+                    if (shirtCCnt[j] > shirtCCnt[best]) best = j
+                }
+                if (best != i) {
+                    val ty = shirtCY[i]; shirtCY[i] = shirtCY[best]; shirtCY[best] = ty
+                    val tcb = shirtCCb[i]; shirtCCb[i] = shirtCCb[best]; shirtCCb[best] = tcb
+                    val tcr = shirtCCr[i]; shirtCCr[i] = shirtCCr[best]; shirtCCr[best] = tcr
+                    val tc = shirtCCnt[i]; shirtCCnt[i] = shirtCCnt[best]; shirtCCnt[best] = tc
+                }
+                if (i < 2 && shirtCCnt[i] >= minShirtSupport) keep++
+            }
+            shirtClusterCount = keep
+        }
+
+        // --- Stage 2: Multi-Cluster Background Palette (Top, Left, Right + Upper Corners) ---
+        val topRows = max(2, (h * 0.06f).roundToInt())
+        val sideCols = max(2, (w * 0.055f).roundToInt())
+        val sideMaxY = (shoulderLineY + rawFaceH * 0.35f)
+            .roundToInt()
+            .coerceIn((h * 0.48f).roundToInt(), (h * 0.80f).roundToInt())
+            .coerceAtMost(h)
+        val cornerMaxY = (h * 0.24f).roundToInt().coerceIn(topRows, sideMaxY)
+        val cornerW = (w * 0.16f).roundToInt().coerceIn(sideCols, w / 3)
+
+        val maxSampleCap = (w * topRows + sideMaxY * sideCols * 2 + cornerMaxY * cornerW * 2).coerceAtLeast(64)
+        val sampY = FloatArray(maxSampleCap)
+        val sampCb = FloatArray(maxSampleCap)
+        val sampCr = FloatArray(maxSampleCap)
+        val sampZone = ByteArray(maxSampleCap) // 0=left, 1=top, 2=right
+        var sampCount = 0
+
+        fun addSample(x: Int, y: Int, zone: Byte) {
+            if (sampCount >= maxSampleCap) return
+            val idx = y * w + x
+            sampY[sampCount] = pxY[idx]
+            sampCb[sampCount] = pxCb[idx]
+            sampCr[sampCount] = pxCr[idx]
+            sampZone[sampCount] = zone
+            sampCount++
+        }
+
+        val xTopStep = max(1, w / 110)
+        for (y in 0 until topRows) {
+            for (x in 0 until w step xTopStep) {
+                // Avoid sampling hair/head if the top of the head is right up against the frame top
+                if (faceTop < topRows * 2.5f && abs(x - fCx) < rawFaceW * 0.28f) continue
+                addSample(x, y, 1)
+            }
+        }
+        val ySideStep = max(1, sideMaxY / 85)
+        for (y in topRows until sideMaxY step ySideStep) {
+            for (x in 0 until sideCols) {
+                addSample(x, y, 0)
+            }
+            for (x in (w - sideCols) until w) {
+                addSample(x, y, 2)
+            }
+        }
+        // Upper-left & upper-right corner pockets capture peeling paint/secondary wall tones cleanly
+        val cStep = max(2, min(cornerW, cornerMaxY) / 14)
+        for (y in topRows until cornerMaxY step cStep) {
+            for (x in sideCols until cornerW step cStep) {
+                if (abs(x - fCx) < rawFaceW * 0.58f && y > faceTop - rawFaceH * 0.35f) continue
+                addSample(x, y, 0)
+            }
+            for (x in (w - cornerW) until (w - sideCols) step cStep) {
+                if (abs(x - fCx) < rawFaceW * 0.58f && y > faceTop - rawFaceH * 0.35f) continue
+                addSample(x, y, 2)
+            }
+        }
+        if (sampCount == 0) return null
+
+        // Online leader clustering (captures two-toned peeling walls, teal + white, stains, gradients)
+        val maxBgClusters = 12
+        val mergeRadius = 24f
+        val bgCY = FloatArray(maxBgClusters)
+        val bgCCb = FloatArray(maxBgClusters)
+        val bgCCr = FloatArray(maxBgClusters)
+        val bgCCnt = IntArray(maxBgClusters)
+        val bgZoneL = IntArray(maxBgClusters)
+        val bgZoneT = IntArray(maxBgClusters)
+        val bgZoneR = IntArray(maxBgClusters)
+        var bgClusterCount = 0
+
+        for (i in 0 until sampCount) {
+            val yv = sampY[i]
+            val cbv = sampCb[i]
+            val crv = sampCr[i]
+            val z = sampZone[i]
+            var bestK = -1
+            var bestD = mergeRadius
+            for (k in 0 until bgClusterCount) {
+                val d = perceptualYCbCrDist(yv, cbv, crv, bgCY[k], bgCCb[k], bgCCr[k])
+                if (d < bestD) {
+                    bestD = d
+                    bestK = k
+                }
+            }
+            if (bestK >= 0) {
+                val c = bgCCnt[bestK].toFloat()
+                val nc = c + 1f
+                bgCY[bestK] = (bgCY[bestK] * c + yv) / nc
+                bgCCb[bestK] = (bgCCb[bestK] * c + cbv) / nc
+                bgCCr[bestK] = (bgCCr[bestK] * c + crv) / nc
+                bgCCnt[bestK]++
+                when (z.toInt()) {
+                    0 -> bgZoneL[bestK]++
+                    1 -> bgZoneT[bestK]++
+                    else -> bgZoneR[bestK]++
+                }
+            } else if (bgClusterCount < maxBgClusters) {
+                val k = bgClusterCount++
+                bgCY[k] = yv
+                bgCCb[k] = cbv
+                bgCCr[k] = crv
+                bgCCnt[k] = 1
+                when (z.toInt()) {
+                    0 -> bgZoneL[k] = 1
+                    1 -> bgZoneT[k] = 1
+                    else -> bgZoneR[k] = 1
+                }
+            }
+        }
+
+        // Refinement pass: reassign samples to nearest centroid to stabilize cluster means
+        if (bgClusterCount > 1) {
+            val rSumY = FloatArray(bgClusterCount)
+            val rSumCb = FloatArray(bgClusterCount)
+            val rSumCr = FloatArray(bgClusterCount)
+            val rCnt = IntArray(bgClusterCount)
+            val rL = IntArray(bgClusterCount)
+            val rT = IntArray(bgClusterCount)
+            val rR = IntArray(bgClusterCount)
+            for (i in 0 until sampCount) {
+                val yv = sampY[i]
+                val cbv = sampCb[i]
+                val crv = sampCr[i]
+                var bestK = 0
+                var bestD = Float.MAX_VALUE
+                for (k in 0 until bgClusterCount) {
+                    val d = perceptualYCbCrDist(yv, cbv, crv, bgCY[k], bgCCb[k], bgCCr[k])
+                    if (d < bestD) {
+                        bestD = d
+                        bestK = k
+                    }
+                }
+                rSumY[bestK] += yv
+                rSumCb[bestK] += cbv
+                rSumCr[bestK] += crv
+                rCnt[bestK]++
+                when (sampZone[i].toInt()) {
+                    0 -> rL[bestK]++
+                    1 -> rT[bestK]++
+                    else -> rR[bestK]++
+                }
+            }
+            for (k in 0 until bgClusterCount) {
+                if (rCnt[k] > 0) {
+                    bgCY[k] = rSumY[k] / rCnt[k]
+                    bgCCb[k] = rSumCb[k] / rCnt[k]
+                    bgCCr[k] = rSumCr[k] / rCnt[k]
+                    bgCCnt[k] = rCnt[k]
+                    bgZoneL[k] = rL[k]
+                    bgZoneT[k] = rT[k]
+                    bgZoneR[k] = rR[k]
+                }
+            }
+        }
+
+        // Filter out tiny noise clusters and minor shoulder-bleed clusters on side edges
+        val minBgSupport = max(2, sampCount / 80)
+        val filteredCount = run {
+            var dst = 0
+            for (k in 0 until bgClusterCount) {
+                if (bgCCnt[k] < minBgSupport) continue
+                var closeToShirt = false
+                for (s in 0 until shirtClusterCount) {
+                    if (perceptualYCbCrDist(bgCY[k], bgCCb[k], bgCCr[k], shirtCY[s], shirtCCb[s], shirtCCr[s]) < 30f) {
+                        closeToShirt = true
+                        break
+                    }
+                }
+                // Drop low-support side-edge cluster that looks just like the student's shirt
+                if (closeToShirt && bgZoneT[k] == 0 && bgCCnt[k] < (sampCount * 0.08f).roundToInt()) {
+                    continue
+                }
+                if (dst != k) {
+                    bgCY[dst] = bgCY[k]
+                    bgCCb[dst] = bgCCb[k]
+                    bgCCr[dst] = bgCCr[k]
+                    bgCCnt[dst] = bgCCnt[k]
+                    bgZoneL[dst] = bgZoneL[k]
+                    bgZoneT[dst] = bgZoneT[k]
+                    bgZoneR[dst] = bgZoneR[k]
+                }
+                dst++
+            }
+            dst
+        }
+        if (filteredCount > 0) bgClusterCount = filteredCount
+
+        // Sort background clusters descending by support so top wall tones are indices 0..3
+        for (i in 0 until bgClusterCount) {
+            var best = i
+            for (j in i + 1 until bgClusterCount) {
+                if (bgCCnt[j] > bgCCnt[best]) best = j
+            }
+            if (best != i) {
+                val ty = bgCY[i]; bgCY[i] = bgCY[best]; bgCY[best] = ty
+                val tcb = bgCCb[i]; bgCCb[i] = bgCCb[best]; bgCCb[best] = tcb
+                val tcr = bgCCr[i]; bgCCr[i] = bgCCr[best]; bgCCr[best] = tcr
+                val tc = bgCCnt[i]; bgCCnt[i] = bgCCnt[best]; bgCCnt[best] = tc
+                val tl = bgZoneL[i]; bgZoneL[i] = bgZoneL[best]; bgZoneL[best] = tl
+                val tt = bgZoneT[i]; bgZoneT[i] = bgZoneT[best]; bgZoneT[best] = tt
+                val tr = bgZoneR[i]; bgZoneR[i] = bgZoneR[best]; bgZoneR[best] = tr
+            }
+        }
+
+        // Measure intra-cluster wall noise spread (75th percentile distance to nearest cluster)
+        val intraDists = FloatArray(sampCount)
+        for (i in 0 until sampCount) {
+            var bestD = Float.MAX_VALUE
+            for (k in 0 until bgClusterCount) {
+                val d = perceptualYCbCrDist(sampY[i], sampCb[i], sampCr[i], bgCY[k], bgCCb[k], bgCCr[k])
+                if (d < bestD) bestD = d
+            }
+            intraDists[i] = bestD
+        }
+        intraDists.sort()
+        val intraSpread = intraDists[((sampCount - 1) * 3) / 4].coerceIn(6f, 26f)
+
+        // Distinguish unambiguously non-person wall colors (e.g. turquoise/teal vs skin & magenta)
+        val bgDistinctFromFg = BooleanArray(bgClusterCount)
+        var shirtSimilarToBg = false
+        for (k in 0 until bgClusterCount) {
+            var minFgD = Float.MAX_VALUE
+            if (hasSkin) {
+                minFgD = min(minFgD, perceptualYCbCrDist(bgCY[k], bgCCb[k], bgCCr[k], skinY, skinCb, skinCr))
+            }
+            if (hasHair) {
+                minFgD = min(minFgD, perceptualYCbCrDist(bgCY[k], bgCCb[k], bgCCr[k], hairY, hairCb, hairCr))
+            }
+            for (s in 0 until shirtClusterCount) {
+                val sd = perceptualYCbCrDist(bgCY[k], bgCCb[k], bgCCr[k], shirtCY[s], shirtCCb[s], shirtCCr[s])
+                if (sd < 38f) shirtSimilarToBg = true
+                minFgD = min(minFgD, sd)
+            }
+            // Also guard pure neutral whites if they could appear as headband/eye highlight next to dark hair
+            bgDistinctFromFg[k] = minFgD >= 46f
+        }
+
+        // Precompute zone-affinity weights per cluster (0..1)
+        val bgFracL = FloatArray(bgClusterCount) { k -> bgZoneL[k].toFloat() / max(1, bgCCnt[k]).toFloat() }
+        val bgFracT = FloatArray(bgClusterCount) { k -> bgZoneT[k].toFloat() / max(1, bgCCnt[k]).toFloat() }
+        val bgFracR = FloatArray(bgClusterCount) { k -> bgZoneR[k].toFloat() / max(1, bgCCnt[k]).toFloat() }
+
+        // Pairs of top distinct wall clusters for peeling-paint blend interpolation (e.g. white plaster <-> teal)
+        val topMixCount = min(4, bgClusterCount)
+
+        // Adaptive tolerances driven by intra-cluster spread (NOT single-wall spread!)
+        val bgStrongTol = (28f + intraSpread * 1.15f).coerceIn(30f, 52f)
+        val bgLooseTol = (42f + intraSpread * 1.45f).coerceIn(44f, 70f)
+        val stepTol = (24f + intraSpread * 0.75f).coerceIn(24f, 44f)
+        val belowShoulderTol = if (shirtSimilarToBg) bgStrongTol * 0.62f else bgStrongTol * 0.86f
+        val belowShoulderStepTol = if (shirtSimilarToBg) stepTol * 0.58f else stepTol * 0.78f
+
+        // --- Stage 3: Precompute Per-Pixel Background & Foreground Distances ---
+        val dBgArr = FloatArray(total)
+        val dFgArr = FloatArray(total)
+        val dShirtArr = FloatArray(total)
+        val bgIsDistinct = BooleanArray(total)
+        val invW = 1f / w.toFloat()
+        val invH = 1f / h.toFloat()
+
+        for (y in 0 until h) {
+            val rowOff = y * w
+            val yNorm = y * invH
+            val inSkinY = y >= faceTop - rawFaceH * 0.14f && y <= shoulderLineY + rawFaceH * 0.18f
+            val inHairY = y >= faceTop - rawFaceH * 0.44f && y <= shoulderLineY + rawFaceH * 0.40f
+            val inShirtY = y >= faceBottom + rawFaceH * 0.10f
+            val torsoHalfW = if (inShirtY) {
+                val t = ((y - faceBottom) / (rawFaceH * 1.25f)).coerceIn(0f, 1f)
+                rawFaceW * (0.55f + 1.30f * t)
+            } else 0f
+
+            for (x in 0 until w) {
+                val idx = rowOff + x
+                val yv = pxY[idx]
+                val cbv = pxCb[idx]
+                val crv = pxCr[idx]
+                val xNorm = x * invW
+
+                // Best background cluster distance (with gentle spatial zone bonus)
+                var bestBg = Float.MAX_VALUE
+                var bestDistinct = false
+                for (k in 0 until bgClusterCount) {
+                    val rawD = perceptualYCbCrDist(yv, cbv, crv, bgCY[k], bgCCb[k], bgCCr[k])
+                    val zoneMatch =
+                        bgFracL[k] * (1f - xNorm).coerceIn(0f, 1f) +
+                        bgFracR[k] * xNorm.coerceIn(0f, 1f) +
+                        bgFracT[k] * (1f - yNorm).coerceIn(0f, 1f)
+                    val effD = (rawD - zoneMatch * 7f).coerceAtLeast(0f)
+                    if (effD < bestBg) {
+                        bestBg = effD
+                        bestDistinct = bgDistinctFromFg[k]
+                    }
+                }
+                // Peeling-wall seam interpolation between top distinct background clusters
+                if (bestBg > 18f && topMixCount >= 2) {
+                    for (a in 0 until topMixCount) {
+                        for (b in (a + 1) until topMixCount) {
+                            if (!bgDistinctFromFg[a] && !bgDistinctFromFg[b]) continue
+                            val segD = segmentYCbCrDist(
+                                yv, cbv, crv,
+                                bgCY[a], bgCCb[a], bgCCr[a],
+                                bgCY[b], bgCCb[b], bgCCr[b]
+                            )
+                            if (segD < bestBg) {
+                                bestBg = segD
+                                bestDistinct = bgDistinctFromFg[a] && bgDistinctFromFg[b]
+                            }
+                        }
+                    }
+                }
+                dBgArr[idx] = bestBg
+                bgIsDistinct[idx] = bestDistinct
+
+                // Spatially gated foreground distance (prevents corner stains/beams matching skin or hair)
+                var bestFg = 160f
+                val absDx = abs(x - fCx)
+                if (hasSkin && inSkinY) {
+                    val maxSkinDx = if (y > faceBottom - rawFaceH * 0.04f) rawFaceW * 0.34f else rawFaceW * 0.58f
+                    if (absDx <= maxSkinDx) {
+                        bestFg = min(bestFg, perceptualYCbCrDist(yv, cbv, crv, skinY, skinCb, skinCr))
+                    }
+                }
+                if (hasHair && inHairY) {
+                    val maxHairDx = if (y > fCy) rawFaceW * 0.78f else rawFaceW * 0.68f
+                    if (absDx <= maxHairDx) {
+                        bestFg = min(bestFg, perceptualYCbCrDist(yv, cbv, crv, hairY, hairCb, hairCr))
+                    }
+                }
+                var bestShirt = 160f
+                if (shirtClusterCount > 0 && inShirtY && absDx <= torsoHalfW) {
+                    for (s in 0 until shirtClusterCount) {
+                        bestShirt = min(bestShirt, perceptualYCbCrDist(yv, cbv, crv, shirtCY[s], shirtCCb[s], shirtCCr[s]))
+                    }
+                    bestFg = min(bestFg, bestShirt)
+                }
+                dShirtArr[idx] = bestShirt
+                dFgArr[idx] = bestFg
+            }
+        }
+
+        // --- Stage 4: Multi-Cluster Border-Seeded Competitive Flood Fill ---
         val isBg = BooleanArray(total)
         val visited = BooleanArray(total)
         val queue = IntArray(total)
         var qHead = 0
         var qTail = 0
-        val seedMaxY = (h * 0.88f).roundToInt().coerceIn(topRows, h)
+        val seedMaxY = (h * 0.86f).roundToInt().coerceIn(topRows, h)
+
         fun trySeed(idx: Int) {
             if (idx !in 0 until total || visited[idx] || isProtected[idx]) return
-            val px = pixels[idx]
-            val r = ((px shr 16) and 0xFF).toFloat()
-            val g = ((px shr 8) and 0xFF).toFloat()
-            val b = (px and 0xFF).toFloat()
-            if (colorDist(r, g, b, medR, medG, medB) <= globalTol * 1.25f) {
+            val db = dBgArr[idx]
+            val df = dFgArr[idx]
+            val seedOk = db <= bgStrongTol * 1.35f || (db <= bgLooseTol && db + 14f < df)
+            if (seedOk) {
                 visited[idx] = true
                 isBg[idx] = true
                 if (qTail < total) queue[qTail++] = idx
@@ -800,10 +1269,9 @@ object PassportPhotoEngine {
         while (qHead < qTail) {
             val cur = queue[qHead++]
             val cx = cur % w
-            val cpx = pixels[cur]
-            val cr = ((cpx shr 16) and 0xFF).toFloat()
-            val cg = ((cpx shr 8) and 0xFF).toFloat()
-            val cb = (cpx and 0xFF).toFloat()
+            val cy = pxY[cur]
+            val ccb = pxCb[cur]
+            val ccr = pxCr[cur]
 
             for (d in dirs) {
                 val n = cur + d
@@ -812,18 +1280,34 @@ object PassportPhotoEngine {
                 if (d == 1 && cx == w - 1) continue
                 val ny = n / w
                 if (ny >= h) continue
-                val npx = pixels[n]
-                val nr = ((npx shr 16) and 0xFF).toFloat()
-                val ng = ((npx shr 8) and 0xFF).toFloat()
-                val nb = (npx and 0xFF).toFloat()
 
-                val dGlobal = colorDist(nr, ng, nb, medR, medG, medB)
-                val dLocal = colorDist(nr, ng, nb, cr, cg, cb)
-                // Keep tighter rule below shoulders to protect white shirts while clearing wall near head/neck freely
+                val db = dBgArr[n]
+                val df = dFgArr[n]
+                val dLocal = perceptualYCbCrDist(pxY[n], pxCb[n], pxCr[n], cy, ccb, ccr)
                 val belowShoulders = ny > shoulderLineY
-                val gLim = if (belowShoulders) globalTol * 0.78f else globalTol
-                val sLim = if (belowShoulders) stepTol * 0.72f else stepTol
-                if (dGlobal <= gLim && dLocal <= sLim) {
+
+                val accept = if (belowShoulders) {
+                    val nx = n % w
+                    val ds = dShirtArr[n]
+                    if (shirtClusterCount > 0 && ds <= 30f && ds + 6f < db && !bgIsDistinct[n]) {
+                        false
+                    } else if (shirtSimilarToBg && abs(nx - fCx) <= rawFaceW * 1.15f && ds <= 32f) {
+                        db <= belowShoulderTol * 0.78f && dLocal <= belowShoulderStepTol * 0.78f
+                    } else if (bgIsDistinct[n]) {
+                        // Clearly non-person wall color right beside shoulders/arms (e.g. teal wall vs magenta shirt)
+                        db <= bgStrongTol && db + 10f < df
+                    } else {
+                        (db <= belowShoulderTol && db + 8f < df) ||
+                            (db <= belowShoulderTol * 1.25f && dLocal <= belowShoulderStepTol && db + 14f < df)
+                    }
+                } else {
+                    // Above shoulders: allow seamless crossing across peeling seams between distinct wall clusters!
+                    (db <= bgStrongTol && db + 10f < df) ||
+                        (bgIsDistinct[n] && db <= bgLooseTol && db + 18f < df) ||
+                        (db <= bgLooseTol && dLocal <= stepTol && db + 12f < df)
+                }
+
+                if (accept) {
                     visited[n] = true
                     isBg[n] = true
                     if (qTail < total) queue[qTail++] = n
@@ -831,7 +1315,63 @@ object PassportPhotoEngine {
             }
         }
 
-        // Trim 1px anti-aliased wall-colored fringe around hair, ears, and shoulders
+        // --- Stage 5: Clear Detached Unambiguous Wall Pockets (e.g. teal peeking near hair/neck) ---
+        val headClearRx = (rawFaceW * 0.40f).coerceAtLeast(4f)
+        val headClearRy = (rawFaceH * 0.46f).coerceAtLeast(4f)
+        for (y in 0 until h) {
+            val rowOff = y * w
+            val dy = (y - fCy) / headClearRy
+            for (x in 0 until w) {
+                val idx = rowOff + x
+                if (isBg[idx] || isProtected[idx]) continue
+                if (!bgIsDistinct[idx]) continue
+                val dx = (x - fCx) / headClearRx
+                if (dx * dx + dy * dy <= 1.0f) continue
+                if (dBgArr[idx] <= bgStrongTol * 0.92f && dBgArr[idx] + 30f < dFgArr[idx]) {
+                    isBg[idx] = true
+                }
+            }
+        }
+
+        // --- Stage 6: Connected-Component Cleanup (Remove floating stains/wood bars/wall islands) ---
+        run {
+            val ccVisited = BooleanArray(total)
+            val compQueue = IntArray(total)
+            val minKeepArea = (total * 0.18f).roundToInt()
+            for (start in 0 until total) {
+                if (isBg[start] || ccVisited[start]) continue
+                var ch = 0
+                var ct = 0
+                var hasProtectedPixel = false
+                var touchesBottom = false
+                ccVisited[start] = true
+                compQueue[ct++] = start
+                while (ch < ct) {
+                    val cur = compQueue[ch++]
+                    if (isProtected[cur]) hasProtectedPixel = true
+                    val cx = cur % w
+                    val cy = cur / w
+                    if (cy >= h - 2) touchesBottom = true
+                    for (d in dirs) {
+                        val n = cur + d
+                        if (n < 0 || n >= total || isBg[n] || ccVisited[n]) continue
+                        if (d == -1 && cx == 0) continue
+                        if (d == 1 && cx == w - 1) continue
+                        ccVisited[n] = true
+                        compQueue[ct++] = n
+                    }
+                }
+                // Drop floating wall debris/stains disconnected from the person
+                val keepComponent = hasProtectedPixel || (touchesBottom && ct >= minKeepArea)
+                if (!keepComponent) {
+                    for (i in 0 until ct) {
+                        isBg[compQueue[i]] = true
+                    }
+                }
+            }
+        }
+
+        // --- Stage 7: Trim 1px anti-aliased wall-colored fringe around hair, ears, and shoulders ---
         val trimmedBg = isBg.copyOf()
         for (y in 1 until h - 1) {
             val rowOff = y * w
@@ -845,19 +1385,16 @@ object PassportPhotoEngine {
                 if (isBg[idx + w]) bgNeighbors++
                 if (bgNeighbors == 0) continue
 
-                val px = pixels[idx]
-                val r = ((px shr 16) and 0xFF).toFloat()
-                val g = ((px shr 8) and 0xFF).toFloat()
-                val b = (px and 0xFF).toFloat()
-                val dGlobal = colorDist(r, g, b, medR, medG, medB)
-                val fringeLimit = if (bgNeighbors >= 2) globalTol * 1.75f else globalTol * 1.38f
-                if (dGlobal <= fringeLimit) {
+                val db = dBgArr[idx]
+                val df = dFgArr[idx]
+                val fringeLimit = if (bgNeighbors >= 2) bgLooseTol * 1.15f else bgStrongTol * 1.12f
+                if (db <= fringeLimit && db + 6f < df) {
                     trimmedBg[idx] = true
                 }
             }
         }
 
-        // Convert to soft float foreground mask with 1-pass 3x3 box blur for crisp, natural hair/shoulder edge
+        // Convert to soft float foreground mask with 1-pass 3x3 box blur for crisp, natural edges
         val rawMask = FloatArray(total) { idx -> if (trimmedBg[idx]) 0f else 1f }
         val smooth = FloatArray(total)
         for (y in 0 until h) {
@@ -881,15 +1418,37 @@ object PassportPhotoEngine {
         return if (isMaskUsableBounds(smooth, w, h, faceBounds)) smooth else null
     }
 
-    private fun colorDist(r1: Float, g1: Float, b1: Float, r2: Float, g2: Float, b2: Float): Float {
-        val dr = r1 - r2
-        val dg = g1 - g2
-        val db = b1 - b2
-        val rgbDist = sqrt(dr * dr * 0.299f + dg * dg * 0.587f + db * db * 0.114f) * 1.55f
-        val c1 = max(r1, max(g1, b1)) - min(r1, min(g1, b1))
-        val c2 = max(r2, max(g2, b2)) - min(r2, min(g2, b2))
-        val chromaDiff = abs(c1 - c2) * 1.15f
-        return rgbDist + chromaDiff
+    private fun perceptualYCbCrDist(
+        y1: Float, cb1: Float, cr1: Float,
+        y2: Float, cb2: Float, cr2: Float
+    ): Float {
+        val dy = abs(y1 - y2)
+        val dcb = cb1 - cb2
+        val dcr = cr1 - cr2
+        val chroma = sqrt(dcb * dcb + dcr * dcr)
+        return dy * 0.72f + chroma * 2.10f
+    }
+
+    /**
+     * Distance from a pixel to the color-space segment connecting two confirmed background tones,
+     * allowing peeling paint edges (e.g. white plaster flaking over turquoise paint) to match cleanly.
+     */
+    private fun segmentYCbCrDist(
+        py: Float, pcb: Float, pcr: Float,
+        ay: Float, acb: Float, acr: Float,
+        by: Float, bcb: Float, bcr: Float
+    ): Float {
+        val vy = by - ay
+        val vcb = bcb - acb
+        val vcr = bcr - acr
+        val lenSq = vy * vy + vcb * vcb + vcr * vcr
+        if (lenSq < 1f) return perceptualYCbCrDist(py, pcb, pcr, ay, acb, acr)
+        val t = (((py - ay) * vy + (pcb - acb) * vcb + (pcr - acr) * vcr) / lenSq)
+        if (t <= 0.08f || t >= 0.92f) return Float.MAX_VALUE
+        val qy = ay + vy * t
+        val qcb = acb + vcb * t
+        val qcr = acr + vcr * t
+        return perceptualYCbCrDist(py, pcb, pcr, qy, qcb, qcr) + 4f
     }
 
     /**

@@ -204,6 +204,104 @@ class PassportPhotoAndBatchExporterTest {
     }
 
     @Test
+    fun fallbackPortraitMaskErasesTwoTonePeelingWallAndStainsWhileKeepingSubject() {
+        val w = 100
+        val h = 120
+        val face = FloatBox(left = 30f, top = 26f, right = 70f, bottom = 70f)
+
+        val tealWall = (0xFF shl 24) or (126 shl 16) or (190 shl 8) or 186
+        val whitePlaster = (0xFF shl 24) or (246 shl 16) or (248 shl 8) or 246
+        val tealFlakeMix = (0xFF shl 24) or (186 shl 16) or (219 shl 8) or 216
+        val stainMark = (0xFF shl 24) or (122 shl 16) or (128 shl 8) or 124
+        val isolatedWallSpeck = (0xFF shl 24) or (110 shl 16) or (95 shl 8) or 80
+        val skinColor = (0xFF shl 24) or (202 shl 16) or (156 shl 8) or 128
+        val hairColor = (0xFF shl 24) or (34 shl 16) or (28 shl 8) or 30
+        val magentaShirt = (0xFF shl 24) or (158 shl 16) or (72 shl 8) or 128
+
+        val pixels = IntArray(w * h) { idx ->
+            val x = idx % w
+            val y = idx / w
+            when {
+                // Subject: hair, face, neck, magenta uniform shirt
+                x in 42..58 && y in 64..78 -> skinColor
+                x in 35..65 && y in 30..64 -> skinColor
+                x in 32..68 && y in 18..42 -> hairColor
+                x in 12..88 && y in 78 until h -> magentaShirt
+                // Upper-left weathered wooden/gray strip on teal wall
+                x in 0..24 && y in 26..34 -> stainMark
+                // Small detached stain floating in middle of right wall
+                x in 78..83 && y in 42..47 -> isolatedWallSpeck
+                // Peeling transition band and two-toned wall (teal left, white plaster right + patches)
+                x >= 60 && y < 78 -> whitePlaster
+                x in 56..59 && y in 0..78 -> tealFlakeMix
+                x in 16..28 && y in 52..68 -> whitePlaster
+                else -> tealWall
+            }
+        }
+
+        val mask = PassportPhotoEngine.computeFallbackPortraitMaskForBounds(pixels, w, h, face)
+        assertNotNull("Expected valid mask for two-tone peeling wall", mask)
+        val m = mask!!
+
+        // Left teal wall, right white plaster, weathered bar, isolated stain, and wall beside neck/shoulder MUST be removed
+        assertTrue("Top-left teal corner=${m[2 * w + 2]}", m[2 * w + 2] <= 0.1f)
+        assertTrue("Mid-left teal wall=${m[50 * w + 10]}", m[50 * w + 10] <= 0.1f)
+        assertTrue("Lower-left teal beside shoulder=${m[74 * w + 8]}", m[74 * w + 8] <= 0.1f)
+        assertTrue("Upper-left weathered bar=${m[30 * w + 10]}", m[30 * w + 10] <= 0.1f)
+        assertTrue("Right white plaster=${m[30 * w + 88]}", m[30 * w + 88] <= 0.1f)
+        assertTrue("Floating right wall speck=${m[44 * w + 80]}", m[44 * w + 80] <= 0.1f)
+        assertTrue("White patch inside left teal=${m[60 * w + 22]}", m[60 * w + 22] <= 0.1f)
+
+        // Hair, face, neck, and magenta uniform MUST remain solid foreground
+        assertTrue("Hair crown=${m[22 * w + 50]}", m[22 * w + 50] >= 0.85f)
+        assertTrue("Face center=${m[48 * w + 50]}", m[48 * w + 50] >= 0.9f)
+        assertTrue("Neck=${m[70 * w + 50]}", m[70 * w + 50] >= 0.85f)
+        assertTrue("Magenta shirt left=${m[96 * w + 26]}", m[96 * w + 26] >= 0.9f)
+        assertTrue("Magenta shirt center=${m[96 * w + 50]}", m[96 * w + 50] >= 0.9f)
+        assertTrue("Magenta shirt right=${m[96 * w + 74]}", m[96 * w + 74] >= 0.9f)
+
+        // Null faceBounds degrades gracefully on the same two-tone peeling wall
+        val noFaceMask = PassportPhotoEngine.computeFallbackPortraitMaskForBounds(pixels, w, h, null)
+        assertNotNull("Expected valid fallback mask even without face bounds", noFaceMask)
+        assertTrue("No-face teal left=${noFaceMask!![50 * w + 10]}", noFaceMask[50 * w + 10] <= 0.15f)
+        assertTrue("No-face white right=${noFaceMask[30 * w + 88]}", noFaceMask[30 * w + 88] <= 0.15f)
+        assertTrue("No-face shirt center=${noFaceMask[96 * w + 50]}", noFaceMask[96 * w + 50] >= 0.9f)
+    }
+
+    @Test
+    fun fallbackPortraitMaskProtectsWhiteShirtAgainstWhiteWall() {
+        val w = 80
+        val h = 100
+        val face = FloatBox(left = 24f, top = 22f, right = 56f, bottom = 58f)
+        val wallColor = (0xFF shl 24) or (244 shl 16) or (244 shl 8) or 244
+        val whiteShirt = (0xFF shl 24) or (248 shl 16) or (248 shl 8) or 248
+        val collarEdge = (0xFF shl 24) or (205 shl 16) or (205 shl 8) or 208
+        val skinColor = (0xFF shl 24) or (210 shl 16) or (165 shl 8) or 132
+        val hairColor = (0xFF shl 24) or (30 shl 16) or (28 shl 8) or 32
+
+        val pixels = IntArray(w * h) { idx ->
+            val x = idx % w
+            val y = idx / w
+            when {
+                x in 34..46 && y in 52..64 -> skinColor
+                x in 30..50 && y in 26..52 -> skinColor
+                x in 28..52 && y in 18..36 -> hairColor
+                x in 14..66 && y in 64 until h && (x <= 15 || x >= 65 || y == 64) -> collarEdge
+                x in 15..65 && y in 65 until h -> whiteShirt
+                else -> wallColor
+            }
+        }
+
+        val mask = PassportPhotoEngine.computeFallbackPortraitMaskForBounds(pixels, w, h, face)
+        assertNotNull(mask)
+        val m = mask!!
+        assertTrue("Top wall corner=${m[0]}", m[0] <= 0.1f)
+        assertTrue("Wall beside cheek=${m[44 * w + 24]}", m[44 * w + 24] <= 0.1f)
+        assertTrue("White shirt center=${m[82 * w + 40]}", m[82 * w + 40] >= 0.9f)
+        assertTrue("White shirt side=${m[82 * w + 26]}", m[82 * w + 26] >= 0.85f)
+    }
+
+    @Test
     fun customBgStoreHandlesHexRoundTripHsvAndSavedPalette() {
         val sampleBlue = 0xFF1E73BE.toInt()
         assertEquals("#1E73BE", PassportCustomBgStore.formatHexColor(sampleBlue))
