@@ -1,10 +1,7 @@
 package com.kgps.result.ui.screens.ledger
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,8 +11,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -40,12 +38,19 @@ import com.kgps.result.Settings
 import com.kgps.result.Student
 import com.kgps.result.activeClassIds
 import com.kgps.result.classNameBn
-import com.kgps.result.ui.theme.SlateText
+import com.kgps.result.ui.theme.SlateSurfaceVariant
 import com.kgps.result.ui.theme.TealDark
 import com.kgps.result.ui.theme.TealPrimary
 import com.kgps.result.ui.theme.TealSoft
 
-@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun actionDialogFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = SlateSurfaceVariant,
+    unfocusedContainerColor = SlateSurfaceVariant,
+    focusedBorderColor = TealPrimary,
+    unfocusedBorderColor = Color.Transparent
+)
+
 @Composable
 fun LedgerClassPopulateDialog(
     book: LedgerBook,
@@ -67,7 +72,8 @@ fun LedgerClassPopulateDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("শ্রেণি অনুযায়ী শিক্ষার্থী যোগ করুন", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        shape = RoundedCornerShape(24.dp),
+        title = { Text("শ্রেণি অনুযায়ী শিক্ষার্থী যোগ", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TealDark) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
                 LedgerSelectDropdown(
@@ -83,6 +89,8 @@ fun LedgerClassPopulateDialog(
                     onValueChange = { feeText = it },
                     label = { Text("নির্ধারিত ফি (${book.unitLabel})") },
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = actionDialogFieldColors(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -96,12 +104,15 @@ fun LedgerClassPopulateDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-                Text(
-                    "নতুন যোগ হবে: ${LedgerEngine.toBnDigits(matchingStudents.size.toString())} জন শিক্ষার্থী (আগে যুক্ত থাকা বাদে)",
-                    fontSize = 12.sp,
-                    color = TealDark,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Surface(color = TealSoft, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "নতুন যোগ হবে: ${LedgerEngine.toBnDigits(matchingStudents.size.toString())} জন শিক্ষার্থী (আগে যুক্ত থাকা বাদে)",
+                        fontSize = 12.5.sp,
+                        color = TealDark,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("বাতিল") } },
@@ -122,13 +133,13 @@ fun LedgerClassPopulateDialog(
                     }
                     onPopulate(entries)
                 },
-                enabled = matchingStudents.isNotEmpty()
+                enabled = matchingStudents.isNotEmpty(),
+                shape = RoundedCornerShape(14.dp)
             ) { Text("সবাইকে যোগ করুন") }
         }
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LedgerTeacherStaffPopulateDialog(
     book: LedgerBook,
@@ -157,7 +168,8 @@ fun LedgerTeacherStaffPopulateDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("শিক্ষক ও কর্মচারী এক-ট্যাপে যোগ করুন", fontSize = 15.5.sp, fontWeight = FontWeight.Bold) },
+        shape = RoundedCornerShape(24.dp),
+        title = { Text("শিক্ষক ও কর্মচারী এক-ট্যাপে যোগ", fontSize = 16.5.sp, fontWeight = FontWeight.Bold, color = TealDark) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
                 val modeLabels = remember { listOf(0 to "সবাই (শিক্ষক ও কর্মচারী)", 1 to "শুধু শিক্ষক", 2 to "শুধু কর্মচারী/কর্মকর্তা") }
@@ -175,14 +187,18 @@ fun LedgerTeacherStaffPopulateDialog(
                         onValueChange = { defaultQty = it },
                         label = { Text("দিন/সংখ্যা") },
                         singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = actionDialogFieldColors(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(0.9f)
                     )
                     OutlinedTextField(
                         value = defaultRate,
                         onValueChange = { defaultRate = it },
-                        label = { Text("হার (${book.unitLabel})") },
+                        label = { Text("হার / ভাগ (${book.unitLabel})") },
                         singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = actionDialogFieldColors(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1.1f)
                     )
@@ -197,12 +213,15 @@ fun LedgerTeacherStaffPopulateDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-                Text(
-                    "নতুন যোগ হবে: ${LedgerEngine.toBnDigits(matches.size.toString())} জন",
-                    fontSize = 12.sp,
-                    color = TealDark,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Surface(color = TealSoft, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "নতুন যোগ হবে: ${LedgerEngine.toBnDigits(matches.size.toString())} জন",
+                        fontSize = 12.5.sp,
+                        color = TealDark,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("বাতিল") } },
@@ -211,7 +230,8 @@ fun LedgerTeacherStaffPopulateDialog(
                 onClick = {
                     val today = LedgerTemplates.todayIso()
                     val qtyField = book.fields.firstOrNull { it.type == LedgerFieldType.NUMBER }
-                    val rateField = book.fields.firstOrNull { it.type == LedgerFieldType.MONEY }
+                    val rateField = book.fields.firstOrNull { it.id == "share" }
+                        ?: book.fields.firstOrNull { it.type == LedgerFieldType.MONEY }
                     val entries = matches.map { p ->
                         val map = linkedMapOf<String, String>()
                         if (book.dateFieldId.isNotBlank()) map[book.dateFieldId] = today
@@ -223,13 +243,13 @@ fun LedgerTeacherStaffPopulateDialog(
                     }
                     onPopulate(entries)
                 },
-                enabled = matches.isNotEmpty()
+                enabled = matches.isNotEmpty(),
+                shape = RoundedCornerShape(14.dp)
             ) { Text("সবাইকে যোগ করুন") }
         }
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LedgerQuickPaymentDialog(
     personName: String,
@@ -247,14 +267,15 @@ fun LedgerQuickPaymentDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("দ্রুত জমা নিন", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+        shape = RoundedCornerShape(24.dp),
+        title = { Text("দ্রুত জমা নিন", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = TealDark) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(color = TealSoft, border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.35f)), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(10.dp)) {
-                        Text(personName.ifBlank { "এন্ট্রি" }, fontWeight = FontWeight.Bold, color = TealDark, fontSize = 13.sp)
+                Surface(color = TealSoft, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(personName.ifBlank { "এন্ট্রি" }, fontWeight = FontWeight.Bold, color = TealDark, fontSize = 14.sp)
                         if (dueMinor > 0L) {
-                            Text("বর্তমান বাকি: ${LedgerEngine.formatMoneyBn(dueMinor, unitLabel)}", fontSize = 12.sp, color = TealDark)
+                            Text("বর্তমান বাকি: ${LedgerEngine.formatMoneyBn(dueMinor, unitLabel)}", fontSize = 12.5.sp, color = TealDark)
                         }
                     }
                 }
@@ -263,6 +284,8 @@ fun LedgerQuickPaymentDialog(
                     onValueChange = { amountText = it },
                     label = { Text("জমার পরিমাণ ($unitLabel)") },
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = actionDialogFieldColors(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -274,8 +297,24 @@ fun LedgerQuickPaymentDialog(
                     onSelect = { method = it },
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text("তারিখ") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("মন্তব্য / রসিদ নং") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    value = date,
+                    onValueChange = { date = it },
+                    label = { Text("তারিখ") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = actionDialogFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text("মন্তব্য / রসিদ নং") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = actionDialogFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("বাতিল") } },
@@ -287,7 +326,8 @@ fun LedgerQuickPaymentDialog(
                         onConfirmPayment(LedgerInstallment(date = date.ifBlank { LedgerTemplates.todayIso() }, amountMinor = amt, method = method, note = note.trim()))
                     }
                 },
-                enabled = LedgerEngine.parseMoneyMinor(amountText) > 0L
+                enabled = LedgerEngine.parseMoneyMinor(amountText) > 0L,
+                shape = RoundedCornerShape(14.dp)
             ) { Text("জমা রেকর্ড করুন") }
         }
     )
@@ -307,25 +347,32 @@ fun LedgerYearRolloverDialog(
     var nextYear by remember { mutableStateOf(guessedNext) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("নতুন বছরে জের নিয়ে যান", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+        shape = RoundedCornerShape(24.dp),
+        title = { Text("নতুন বছরে জের নিয়ে যান", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = TealDark) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     "বর্তমান সমাপনী জের ${LedgerEngine.formatMoneyBn(closingBalanceMinor, sourceBook.unitLabel)} নতুন বছরের বইয়ে 'প্রারম্ভিক জের' হিসেবে যোগ হবে। সব কলাম ও খাত হুবহু কপি হবে।",
-                    fontSize = 12.5.sp
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp
                 )
                 OutlinedTextField(
                     value = nextYear,
                     onValueChange = { nextYear = it.take(12) },
                     label = { Text("নতুন শিক্ষাবর্ষ") },
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = actionDialogFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("বাতিল") } },
         confirmButton = {
-            Button(onClick = { if (nextYear.isNotBlank()) onConfirmRollover(nextYear.trim()) }) {
+            Button(
+                onClick = { if (nextYear.isNotBlank()) onConfirmRollover(nextYear.trim()) },
+                shape = RoundedCornerShape(14.dp)
+            ) {
                 Text("নতুন বই তৈরি করুন")
             }
         }

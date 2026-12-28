@@ -220,7 +220,7 @@ fun LedgerRootScreen(
     }
 
     if (activeBook != null) {
-        if (activeBook.templateKind == LedgerTemplateKind.SHARED_BILL) {
+        if (activeBook.isLegacySharedBillMode) {
             LedgerSharedBillScreen(
                 book = activeBook,
                 settings = settings,
@@ -372,7 +372,7 @@ private fun LedgerHubScreen(
     }
 
     val moneyBooks = remember(db.books) {
-        db.books.filter { !it.archived && it.unitLabel == "৳" && it.balanceMode == LedgerBalanceMode.MONEY_FLOW }
+        db.books.filter { !it.archived && !it.isLegacySharedBillMode && it.unitLabel == "৳" && it.balanceMode == LedgerBalanceMode.MONEY_FLOW }
     }
     val combinedBalance = remember(moneyBooks) {
         moneyBooks.sumOf { LedgerEngine.summarizeBook(it).closingBalanceMinor }
@@ -395,16 +395,16 @@ private fun LedgerHubScreen(
     Box(modifier = Modifier.fillMaxSize().background(SlateBg), contentAlignment = Alignment.TopCenter) {
         Column(modifier = Modifier.widthIn(max = 920.dp).fillMaxSize()) {
             LazyColumn(
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 92.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // হিরো সারাংশ কার্ড + বায়োমেট্রিক লক টগল
+                // আধুনিক হিরো সারাংশ কার্ড
                 item {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Brush.linearGradient(HeroTealGradientColors), RoundedCornerShape(18.dp))
-                            .padding(16.dp)
+                            .background(Brush.linearGradient(HeroTealGradientColors), RoundedCornerShape(24.dp))
+                            .padding(horizontal = 20.dp, vertical = 18.dp)
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(
@@ -412,10 +412,24 @@ private fun LedgerHubScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("ব্যক্তিগত হিসাব খাতা", color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "ইউনিভার্সাল হিসাব খাতা",
+                                    color = Color.White.copy(alpha = 0.92f),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Surface(color = Color.White.copy(alpha = 0.16f), shape = RoundedCornerShape(8.dp)) {
-                                        Text("শুধু আপনার ফোনে", color = Color.White, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                                    Surface(
+                                        color = Color.White.copy(alpha = 0.18f),
+                                        shape = RoundedCornerShape(999.dp)
+                                    ) {
+                                        Text(
+                                            "ব্যক্তিগত · অফলাইন",
+                                            color = Color.White,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
                                     }
                                     IconButton(
                                         onClick = onToggleAppLock,
@@ -433,57 +447,78 @@ private fun LedgerHubScreen(
                             Text(
                                 LedgerEngine.formatMoneyBn(combinedBalance, "৳"),
                                 color = Color.White,
-                                fontSize = 26.sp,
+                                fontSize = 30.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
                             Text(
-                                "সক্রিয় ক্যাশবুক জের · মোট চালু হিসাব-বই: ${LedgerEngine.toBnDigits(activeCount.toString())}টি",
-                                color = Color.White.copy(alpha = 0.85f),
-                                fontSize = 11.5.sp
+                                "চালু ক্যাশবুক জের · মোট বই: ${LedgerEngine.toBnDigits(activeCount.toString())}টি",
+                                color = Color.White.copy(alpha = 0.86f),
+                                fontSize = 12.5.sp
                             )
                         }
                     }
                 }
 
-                // দ্রুত টুলস: কর্মচারী/কর্মকর্তা তালিকা + পূর্ণ ব্যাকআপ/ইমপোর্ট
+                // দ্রুত টুলস সারি (borderless tonal buttons)
                 item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        Surface(
                             onClick = onOpenStaffDirectory,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1.25f).heightIn(min = 48.dp).testTag("ledger_open_staff_dir_btn")
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.weight(1.3f).heightIn(min = 48.dp).testTag("ledger_open_staff_dir_btn")
                         ) {
-                            Icon(Icons.Rounded.Badge, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.size(6.dp))
-                            Text(
-                                "কর্মচারী/কর্মকর্তা (${LedgerEngine.toBnDigits(staffCount.toString())})",
-                                fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(Icons.Rounded.Badge, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.size(6.dp))
+                                Text(
+                                    "কর্মচারী (${LedgerEngine.toBnDigits(staffCount.toString())})",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = SlateText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
-                        OutlinedButton(
+                        Surface(
                             onClick = { exportAllLauncher.launch("pathshala_personal_ledger_backup.json") },
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.heightIn(min = 48.dp).testTag("ledger_export_all_json_btn")
                         ) {
-                            Icon(Icons.Rounded.FileDownload, contentDescription = "সব ব্যাকআপ সেভ", modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.size(3.dp))
-                            Text("সেভ", fontSize = 11.sp)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.FileDownload, contentDescription = "সব ব্যাকআপ সেভ", tint = TealPrimary, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.size(4.dp))
+                                Text("সেভ", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = SlateText)
+                            }
                         }
-                        OutlinedButton(
+                        Surface(
                             onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.heightIn(min = 48.dp).testTag("ledger_import_json_btn")
                         ) {
-                            Icon(Icons.Rounded.FileUpload, contentDescription = "ব্যাকআপ ইমপোর্ট", modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.size(3.dp))
-                            Text("ইমপোর্ট", fontSize = 11.sp)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.FileUpload, contentDescription = "ব্যাকআপ ইমপোর্ট", tint = TealPrimary, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.size(4.dp))
+                                Text("ইমপোর্ট", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = SlateText)
+                            }
                         }
                     }
                 }
 
-                // সার্চ ও ফিল্টার Dropdown
+                // সার্চ ও ফিল্টার
                 item {
                     val filterOpts = remember(activeCount, db.books.size) {
                         listOf(
@@ -492,24 +527,40 @@ private fun LedgerHubScreen(
                             2 to "আর্কাইভ (${LedgerEngine.toBnDigits(db.books.count { it.archived }.toString())})"
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            placeholder = { Text("হিসাব-বই খুঁজুন…", fontSize = 12.5.sp) },
-                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1.35f)
-                        )
-                        LedgerSelectDropdown(
-                            label = "দেখান",
-                            options = filterOpts,
-                            selectedOption = filterOpts.firstOrNull { it.first == filterMode },
-                            optionLabel = { it.second },
-                            onSelect = { filterMode = it.first },
-                            modifier = Modifier.weight(0.95f)
-                        )
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = { Text("হিসাব-বই খুঁজুন…", fontSize = 13.sp) },
+                                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp), tint = SlateMuted) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(16.dp),
+                                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = SlateBg,
+                                    unfocusedContainerColor = SlateBg,
+                                    focusedBorderColor = TealPrimary,
+                                    unfocusedBorderColor = Color.Transparent
+                                ),
+                                modifier = Modifier.weight(1.35f)
+                            )
+                            LedgerSelectDropdown(
+                                label = "দেখান",
+                                options = filterOpts,
+                                selectedOption = filterOpts.firstOrNull { it.first == filterMode },
+                                optionLabel = { it.second },
+                                onSelect = { filterMode = it.first },
+                                modifier = Modifier.weight(0.95f)
+                            )
+                        }
                     }
                 }
 
@@ -517,22 +568,37 @@ private fun LedgerHubScreen(
                     item {
                         Surface(
                             color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, SlateOutline),
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(24.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
-                                modifier = Modifier.padding(24.dp),
+                                modifier = Modifier.padding(28.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text("এখনো কোনো হিসাব-বই তৈরি করা হয়নি", fontWeight = FontWeight.Bold, color = SlateText)
                                 Text(
-                                    "স্লিপ ক্যাশবুক, শিক্ষার্থী ফি আদায়, বাজেট বনাম খরচ, স্টক রেজিস্টার, শিক্ষক/কর্মচারী বিল বা কাস্টম হিসাব-বই বানাতে নিচের বাটনে ট্যাপ করুন।",
-                                    fontSize = 12.sp,
-                                    color = SlateMuted,
-                                    textAlign = TextAlign.Center
+                                    "এখনো কোনো হিসাব-বই নেই",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp,
+                                    color = SlateText
                                 )
+                                Text(
+                                    "সব বই একই সহজ নিয়মে চলে। নিচের বাটনে ট্যাপ করে সার্বজনীন খাতা বা স্কুল প্রিসেট থেকে শুরু করুন — পরে যেকোনো কলাম নিজের মতো বদলানো যাবে।",
+                                    fontSize = 13.sp,
+                                    color = SlateMuted,
+                                    textAlign = TextAlign.Center,
+                                    lineHeight = 19.sp
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Button(
+                                    onClick = { showTemplatePicker = true },
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.size(6.dp))
+                                    Text("প্রথম হিসাব-বই তৈরি করুন", fontWeight = FontWeight.SemiBold)
+                                }
                             }
                         }
                     }
@@ -540,104 +606,113 @@ private fun LedgerHubScreen(
                     items(visibleBooks, key = { it.id }) { book ->
                         val summary = remember(book) { LedgerEngine.summarizeBook(book) }
                         val palette = ledgerAccentFor(book.accentKey)
+                        val isLegacyShared = book.isLegacySharedBillMode
+                        val latestMonth = if (isLegacyShared) book.sharedBillMonths.lastOrNull() else null
+                        val unpaidToShow = if (isLegacyShared) latestMonth?.unpaidMemberCount ?: 0 else summary.unpaidCount
+
                         Surface(
                             color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, if (summary.lowStockCount > 0) AmberBorder else SlateOutline),
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(22.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { onOpenBook(book) }
                                 .testTag("ledger_book_card_${book.id}")
                         ) {
                             Row(
-                                modifier = Modifier.padding(14.dp),
+                                modifier = Modifier.padding(16.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
-                                Surface(color = palette.softBg, shape = RoundedCornerShape(12.dp), modifier = Modifier.size(46.dp)) {
+                                Surface(
+                                    color = palette.softBg,
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.size(50.dp)
+                                ) {
                                     Icon(
                                         imageVector = ledgerIconFor(book.templateKind),
                                         contentDescription = null,
                                         tint = palette.accent,
-                                        modifier = Modifier.padding(11.dp)
+                                        modifier = Modifier.padding(12.dp)
                                     )
                                 }
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(
                                             book.title,
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 14.sp,
+                                            fontSize = 15.sp,
                                             color = SlateText,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false)
                                         )
                                         if (book.locked) {
-                                            Icon(Icons.Rounded.Lock, contentDescription = "লকড", tint = AmberNotice, modifier = Modifier.size(14.dp))
+                                            Icon(Icons.Rounded.Lock, contentDescription = "লকড", tint = AmberNotice, modifier = Modifier.size(15.dp))
                                         }
                                     }
-                                    val isSharedBill = book.templateKind == LedgerTemplateKind.SHARED_BILL
-                                    val latestMonth = if (isSharedBill) book.sharedBillMonths.lastOrNull() else null
-                                    val unpaidToShow = if (isSharedBill) latestMonth?.unpaidMemberCount ?: 0 else summary.unpaidCount
                                     Text(
-                                        if (isSharedBill) {
+                                        if (isLegacyShared) {
                                             "${latestMonth?.monthLabel ?: "যৌথ বিল"} · ${LedgerEngine.toBnDigits((latestMonth?.rows?.size ?: 0).toString())} জন · ${LedgerEngine.toBnDigits(book.sharedBillMonths.size.toString())} মাস"
                                         } else {
                                             "${book.templateKind.shortTitleBn} · ${book.academicYear} · ${LedgerEngine.toBnDigits(summary.entryCount.toString())} এন্ট্রি"
                                         },
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         color = SlateMuted
                                     )
                                     if (unpaidToShow > 0 || summary.lowStockCount > 0) {
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             if (unpaidToShow > 0) {
-                                                Surface(color = AmberBg, border = BorderStroke(1.dp, AmberBorder), shape = RoundedCornerShape(6.dp)) {
+                                                Surface(color = AmberBg, shape = RoundedCornerShape(999.dp)) {
                                                     Text(
-                                                        "বাকি ${LedgerEngine.toBnDigits(unpaidToShow.toString())} জন",
-                                                        fontSize = 9.5.sp, color = AmberNotice, fontWeight = FontWeight.SemiBold,
-                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                        "বাকি ${LedgerEngine.toBnDigits(unpaidToShow.toString())}",
+                                                        fontSize = 11.sp,
+                                                        color = AmberNotice,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                                     )
                                                 }
                                             }
                                             if (summary.lowStockCount > 0) {
-                                                Surface(color = AmberBg, border = BorderStroke(1.dp, AmberBorder), shape = RoundedCornerShape(6.dp)) {
+                                                Surface(color = AmberBg, shape = RoundedCornerShape(999.dp)) {
                                                     Row(
                                                         verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                                     ) {
-                                                        Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = AmberNotice, modifier = Modifier.size(11.dp))
-                                                        Text("স্টক কম", fontSize = 9.5.sp, color = AmberNotice, fontWeight = FontWeight.SemiBold)
+                                                        Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = AmberNotice, modifier = Modifier.size(12.dp))
+                                                        Text("স্টক কম", fontSize = 11.sp, color = AmberNotice, fontWeight = FontWeight.SemiBold)
                                                     }
                                                 }
                                             }
                                         }
                                     }
                                 }
-                                Column(horizontalAlignment = Alignment.End) {
-                                    val isSharedBill = book.templateKind == LedgerTemplateKind.SHARED_BILL
-                                    val latestMonth = if (isSharedBill) book.sharedBillMonths.lastOrNull() else null
+                                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     val highlightMinor = when {
-                                        isSharedBill -> latestMonth?.totalNewBalanceMinor ?: 0L
+                                        isLegacyShared -> latestMonth?.totalNewBalanceMinor ?: 0L
                                         book.balanceMode != LedgerBalanceMode.NONE -> summary.closingBalanceMinor
                                         book.dueFormulaFieldId.isNotBlank() -> summary.totalIncomeMinor
                                         summary.totalExpenseMinor > 0L -> summary.totalExpenseMinor
-                                        else -> summary.totalIncomeMinor
+                                        summary.totalIncomeMinor > 0L -> summary.totalIncomeMinor
+                                        else -> {
+                                            val firstSum = book.fields.firstOrNull { !it.hidden && it.summaryMode == com.kgps.result.LedgerSummaryMode.SUM }
+                                            if (firstSum != null) LedgerEngine.doubleToMinor(summary.fieldTotals[firstSum.id] ?: 0.0) else 0L
+                                        }
                                     }
                                     val highlightLabel = when {
-                                        isSharedBill -> "ব্যালান্স"
+                                        isLegacyShared -> "ব্যালান্স"
                                         book.balanceMode == LedgerBalanceMode.STOCK_FLOW -> "স্টক"
                                         book.balanceMode == LedgerBalanceMode.MONEY_FLOW -> "জের"
                                         book.dueFormulaFieldId.isNotBlank() -> "আদায়"
                                         summary.totalExpenseMinor > 0L -> "মোট ব্যয়"
-                                        else -> "মোট"
+                                        summary.totalIncomeMinor > 0L -> "মোট জমা"
+                                        else -> book.fields.firstOrNull { !it.hidden && it.summaryMode == com.kgps.result.LedgerSummaryMode.SUM }?.label ?: "মোট"
                                     }
-                                    Text(highlightLabel, fontSize = 9.5.sp, color = SlateMuted)
+                                    Text(highlightLabel, fontSize = 11.sp, color = SlateMuted)
                                     Text(
                                         LedgerEngine.formatMoneyBn(highlightMinor, book.unitLabel),
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.ExtraBold,
                                         color = when {
                                             highlightMinor < 0L -> RoseDanger
                                             book.balanceMode == LedgerBalanceMode.MONEY_FLOW -> TealDark
@@ -655,9 +730,10 @@ private fun LedgerHubScreen(
         ExtendedFloatingActionButton(
             onClick = { showTemplatePicker = true },
             icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-            text = { Text("নতুন হিসাব-বই") },
+            text = { Text("নতুন হিসাব-বই", fontWeight = FontWeight.SemiBold) },
             containerColor = TealPrimary,
             contentColor = Color.White,
+            shape = RoundedCornerShape(18.dp),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(16.dp)

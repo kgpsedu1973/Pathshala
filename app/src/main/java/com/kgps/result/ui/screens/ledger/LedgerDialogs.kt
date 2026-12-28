@@ -1,6 +1,5 @@
 package com.kgps.result.ui.screens.ledger
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -13,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -35,9 +36,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -68,10 +72,21 @@ import com.kgps.result.ui.theme.RoseDanger
 import com.kgps.result.ui.theme.SlateBg
 import com.kgps.result.ui.theme.SlateMuted
 import com.kgps.result.ui.theme.SlateOutline
+import com.kgps.result.ui.theme.SlateSurfaceVariant
 import com.kgps.result.ui.theme.SlateText
 import com.kgps.result.ui.theme.TealDark
 import com.kgps.result.ui.theme.TealPrimary
 import com.kgps.result.ui.theme.TealSoft
+
+private val LEDGER_UNIT_PRESETS = listOf("৳", "টি", "কেজি", "লিটার", "জন", "দিন", "প্যাকেট")
+
+@Composable
+private fun ledgerTonalFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = SlateSurfaceVariant,
+    unfocusedContainerColor = SlateSurfaceVariant,
+    focusedBorderColor = TealPrimary,
+    unfocusedBorderColor = Color.Transparent
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -80,35 +95,41 @@ fun LedgerTemplatePickerDialog(
     onCreate: (LedgerBook) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var selectedKind by remember { mutableStateOf(LedgerTemplateKind.SLIP_CASHBOOK) }
-    var customTitle by remember { mutableStateOf(LedgerTemplateKind.SLIP_CASHBOOK.titleBn) }
+    var selectedKind by remember { mutableStateOf(LedgerTemplateKind.CUSTOM_BLANK) }
+    var customTitle by remember { mutableStateOf(LedgerTemplateKind.CUSTOM_BLANK.titleBn) }
     var openingText by remember { mutableStateOf("") }
     var unitLabel by remember { mutableStateOf("৳") }
     var academicYear by remember { mutableStateOf(defaultYear.ifBlank { "২০২৬" }) }
+
+    val universalKinds = remember { LedgerTemplateKind.entries.filter { !it.isSchoolPreset } }
+    val schoolKinds = remember { LedgerTemplateKind.entries.filter { it.isSchoolPreset } }
 
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(26.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, SlateOutline),
             modifier = Modifier
                 .fillMaxWidth(0.95f)
                 .widthIn(max = 560.dp)
-                .heightIn(max = 720.dp)
+                .heightIn(max = 760.dp)
                 .testTag("ledger_template_picker_dialog")
         ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("নতুন হিসাব-বই তৈরি করুন", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TealDark)
-                        Text("টেমপ্লেট বেছে নিন — পরে কলাম ও ফর্মুলা বদলাতে পারবেন", fontSize = 11.5.sp, color = SlateMuted)
+                        Text("নতুন হিসাব-বই তৈরি করুন", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = TealDark)
+                        Text(
+                            "সব প্রিসেট একই সহজ নিয়মে চলে — পরে যেকোনো কলাম বদলাতে পারবেন",
+                            fontSize = 12.sp,
+                            color = SlateMuted
+                        )
                     }
                     IconButton(onClick = onDismiss, modifier = Modifier.minimumInteractiveComponentSize()) {
                         Icon(Icons.Rounded.Close, contentDescription = "বন্ধ করুন")
@@ -119,67 +140,53 @@ fun LedgerTemplatePickerDialog(
                     modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    LedgerTemplateKind.entries.forEach { kind ->
-                        val palette = ledgerAccentFor(kind.accentKey)
-                        val selected = selectedKind == kind
-                        Surface(
-                            onClick = {
+                    Text(
+                        "যেকোনো হিসাব (সার্বজনীন)",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TealDark,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                    universalKinds.forEach { kind ->
+                        PresetPickerCard(
+                            kind = kind,
+                            selected = selectedKind == kind,
+                            onSelect = {
                                 selectedKind = kind
                                 customTitle = kind.titleBn
                                 unitLabel = if (kind == LedgerTemplateKind.INVENTORY_STOCK) "টি" else "৳"
-                            },
-                            color = if (selected) palette.softBg else SlateBg,
-                            border = BorderStroke(if (selected) 1.6.dp else 1.dp, if (selected) palette.accent else SlateOutline),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth().testTag("ledger_template_${kind.id}")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Surface(
-                                    color = if (selected) MaterialTheme.colorScheme.surface else palette.softBg,
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = ledgerIconFor(kind),
-                                        contentDescription = null,
-                                        tint = palette.accent,
-                                        modifier = Modifier.padding(9.dp)
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text(kind.titleBn, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = SlateText)
-                                        Surface(
-                                            color = palette.softBg,
-                                            border = BorderStroke(1.dp, palette.border),
-                                            shape = RoundedCornerShape(6.dp)
-                                        ) {
-                                            Text(
-                                                kind.badgeBn,
-                                                fontSize = 9.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = palette.accent,
-                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                            )
-                                        }
-                                    }
-                                    Text(kind.subtitleBn, fontSize = 11.sp, color = SlateMuted, lineHeight = 14.5.sp)
-                                }
                             }
-                        }
+                        )
                     }
 
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    Text(
+                        "স্কুল কেন্দ্রিক প্রিসেট",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TealDark,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                    schoolKinds.forEach { kind ->
+                        PresetPickerCard(
+                            kind = kind,
+                            selected = selectedKind == kind,
+                            onSelect = {
+                                selectedKind = kind
+                                customTitle = kind.titleBn
+                                unitLabel = if (kind == LedgerTemplateKind.INVENTORY_STOCK) "টি" else "৳"
+                            }
+                        )
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = SlateOutline.copy(alpha = 0.5f))
 
                     OutlinedTextField(
                         value = customTitle,
                         onValueChange = { customTitle = it },
                         label = { Text("হিসাব-বইয়ের নাম") },
                         singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ledgerTonalFieldColors(),
                         modifier = Modifier.fillMaxWidth().testTag("ledger_new_book_title_input")
                     )
 
@@ -189,28 +196,42 @@ fun LedgerTemplatePickerDialog(
                             onValueChange = { openingText = it },
                             label = { Text("প্রারম্ভিক জের ($unitLabel)") },
                             singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ledgerTonalFieldColors(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.weight(1.3f)
-                        )
-                        OutlinedTextField(
-                            value = unitLabel,
-                            onValueChange = { unitLabel = it.take(8) },
-                            label = { Text("একক") },
-                            singleLine = true,
-                            modifier = Modifier.weight(0.7f)
                         )
                         OutlinedTextField(
                             value = academicYear,
                             onValueChange = { academicYear = it.take(10) },
                             label = { Text("বছর") },
                             singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ledgerTonalFieldColors(),
                             modifier = Modifier.weight(0.9f)
                         )
                     }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("একক বেছে নিন (বা নিচে লিখুন)", fontSize = 11.5.sp, color = SlateMuted, fontWeight = FontWeight.Medium)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            LEDGER_UNIT_PRESETS.forEach { preset ->
+                                FilterChip(
+                                    selected = unitLabel == preset,
+                                    onClick = { unitLabel = preset },
+                                    label = { Text(preset, fontSize = 12.sp) }
+                                )
+                            }
+                        }
+                    }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("বাতিল") }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    ) { Text("বাতিল") }
                     Button(
                         onClick = {
                             onCreate(
@@ -223,9 +244,70 @@ fun LedgerTemplatePickerDialog(
                                 )
                             )
                         },
-                        modifier = Modifier.weight(1.3f).heightIn(min = 48.dp).testTag("ledger_create_book_confirm_btn")
-                    ) { Text("বই তৈরি করুন") }
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.weight(1.35f).heightIn(min = 48.dp).testTag("ledger_create_book_confirm_btn")
+                    ) { Text("বই তৈরি করুন", fontWeight = FontWeight.SemiBold) }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PresetPickerCard(
+    kind: LedgerTemplateKind,
+    selected: Boolean,
+    onSelect: () -> Unit
+) {
+    val palette = ledgerAccentFor(kind.accentKey)
+    Surface(
+        onClick = onSelect,
+        color = if (selected) palette.softBg else SlateBg,
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth().testTag("ledger_template_${kind.id}")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                color = if (selected) MaterialTheme.colorScheme.surface else palette.softBg,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.size(44.dp)
+            ) {
+                Icon(
+                    imageVector = ledgerIconFor(kind),
+                    contentDescription = null,
+                    tint = palette.accent,
+                    modifier = Modifier.padding(10.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(kind.titleBn, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = SlateText)
+                    Surface(
+                        color = if (selected) MaterialTheme.colorScheme.surface.copy(alpha = 0.85f) else palette.softBg,
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text(
+                            kind.badgeBn,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.accent,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                Text(kind.subtitleBn, fontSize = 12.sp, color = SlateMuted, lineHeight = 16.sp)
+            }
+            if (selected) {
+                Icon(
+                    Icons.Rounded.CheckCircle,
+                    contentDescription = "নির্বাচিত",
+                    tint = palette.accent,
+                    modifier = Modifier.size(22.dp)
+                )
             }
         }
     }
@@ -248,35 +330,45 @@ fun LedgerColumnsEditorDialog(
 
     var editingFieldId by remember { mutableStateOf<String?>(null) } // "__NEW__" for adding
     var fieldLabelDraft by remember { mutableStateOf("") }
-    var fieldTypeDraft by remember { mutableStateOf(LedgerFieldType.TEXT) }
+    var fieldTypeDraft by remember { mutableStateOf(LedgerFieldType.NUMBER) }
     var fieldFormulaDraft by remember { mutableStateOf("") }
     var fieldMoneyFmtDraft by remember { mutableStateOf(true) }
-    var fieldSummaryDraft by remember { mutableStateOf(LedgerSummaryMode.NONE) }
+    var fieldSuffixDraft by remember { mutableStateOf("") }
+    var fieldSummaryDraft by remember { mutableStateOf(LedgerSummaryMode.SUM) }
+    var useAdvancedFormula by remember { mutableStateOf(false) }
+
+    var quickFormulaKind by remember { mutableStateOf(LedgerTemplates.QuickFormulaKind.MULTIPLY) }
+    var qfFieldA by remember { mutableStateOf("") }
+    var qfFieldB by remember { mutableStateOf("") }
+    var qfFieldC by remember { mutableStateOf("") }
     var formulaError by remember { mutableStateOf<String?>(null) }
+
+    val numericCandidates = remember(fields, editingFieldId) {
+        fields.filter { it.type.isNumericForFormula && it.id != editingFieldId }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(26.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, SlateOutline),
             modifier = Modifier
                 .fillMaxWidth(0.95f)
                 .widthIn(max = 580.dp)
-                .heightIn(max = 760.dp)
+                .heightIn(max = 780.dp)
                 .testTag("ledger_columns_editor_dialog")
         ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("কলাম, ফর্মুলা ও বই সেটিংস", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TealDark)
-                        Text("বিদ্যমান কলামের নাম/ফর্মুলা এডিট, লুকানো বা নতুন কলাম যোগ করুন", fontSize = 11.sp, color = SlateMuted)
+                        Text("কলাম, হিসাব ও বই সেটিংস", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = TealDark)
+                        Text("নিজের মতো কলাম যোগ, নাম/ফর্মুলা বদল বা খাত সাজান", fontSize = 12.sp, color = SlateMuted)
                     }
                     IconButton(onClick = onDismiss, modifier = Modifier.minimumInteractiveComponentSize()) {
                         Icon(Icons.Rounded.Close, contentDescription = "বন্ধ করুন")
@@ -285,21 +377,26 @@ fun LedgerColumnsEditorDialog(
 
                 Column(
                     modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
                         label = { Text("বইয়ের নাম") },
                         singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ledgerTonalFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
+
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = openingText,
                             onValueChange = { openingText = it },
-                            label = { Text("প্রারম্ভিক জের") },
+                            label = { Text("প্রারম্ভিক জের ($unitLabel)") },
                             singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ledgerTonalFieldColors(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.weight(1.3f)
                         )
@@ -308,8 +405,20 @@ fun LedgerColumnsEditorDialog(
                             onValueChange = { unitLabel = it.take(8) },
                             label = { Text("একক") },
                             singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ledgerTonalFieldColors(),
                             modifier = Modifier.weight(0.7f)
                         )
+                    }
+
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        LEDGER_UNIT_PRESETS.forEach { preset ->
+                            FilterChip(
+                                selected = unitLabel == preset,
+                                onClick = { unitLabel = preset },
+                                label = { Text(preset, fontSize = 11.5.sp) }
+                            )
+                        }
                     }
 
                     LedgerSelectDropdown(
@@ -321,29 +430,41 @@ fun LedgerColumnsEditorDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    HorizontalDivider()
+                    HorizontalDivider(color = SlateOutline.copy(alpha = 0.5f))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("কলামসমূহ (${LedgerEngine.toBnDigits(fields.size.toString())})", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = TealDark)
-                        OutlinedButton(
+                        Text(
+                            "কলামসমূহ (${LedgerEngine.toBnDigits(fields.size.toString())})",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = TealDark
+                        )
+                        Button(
                             onClick = {
                                 editingFieldId = "__NEW__"
                                 fieldLabelDraft = ""
                                 fieldTypeDraft = LedgerFieldType.NUMBER
                                 fieldFormulaDraft = ""
                                 fieldMoneyFmtDraft = true
+                                fieldSuffixDraft = ""
                                 fieldSummaryDraft = LedgerSummaryMode.SUM
+                                useAdvancedFormula = false
+                                quickFormulaKind = LedgerTemplates.QuickFormulaKind.MULTIPLY
+                                qfFieldA = numericCandidates.getOrNull(0)?.id.orEmpty()
+                                qfFieldB = numericCandidates.getOrNull(1)?.id.orEmpty()
+                                qfFieldC = numericCandidates.getOrNull(2)?.id.orEmpty()
                                 formulaError = null
                             },
-                            modifier = Modifier.heightIn(min = 42.dp).testTag("ledger_add_column_toggle_btn")
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("ledger_add_column_toggle_btn")
                         ) {
-                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.size(4.dp))
-                            Text("নতুন কলাম", fontSize = 11.5.sp)
+                            Text("নতুন কলাম", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
 
@@ -351,14 +472,25 @@ fun LedgerColumnsEditorDialog(
                         val isNew = editingFieldId == "__NEW__"
                         Surface(
                             color = TealSoft,
-                            border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.35f)),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(20.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text(if (isNew) "নতুন কলাম যোগ" else "কলাম সম্পাদনা", fontWeight = FontWeight.Bold, color = TealDark, fontSize = 13.sp)
-                                    IconButton(onClick = { editingFieldId = null }, modifier = Modifier.minimumInteractiveComponentSize()) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        if (isNew) "নতুন কলাম যোগ করুন" else "কলাম সম্পাদনা",
+                                        fontWeight = FontWeight.Bold,
+                                        color = TealDark,
+                                        fontSize = 14.sp
+                                    )
+                                    IconButton(
+                                        onClick = { editingFieldId = null },
+                                        modifier = Modifier.minimumInteractiveComponentSize()
+                                    ) {
                                         Icon(Icons.Rounded.Close, contentDescription = "বন্ধ করুন", modifier = Modifier.size(18.dp))
                                     }
                                 }
@@ -367,6 +499,13 @@ fun LedgerColumnsEditorDialog(
                                     onValueChange = { fieldLabelDraft = it },
                                     label = { Text("কলামের নাম") },
                                     singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                                        focusedBorderColor = TealPrimary,
+                                        unfocusedBorderColor = Color.Transparent
+                                    ),
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 if (isNew) {
@@ -383,39 +522,161 @@ fun LedgerColumnsEditorDialog(
                                                 LedgerFieldType.BOOLEAN -> LedgerSummaryMode.COUNT_TRUE
                                                 else -> LedgerSummaryMode.NONE
                                             }
+                                            if (t == LedgerFieldType.FORMULA && qfFieldA.isBlank()) {
+                                                qfFieldA = numericCandidates.getOrNull(0)?.id.orEmpty()
+                                                qfFieldB = numericCandidates.getOrNull(1)?.id.orEmpty()
+                                                qfFieldC = numericCandidates.getOrNull(2)?.id.orEmpty()
+                                            }
                                         },
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                 }
                                 if (fieldTypeDraft == LedgerFieldType.FORMULA) {
-                                    Text("ফর্মুলা বানাতে নিচের কলাম ও চিহ্নে ট্যাপ করুন:", fontSize = 11.sp, color = TealDark, fontWeight = FontWeight.SemiBold)
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        fields.filter { it.type.isNumericForFormula && it.id != editingFieldId }.forEach { rf ->
-                                            FilterChip(
-                                                selected = false,
-                                                onClick = { fieldFormulaDraft += "{${rf.id}}" },
-                                                label = { Text(rf.label, fontSize = 10.5.sp) }
-                                            )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            if (useAdvancedFormula) "উন্নত ফর্মুলা মোড" else "সহজ হিসাব বানান",
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = TealDark
+                                        )
+                                        TextButton(
+                                            onClick = { useAdvancedFormula = !useAdvancedFormula },
+                                            modifier = Modifier.minimumInteractiveComponentSize()
+                                        ) {
+                                            Text(if (useAdvancedFormula) "সহজ মোড" else "উন্নত মোড", fontSize = 12.sp)
                                         }
                                     }
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        listOf("+", "-", "*", "/", "(", ")", "max(", "min(", "round(").forEach { op ->
-                                            FilterChip(
-                                                selected = false,
-                                                onClick = { fieldFormulaDraft += if (op.endsWith("(")) op else " $op " },
-                                                label = { Text(op, fontWeight = FontWeight.Bold, fontSize = 11.sp) }
+
+                                    if (!useAdvancedFormula && numericCandidates.size >= 2) {
+                                        LedgerSelectDropdown(
+                                            label = "কীভাবে হিসাব হবে",
+                                            options = LedgerTemplates.QuickFormulaKind.entries,
+                                            selectedOption = quickFormulaKind,
+                                            optionLabel = { it.labelBn },
+                                            supportingText = { it.descBn },
+                                            onSelect = { kind ->
+                                                quickFormulaKind = kind
+                                                fieldMoneyFmtDraft = kind != LedgerTemplates.QuickFormulaKind.PERCENT
+                                                fieldSuffixDraft = if (kind == LedgerTemplates.QuickFormulaKind.PERCENT) "%" else ""
+                                                if (qfFieldA.isNotBlank() && qfFieldB.isNotBlank() && (!kind.needsThreeFields || qfFieldC.isNotBlank())) {
+                                                    fieldFormulaDraft = LedgerTemplates.buildQuickFormula(kind, qfFieldA, qfFieldB, qfFieldC)
+                                                    formulaError = null
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            LedgerSelectDropdown(
+                                                label = "কলাম A",
+                                                options = numericCandidates,
+                                                selectedOption = numericCandidates.firstOrNull { it.id == qfFieldA },
+                                                optionLabel = { it.label },
+                                                onSelect = { f ->
+                                                    qfFieldA = f.id
+                                                    if (qfFieldB.isNotBlank() && (!quickFormulaKind.needsThreeFields || qfFieldC.isNotBlank())) {
+                                                        fieldFormulaDraft = LedgerTemplates.buildQuickFormula(quickFormulaKind, qfFieldA, qfFieldB, qfFieldC)
+                                                        formulaError = null
+                                                    }
+                                                },
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            LedgerSelectDropdown(
+                                                label = "কলাম B",
+                                                options = numericCandidates,
+                                                selectedOption = numericCandidates.firstOrNull { it.id == qfFieldB },
+                                                optionLabel = { it.label },
+                                                onSelect = { f ->
+                                                    qfFieldB = f.id
+                                                    if (qfFieldA.isNotBlank() && (!quickFormulaKind.needsThreeFields || qfFieldC.isNotBlank())) {
+                                                        fieldFormulaDraft = LedgerTemplates.buildQuickFormula(quickFormulaKind, qfFieldA, qfFieldB, qfFieldC)
+                                                        formulaError = null
+                                                    }
+                                                },
+                                                modifier = Modifier.weight(1f)
                                             )
                                         }
+                                        if (quickFormulaKind.needsThreeFields) {
+                                            LedgerSelectDropdown(
+                                                label = "কলাম C",
+                                                options = numericCandidates,
+                                                selectedOption = numericCandidates.firstOrNull { it.id == qfFieldC },
+                                                optionLabel = { it.label },
+                                                onSelect = { f ->
+                                                    qfFieldC = f.id
+                                                    if (qfFieldA.isNotBlank() && qfFieldB.isNotBlank()) {
+                                                        fieldFormulaDraft = LedgerTemplates.buildQuickFormula(quickFormulaKind, qfFieldA, qfFieldB, qfFieldC)
+                                                        formulaError = null
+                                                    }
+                                                },
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        }
+                                        if (fieldFormulaDraft.isNotBlank()) {
+                                            Surface(
+                                                color = MaterialTheme.colorScheme.surface,
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text(
+                                                    "তৈরি সূত্র: $fieldFormulaDraft",
+                                                    fontSize = 11.5.sp,
+                                                    color = TealDark,
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        if (!useAdvancedFormula && numericCandidates.size < 2) {
+                                            Text(
+                                                "সহজ হিসাবের জন্য আগে অন্তত ২টি সংখ্যা/টাকার কলাম যোগ করুন।",
+                                                fontSize = 11.5.sp,
+                                                color = SlateMuted
+                                            )
+                                        }
+                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            numericCandidates.forEach { rf ->
+                                                FilterChip(
+                                                    selected = false,
+                                                    onClick = { fieldFormulaDraft += "{${rf.id}}" },
+                                                    label = { Text(rf.label, fontSize = 11.sp) }
+                                                )
+                                            }
+                                        }
+                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            listOf("+", "-", "*", "/", "(", ")", "max(", "min(", "round(").forEach { op ->
+                                                FilterChip(
+                                                    selected = false,
+                                                    onClick = { fieldFormulaDraft += if (op.endsWith("(")) op else " $op " },
+                                                    label = { Text(op, fontWeight = FontWeight.Bold, fontSize = 11.5.sp) }
+                                                )
+                                            }
+                                        }
+                                        OutlinedTextField(
+                                            value = fieldFormulaDraft,
+                                            onValueChange = { fieldFormulaDraft = it; formulaError = null },
+                                            label = { Text("ফর্মুলা এক্সপ্রেশন") },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(14.dp),
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                                                focusedBorderColor = TealPrimary,
+                                                unfocusedBorderColor = Color.Transparent
+                                            ),
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
                                     }
-                                    OutlinedTextField(
-                                        value = fieldFormulaDraft,
-                                        onValueChange = { fieldFormulaDraft = it; formulaError = null },
-                                        label = { Text("ফর্মুলা এক্সপ্রেশন") },
-                                        singleLine = true,
+
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
                                         modifier = Modifier.fillMaxWidth()
-                                    )
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                                        Text("টাকা / একক হিসেবে দেখাবে", fontSize = 12.sp, color = SlateText)
+                                    ) {
+                                        Text("টাকা / একক হিসেবে দেখাবে", fontSize = 12.5.sp, color = SlateText)
                                         Switch(checked = fieldMoneyFmtDraft, onCheckedChange = { fieldMoneyFmtDraft = it })
                                     }
                                 }
@@ -427,18 +688,28 @@ fun LedgerColumnsEditorDialog(
                                     onSelect = { fieldSummaryDraft = it },
                                     modifier = Modifier.fillMaxWidth()
                                 )
-                                formulaError?.let { Text(it, color = RoseDanger, fontSize = 11.sp) }
+                                formulaError?.let { Text(it, color = RoseDanger, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
                                 Button(
                                     onClick = {
                                         val lbl = fieldLabelDraft.trim()
                                         if (lbl.isBlank()) return@Button
                                         val validIds = fields.map { it.id }.filter { it != editingFieldId }.toSet()
                                         if (fieldTypeDraft == LedgerFieldType.FORMULA) {
-                                            val err = LedgerEngine.validateFormula(fieldFormulaDraft, validIds)
+                                            val candidateExpr = if (!useAdvancedFormula && fieldFormulaDraft.isBlank() && qfFieldA.isNotBlank() && qfFieldB.isNotBlank()) {
+                                                LedgerTemplates.buildQuickFormula(quickFormulaKind, qfFieldA, qfFieldB, qfFieldC)
+                                            } else {
+                                                fieldFormulaDraft
+                                            }
+                                            if (candidateExpr.isBlank()) {
+                                                formulaError = "অনুগ্রহ করে ফর্মুলা নির্বাচন করুন"
+                                                return@Button
+                                            }
+                                            val err = LedgerEngine.validateFormula(candidateExpr, validIds)
                                             if (err != null) {
                                                 formulaError = err
                                                 return@Button
                                             }
+                                            fieldFormulaDraft = candidateExpr
                                         }
                                         fields = if (isNew) {
                                             val fId = "c_${System.currentTimeMillis().toString(36).takeLast(5)}_${fields.size}"
@@ -448,7 +719,8 @@ fun LedgerColumnsEditorDialog(
                                                 type = fieldTypeDraft,
                                                 formulaExpr = if (fieldTypeDraft == LedgerFieldType.FORMULA) fieldFormulaDraft.trim() else "",
                                                 summaryMode = fieldSummaryDraft,
-                                                isMoneyFormatted = fieldTypeDraft.isMoneyLike || (fieldTypeDraft == LedgerFieldType.FORMULA && fieldMoneyFmtDraft)
+                                                isMoneyFormatted = fieldTypeDraft.isMoneyLike || (fieldTypeDraft == LedgerFieldType.FORMULA && fieldMoneyFmtDraft),
+                                                suffix = if (fieldTypeDraft == LedgerFieldType.FORMULA) fieldSuffixDraft else ""
                                             )
                                         } else {
                                             fields.map {
@@ -457,15 +729,17 @@ fun LedgerColumnsEditorDialog(
                                                         label = lbl,
                                                         formulaExpr = if (it.type == LedgerFieldType.FORMULA) fieldFormulaDraft.trim() else it.formulaExpr,
                                                         summaryMode = fieldSummaryDraft,
-                                                        isMoneyFormatted = if (it.type == LedgerFieldType.FORMULA) fieldMoneyFmtDraft else it.isMoneyFormatted
+                                                        isMoneyFormatted = if (it.type == LedgerFieldType.FORMULA) fieldMoneyFmtDraft else it.isMoneyFormatted,
+                                                        suffix = if (it.type == LedgerFieldType.FORMULA) fieldSuffixDraft else it.suffix
                                                     )
                                                 } else it
                                             }
                                         }
                                         editingFieldId = null
                                     },
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
-                                ) { Text(if (isNew) "কলাম যুক্ত করুন" else "পরিবর্তন সেভ করুন") }
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                ) { Text(if (isNew) "কলাম যুক্ত করুন" else "পরিবর্তন সেভ করুন", fontWeight = FontWeight.SemiBold) }
                             }
                         }
                     }
@@ -473,28 +747,28 @@ fun LedgerColumnsEditorDialog(
                     fields.forEachIndexed { idx, field ->
                         Surface(
                             color = SlateBg,
-                            border = BorderStroke(1.dp, SlateOutline),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
-                                modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
                                         field.label,
                                         fontWeight = FontWeight.SemiBold,
-                                        fontSize = 12.5.sp,
+                                        fontSize = 13.5.sp,
                                         color = if (field.hidden) SlateMuted else SlateText
                                     )
                                     Text(
                                         buildString {
                                             append(field.type.labelBn)
-                                            if (field.type == LedgerFieldType.FORMULA) append(" · ${field.formulaExpr}")
+                                            if (field.type == LedgerFieldType.FORMULA) append(" · স্বয়ংক্রিয়")
+                                            if (field.summaryMode != LedgerSummaryMode.NONE) append(" · ${field.summaryMode.labelBn}")
                                             if (field.hidden) append(" · লুকানো")
                                         },
-                                        fontSize = 10.sp,
+                                        fontSize = 11.5.sp,
                                         color = SlateMuted,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -507,11 +781,13 @@ fun LedgerColumnsEditorDialog(
                                         fieldTypeDraft = field.type
                                         fieldFormulaDraft = field.formulaExpr
                                         fieldMoneyFmtDraft = field.isMoneyFormatted
+                                        fieldSuffixDraft = field.suffix
                                         fieldSummaryDraft = field.summaryMode
+                                        useAdvancedFormula = field.type == LedgerFieldType.FORMULA
                                         formulaError = null
                                     },
                                     modifier = Modifier.minimumInteractiveComponentSize()
-                                ) { Icon(Icons.Rounded.Edit, contentDescription = "এডিট", modifier = Modifier.size(17.dp)) }
+                                ) { Icon(Icons.Rounded.Edit, contentDescription = "এডিট", modifier = Modifier.size(18.dp), tint = TealPrimary) }
                                 IconButton(
                                     onClick = {
                                         if (idx > 0) {
@@ -522,7 +798,7 @@ fun LedgerColumnsEditorDialog(
                                     },
                                     enabled = idx > 0,
                                     modifier = Modifier.minimumInteractiveComponentSize()
-                                ) { Icon(Icons.Rounded.ArrowUpward, contentDescription = "উপরে নিন", modifier = Modifier.size(17.dp)) }
+                                ) { Icon(Icons.Rounded.ArrowUpward, contentDescription = "উপরে নিন", modifier = Modifier.size(18.dp)) }
                                 IconButton(
                                     onClick = {
                                         if (idx < fields.lastIndex) {
@@ -533,7 +809,7 @@ fun LedgerColumnsEditorDialog(
                                     },
                                     enabled = idx < fields.lastIndex,
                                     modifier = Modifier.minimumInteractiveComponentSize()
-                                ) { Icon(Icons.Rounded.ArrowDownward, contentDescription = "নিচে নিন", modifier = Modifier.size(17.dp)) }
+                                ) { Icon(Icons.Rounded.ArrowDownward, contentDescription = "নিচে নিন", modifier = Modifier.size(18.dp)) }
                                 IconButton(
                                     onClick = {
                                         fields = fields.map { if (it.id == field.id) it.copy(hidden = !it.hidden) else it }
@@ -543,33 +819,51 @@ fun LedgerColumnsEditorDialog(
                                     Icon(
                                         if (field.hidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                                         contentDescription = if (field.hidden) "দেখান" else "লুকান",
-                                        modifier = Modifier.size(17.dp)
+                                        modifier = Modifier.size(18.dp)
                                     )
+                                }
+                                if (fields.size > 1) {
+                                    IconButton(
+                                        onClick = {
+                                            fields = fields.filterNot { it.id == field.id }
+                                            if (editingFieldId == field.id) editingFieldId = null
+                                        },
+                                        modifier = Modifier.minimumInteractiveComponentSize()
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.DeleteOutline,
+                                            contentDescription = "কলাম মুছুন",
+                                            tint = RoseDanger,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
 
-                    HorizontalDivider()
-                    Text("খাতসমূহ (Categories)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = TealDark)
+                    HorizontalDivider(color = SlateOutline.copy(alpha = 0.5f))
+                    Text("খাতসমূহ (Categories)", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TealDark)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         categories.forEach { cat ->
                             FilterChip(
                                 selected = true,
                                 onClick = { categories = categories.filterNot { it == cat } },
-                                label = { Text("$cat ×", fontSize = 11.sp) }
+                                label = { Text("$cat ×", fontSize = 11.5.sp) }
                             )
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(
                             value = newCategory,
                             onValueChange = { newCategory = it },
                             placeholder = { Text("নতুন খাত যোগ করুন") },
                             singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ledgerTonalFieldColors(),
                             modifier = Modifier.weight(1f)
                         )
-                        OutlinedButton(
+                        Button(
                             onClick = {
                                 val clean = newCategory.trim()
                                 if (clean.isNotBlank() && clean !in categories) {
@@ -577,29 +871,34 @@ fun LedgerColumnsEditorDialog(
                                     newCategory = ""
                                 }
                             },
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) { Text("যোগ") }
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("বাতিল") }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    ) { Text("বাতিল") }
                     Button(
                         onClick = {
-                            onSaveBook(
-                                book.copy(
-                                    title = title.trim().ifBlank { book.title },
-                                    unitLabel = unitLabel.trim().ifBlank { "৳" },
-                                    openingBalanceMinor = LedgerEngine.parseMoneyMinor(openingText),
-                                    balanceMode = balanceMode,
-                                    fields = fields,
-                                    categories = categories,
-                                    updatedAtMs = System.currentTimeMillis()
-                                )
+                            val updated = book.copy(
+                                title = title.trim().ifBlank { book.title },
+                                unitLabel = unitLabel.trim().ifBlank { "৳" },
+                                openingBalanceMinor = LedgerEngine.parseMoneyMinor(openingText),
+                                balanceMode = balanceMode,
+                                fields = fields,
+                                categories = categories,
+                                updatedAtMs = System.currentTimeMillis()
                             )
+                            onSaveBook(LedgerTemplates.syncAutoFieldRefs(updated))
                         },
-                        modifier = Modifier.weight(1.3f).heightIn(min = 48.dp).testTag("ledger_save_columns_btn")
-                    ) { Text("সেভ করুন") }
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.weight(1.35f).heightIn(min = 48.dp).testTag("ledger_save_columns_btn")
+                    ) { Text("সেভ করুন", fontWeight = FontWeight.SemiBold) }
                 }
             }
         }
@@ -607,7 +906,7 @@ fun LedgerColumnsEditorDialog(
 }
 
 /**
- * কর্মচারী ও কর্মকর্তা ব্যবস্থাপনা ডায়ালগ (দপ্তরি, আয়া, নৈশপ্রহরী, হিসাব সহকারী, সভাপতি, ঠিকাদার ইত্যাদি)।
+ * কর্মচারী ও কর্মকর্তা ব্যবস্থাপনা ডায়ালগ।
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -632,20 +931,23 @@ fun LedgerStaffDirectoryDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(26.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, SlateOutline),
             modifier = Modifier
                 .fillMaxWidth(0.95f)
                 .widthIn(max = 560.dp)
-                .heightIn(max = 740.dp)
+                .heightIn(max = 760.dp)
                 .testTag("ledger_staff_directory_dialog")
         ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("কর্মচারী ও কর্মকর্তা তালিকা", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TealDark)
-                        Text("বেতন/ভাতা, বিল ও রসিদে সহজে লিংক ও কল/SMS করতে পারবেন", fontSize = 11.sp, color = SlateMuted)
+                        Text("কর্মচারী ও কর্মকর্তা তালিকা", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = TealDark)
+                        Text("বেতন/ভাতা, বিল ও রসিদে সহজে লিংক ও কল/SMS করতে পারবেন", fontSize = 12.sp, color = SlateMuted)
                     }
                     IconButton(onClick = onDismiss, modifier = Modifier.minimumInteractiveComponentSize()) {
                         Icon(Icons.Rounded.Close, contentDescription = "বন্ধ করুন")
@@ -654,21 +956,20 @@ fun LedgerStaffDirectoryDialog(
 
                 Column(
                     modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Surface(
                         color = TealSoft,
-                        border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.35f)),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(20.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Icon(Icons.Rounded.PersonAdd, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(18.dp))
                                 Text(
                                     if (editingId == null) "নতুন কর্মচারী / কর্মকর্তা যোগ করুন" else "তথ্য সম্পাদনা",
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
+                                    fontSize = 13.5.sp,
                                     color = TealDark
                                 )
                             }
@@ -677,6 +978,13 @@ fun LedgerStaffDirectoryDialog(
                                 onValueChange = { name = it },
                                 label = { Text("পূর্ণ নাম *") },
                                 singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                                    focusedBorderColor = TealPrimary,
+                                    unfocusedBorderColor = Color.Transparent
+                                ),
                                 modifier = Modifier.fillMaxWidth().testTag("ledger_staff_name_input")
                             )
                             LedgerEditableDropdown(
@@ -693,6 +1001,13 @@ fun LedgerStaffDirectoryDialog(
                                     onValueChange = { mobile = it },
                                     label = { Text("মোবাইল") },
                                     singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                                        focusedBorderColor = TealPrimary,
+                                        unfocusedBorderColor = Color.Transparent
+                                    ),
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                                     modifier = Modifier.weight(1f)
                                 )
@@ -701,6 +1016,13 @@ fun LedgerStaffDirectoryDialog(
                                     onValueChange = { note = it },
                                     label = { Text("মন্তব্য / বিভাগ") },
                                     singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                                        focusedBorderColor = TealPrimary,
+                                        unfocusedBorderColor = Color.Transparent
+                                    ),
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -710,7 +1032,8 @@ fun LedgerStaffDirectoryDialog(
                                         onClick = {
                                             editingId = null; name = ""; designation = "অফিস সহায়ক"; mobile = ""; note = ""
                                         },
-                                        modifier = Modifier.weight(1f).heightIn(min = 46.dp)
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                                     ) { Text("বাতিল") }
                                 }
                                 Button(
@@ -740,8 +1063,9 @@ fun LedgerStaffDirectoryDialog(
                                         editingId = null; name = ""; designation = "অফিস সহায়ক"; mobile = ""; note = ""
                                     },
                                     enabled = name.isNotBlank(),
-                                    modifier = Modifier.weight(1.3f).heightIn(min = 46.dp).testTag("ledger_save_staff_btn")
-                                ) { Text(if (editingId == null) "তালিকায় যোগ করুন" else "আপডেট করুন") }
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.weight(1.3f).heightIn(min = 48.dp).testTag("ledger_save_staff_btn")
+                                ) { Text(if (editingId == null) "তালিকায় যোগ করুন" else "আপডেট করুন", fontWeight = FontWeight.SemiBold) }
                             }
                         }
                     }
@@ -749,32 +1073,42 @@ fun LedgerStaffDirectoryDialog(
                     Text(
                         "সংরক্ষিত কর্মচারী ও কর্মকর্তা (${LedgerEngine.toBnDigits(staffMembers.size.toString())})",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.5.sp,
+                        fontSize = 13.5.sp,
                         color = SlateText
                     )
                     if (staffMembers.isEmpty()) {
-                        Text("এখনো কোনো কর্মচারী বা কর্মকর্তা যোগ করা হয়নি", fontSize = 12.sp, color = SlateMuted)
+                        Text("এখনো কোনো কর্মচারী বা কর্মকর্তা যোগ করা হয়নি", fontSize = 12.5.sp, color = SlateMuted)
                     } else {
                         staffMembers.forEach { member ->
                             Surface(
                                 color = SlateBg,
-                                border = BorderStroke(1.dp, SlateOutline),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(18.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
+                                    Surface(color = TealSoft, shape = CircleShape, modifier = Modifier.size(40.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                                            Text(
+                                                member.name.take(1),
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 15.sp,
+                                                color = TealDark
+                                            )
+                                        }
+                                    }
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(member.name, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = SlateText)
+                                        Text(member.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = SlateText)
                                         Text(
                                             listOfNotNull(
                                                 member.designation.takeIf { it.isNotBlank() },
                                                 member.mobile.takeIf { it.isNotBlank() }?.let { LedgerEngine.toBnDigits(it) },
                                                 member.note.takeIf { it.isNotBlank() }
                                             ).joinToString(" · "),
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             color = SlateMuted,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis

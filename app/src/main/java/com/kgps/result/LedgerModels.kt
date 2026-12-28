@@ -75,71 +75,80 @@ enum class LedgerTemplateKind(
     val shortTitleBn: String,
     val subtitleBn: String,
     val badgeBn: String,
-    val accentKey: String
+    val accentKey: String,
+    val isSchoolPreset: Boolean = true
 ) {
+    CUSTOM_BLANK(
+        id = "custom_blank",
+        titleBn = "সার্বজনীন হিসাব-বই",
+        shortTitleBn = "সার্বজনীন",
+        subtitleBn = "যেকোনো হিসাব — পরিমাণ × দর = মোট, নিজের মতো কলাম যোগ/বদল করুন",
+        badgeBn = "সব হিসাব",
+        accentKey = "teal",
+        isSchoolPreset = false
+    ),
     SLIP_CASHBOOK(
         id = "slip_cashbook",
-        titleBn = "স্লিপ / সাধারণ ক্যাশবুক",
+        titleBn = "আয়-ব্যয় ও ক্যাশবুক",
         shortTitleBn = "ক্যাশবুক",
-        subtitleBn = "প্রারম্ভিক জের, প্রাপ্তি, ভাউচার, প্রদান ও চলমান জের (বাংলাদেশ প্রাথমিক স্কুল ছক)",
-        badgeBn = "সবচেয়ে জনপ্রিয়",
-        accentKey = "teal"
+        subtitleBn = "স্লিপ অনুদান বা সাধারণ জমা (+), খরচ (−) ও চলমান জের",
+        badgeBn = "জনপ্রিয়",
+        accentKey = "emerald",
+        isSchoolPreset = false
     ),
     STUDENT_FEE(
         id = "student_fee",
-        titleBn = "শিক্ষার্থী ফি / চাঁদা আদায়",
+        titleBn = "শিক্ষার্থী ফি ও চাঁদা",
         shortTitleBn = "ফি আদায়",
-        subtitleBn = "শিক্ষার্থী তালিকা থেকে নাম-রোল এনে কিস্তি, ছাড়, জমা, বাকি ও মানি রসিদ",
-        badgeBn = "শিক্ষার্থী লিংক",
-        accentKey = "indigo"
+        subtitleBn = "শিক্ষার্থী তালিকা থেকে নাম-রোল, নির্ধারিত ফি, ছাড়, জমা ও বাকি",
+        badgeBn = "স্কুল",
+        accentKey = "indigo",
+        isSchoolPreset = true
     ),
     BUDGET_ACTUAL(
         id = "budget_actual",
-        titleBn = "বাজেট বনাম প্রকৃত খরচ",
+        titleBn = "বাজেট বনাম খরচ",
         shortTitleBn = "বাজেট",
-        subtitleBn = "বার্ষিক ক্রীড়া, বই উৎসব বা প্রকল্পের বরাদ্দ বনাম ব্যয়, পার্থক্য ও সতর্কতা %",
-        badgeBn = "পরিকল্পনা",
-        accentKey = "amber"
+        subtitleBn = "ক্রীড়া, বই উৎসব বা প্রকল্পের বরাদ্দ বনাম ব্যয় ও উদ্বৃত্ত",
+        badgeBn = "স্কুল",
+        accentKey = "amber",
+        isSchoolPreset = true
     ),
     INVENTORY_STOCK(
         id = "inventory_stock",
-        titleBn = "বই ও স্টক/বিতরণ রেজিস্টার",
+        titleBn = "বই ও স্টক রেজিস্টার",
         shortTitleBn = "স্টক",
-        subtitleBn = "বই, খাতা, ড্রেস বা টিফিন গ্রহণ (+), বিতরণ (−), চলমান স্টক ও সতর্কতা সীমা",
-        badgeBn = "মজুদ",
-        accentKey = "emerald"
+        subtitleBn = "বই, খাতা, ড্রেস বা টিফিন গ্রহণ (+), বিতরণ (−) ও চলমান মজুদ",
+        badgeBn = "স্কুল",
+        accentKey = "sky",
+        isSchoolPreset = true
     ),
     HONORARIUM_BILL(
         id = "honorarium_bill",
-        titleBn = "সম্মানী / ভাতা / বিল শিট",
+        titleBn = "সম্মানী ও বিল শিট",
         shortTitleBn = "বিল/ভাতা",
-        subtitleBn = "শিক্ষক লিংকসহ পরীক্ষার ডিউটি, খাতা দেখা বা কাজের দিন/সংখ্যা × হার − কর্তন",
-        badgeBn = "শিক্ষক লিংক",
-        accentKey = "sky"
+        subtitleBn = "শিক্ষক/কর্মচারী ডিউটি, দিন × হার − কর্তন = নিট প্রাপ্য",
+        badgeBn = "স্কুল",
+        accentKey = "teal",
+        isSchoolPreset = true
     ),
     SHARED_BILL(
         id = "shared_bill",
-        titleBn = "মাসিক যৌথ বিল ও বণ্টন",
+        titleBn = "যৌথ বিল ও মাসিক চাঁদা",
         shortTitleBn = "যৌথ বিল",
-        subtitleBn = "একজন (যেমন হেড ম্যাডাম) বিল পে করলে সবার মাঝে ভাগ (কম/বেশি সহ), আগের ব্যালান্স, পরিশোধ ও To Madam হিসাব",
-        badgeBn = "নতুন ছক",
-        accentKey = "indigo"
+        subtitleBn = "একই ছকে সবার আগের জের, জমা, ভাগ/চাঁদা ও নতুন বাকি হিসাব",
+        badgeBn = "স্কুল",
+        accentKey = "indigo",
+        isSchoolPreset = true
     ),
     ITEMIZED_TOTAL(
         id = "itemized_total",
-        titleBn = "একাধিক আইটেম ও মোট হিসাব",
+        titleBn = "ফর্দ / বাজারের তালিকা",
         shortTitleBn = "ফর্দ ও মোট",
-        subtitleBn = "একই বিলে একাধিক ভ্যালু/আইটেম লিখে নিচে স্বয়ংক্রিয় মোট নামানোর হিসাব",
-        badgeBn = "ফর্দ/মোট",
-        accentKey = "emerald"
-    ),
-    CUSTOM_BLANK(
-        id = "custom_blank",
-        titleBn = "কাস্টম হিসাব-বই (খালি)",
-        shortTitleBn = "কাস্টম",
-        subtitleBn = "শূন্য থেকে নিজের প্রয়োজনমতো কলাম, একক ও ফর্মুলা বানান",
-        badgeBn = "স্বাধীন",
-        accentKey = "slate"
+        subtitleBn = "একই এন্ট্রিতে একাধিক আইটেম লিখে স্বয়ংক্রিয় মোট হিসাব",
+        badgeBn = "তালিকা",
+        accentKey = "slate",
+        isSchoolPreset = false
     );
 
     companion object {
@@ -452,6 +461,9 @@ data class LedgerBook(
 ) {
     val visibleFields: List<LedgerFieldDef>
         get() = fields.filter { !it.hidden }
+
+    val isLegacySharedBillMode: Boolean
+        get() = templateKind == LedgerTemplateKind.SHARED_BILL && fields.isEmpty() && sharedBillMonths.isNotEmpty()
 
     fun toJsonObject(): JSONObject = JSONObject().apply {
         put("id", id)

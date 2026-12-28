@@ -99,7 +99,7 @@ fun OfficeHubScreen(
             ),
             HubGridModuleItem(
                 title = "হিসাব খাতা",
-                subtitle = "স্লিপ ক্যাশবুক, ফি, বাজেট ও স্টক",
+                subtitle = "যেকোনো হিসাব, ক্যাশবুক, ফি ও স্টক",
                 badgeText = "হিসাব",
                 icon = Icons.Rounded.AccountBalanceWallet,
                 accent = AmberNotice,
