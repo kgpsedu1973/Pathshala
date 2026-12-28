@@ -20,7 +20,10 @@ enum class LedgerFieldType(
     INCOME("income", "জমা / আয় (+)", "ব্যালেন্সে যোগ হবে"),
     EXPENSE("expense", "খরচ / ব্যয় (−)", "ব্যালেন্স থেকে বিয়োগ হবে"),
     CATEGORY("category", "খাত (ড্রপডাউন)", "বইয়ের খাত তালিকা থেকে নির্বাচন"),
+    DROPDOWN("dropdown", "তালিকা (কাস্টম অপশন)", "নিজের অপশন তালিকা থেকে নির্বাচন"),
     BOOLEAN("boolean", "হ্যাঁ / না", "পরিশোধিত / সম্পন্ন টগল"),
+    PHONE("phone", "মোবাইল নম্বর", "১-ট্যাপে কল বা SMS করা যাবে"),
+    NOTES("notes", "বড় নোট / মন্তব্য", "একাধিক লাইনের বিস্তারিত বিবরণ"),
     STUDENT("student", "শিক্ষার্থী লিংক", "অ্যাপের শিক্ষার্থী তালিকা থেকে নির্বাচন"),
     TEACHER("teacher", "শিক্ষক লিংক", "বিদ্যালয়ের শিক্ষক তালিকা বা কাস্টম নাম"),
     STAFF("staff", "কর্মচারী / কর্মকর্তা", "দপ্তরি, আয়া, কর্মকর্তা বা কাস্টম নাম"),
@@ -328,8 +331,22 @@ data class LedgerFieldDef(
     val suffix: String = "",
     val required: Boolean = false,
     val hidden: Boolean = false,
-    val showInCard: Boolean = true
+    val showInCard: Boolean = true,
+    val selectOptions: List<String> = emptyList(),
+    val decimalPlaces: Int = -1,
+    val showThousandsSeparator: Boolean = true,
+    val prefix: String = "",
+    val textAlign: String = "",
+    val colorTone: String = "",
+    val isBold: Boolean = false,
+    val highlightNegativeRed: Boolean = false,
+    val widthHintDp: Int = 0
 ) {
+    val hasCustomFormatting: Boolean
+        get() = decimalPlaces in 0..2 || !showThousandsSeparator || prefix.isNotBlank() ||
+            suffix.isNotBlank() || textAlign.isNotBlank() || colorTone.isNotBlank() ||
+            isBold || highlightNegativeRed || widthHintDp > 0 || selectOptions.isNotEmpty()
+
     fun toJsonObject(): JSONObject = JSONObject().apply {
         put("id", id)
         put("label", label)
@@ -341,21 +358,48 @@ data class LedgerFieldDef(
         put("required", required)
         put("hidden", hidden)
         put("showInCard", showInCard)
+        if (selectOptions.isNotEmpty()) put("selectOptions", JSONArray(selectOptions))
+        put("decimalPlaces", decimalPlaces)
+        put("showThousandsSeparator", showThousandsSeparator)
+        if (prefix.isNotEmpty()) put("prefix", prefix)
+        if (textAlign.isNotEmpty()) put("textAlign", textAlign)
+        if (colorTone.isNotEmpty()) put("colorTone", colorTone)
+        put("isBold", isBold)
+        put("highlightNegativeRed", highlightNegativeRed)
+        put("widthHintDp", widthHintDp)
     }
 
     companion object {
-        fun fromJsonObject(obj: JSONObject): LedgerFieldDef = LedgerFieldDef(
-            id = obj.optString("id").ifBlank { "f_${UUID.randomUUID().toString().take(6)}" },
-            label = obj.optString("label").ifBlank { "কলাম" },
-            type = LedgerFieldType.fromId(obj.optString("type")),
-            formulaExpr = obj.optString("formulaExpr"),
-            summaryMode = LedgerSummaryMode.fromId(obj.optString("summaryMode")),
-            isMoneyFormatted = obj.optBoolean("isMoneyFormatted", false),
-            suffix = obj.optString("suffix"),
-            required = obj.optBoolean("required", false),
-            hidden = obj.optBoolean("hidden", false),
-            showInCard = obj.optBoolean("showInCard", true)
-        )
+        fun fromJsonObject(obj: JSONObject): LedgerFieldDef {
+            val opts = mutableListOf<String>()
+            obj.optJSONArray("selectOptions")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val s = arr.optString(i).trim()
+                    if (s.isNotBlank() && s !in opts) opts.add(s)
+                }
+            }
+            return LedgerFieldDef(
+                id = obj.optString("id").ifBlank { "f_${UUID.randomUUID().toString().take(6)}" },
+                label = obj.optString("label").ifBlank { "কলাম" },
+                type = LedgerFieldType.fromId(obj.optString("type")),
+                formulaExpr = obj.optString("formulaExpr"),
+                summaryMode = LedgerSummaryMode.fromId(obj.optString("summaryMode")),
+                isMoneyFormatted = obj.optBoolean("isMoneyFormatted", false),
+                suffix = obj.optString("suffix"),
+                required = obj.optBoolean("required", false),
+                hidden = obj.optBoolean("hidden", false),
+                showInCard = obj.optBoolean("showInCard", true),
+                selectOptions = opts,
+                decimalPlaces = obj.optInt("decimalPlaces", -1).coerceIn(-1, 2),
+                showThousandsSeparator = obj.optBoolean("showThousandsSeparator", true),
+                prefix = obj.optString("prefix"),
+                textAlign = obj.optString("textAlign"),
+                colorTone = obj.optString("colorTone"),
+                isBold = obj.optBoolean("isBold", false),
+                highlightNegativeRed = obj.optBoolean("highlightNegativeRed", false),
+                widthHintDp = obj.optInt("widthHintDp", 0).let { if (it <= 0) 0 else it.coerceIn(72, 220) }
+            )
+        }
     }
 }
 

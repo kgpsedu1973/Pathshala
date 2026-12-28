@@ -20,11 +20,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -93,7 +96,8 @@ private fun ledgerTonalFieldColors() = OutlinedTextFieldDefaults.colors(
 fun LedgerTemplatePickerDialog(
     defaultYear: String,
     onCreate: (LedgerBook) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onOpenAiBuilder: (() -> Unit)? = null
 ) {
     var selectedKind by remember { mutableStateOf(LedgerTemplateKind.CUSTOM_BLANK) }
     var customTitle by remember { mutableStateOf(LedgerTemplateKind.CUSTOM_BLANK.titleBn) }
@@ -140,6 +144,29 @@ fun LedgerTemplatePickerDialog(
                     modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    if (onOpenAiBuilder != null) {
+                        Surface(
+                            onClick = onOpenAiBuilder,
+                            color = TealSoft,
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier.fillMaxWidth().testTag("ledger_template_picker_ai_btn")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Surface(color = TealPrimary, shape = RoundedCornerShape(13.dp), modifier = Modifier.size(40.dp)) {
+                                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.padding(9.dp))
+                                }
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("AI চ্যাট বা ছবি দিয়ে খাতা বানান", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = TealDark)
+                                    Text("লিখে বলুন বা খাতার ছবি দিন — কলাম ও সূত্র নিজেই তৈরি হবে", fontSize = 11.5.sp, color = SlateMuted)
+                                }
+                            }
+                        }
+                    }
+
                     Text(
                         "যেকোনো হিসাব (সার্বজনীন)",
                         fontSize = 12.5.sp,
@@ -336,6 +363,18 @@ fun LedgerColumnsEditorDialog(
     var fieldSuffixDraft by remember { mutableStateOf("") }
     var fieldSummaryDraft by remember { mutableStateOf(LedgerSummaryMode.SUM) }
     var useAdvancedFormula by remember { mutableStateOf(false) }
+    var showFormattingSection by remember { mutableStateOf(false) }
+    var fieldSelectOptionsDraft by remember { mutableStateOf(emptyList<String>()) }
+    var newSelectOptionText by remember { mutableStateOf("") }
+    var fieldPrefixDraft by remember { mutableStateOf("") }
+    var fieldDecimalDraft by remember { mutableStateOf(-1) }
+    var fieldThousandsDraft by remember { mutableStateOf(true) }
+    var fieldAlignDraft by remember { mutableStateOf("") }
+    var fieldToneDraft by remember { mutableStateOf("") }
+    var fieldBoldDraft by remember { mutableStateOf(false) }
+    var fieldNegRedDraft by remember { mutableStateOf(false) }
+    var fieldWidthHintDraft by remember { mutableStateOf(0) }
+    var fieldShowInCardDraft by remember { mutableStateOf(true) }
 
     var quickFormulaKind by remember { mutableStateOf(LedgerTemplates.QuickFormulaKind.MULTIPLY) }
     var qfFieldA by remember { mutableStateOf("") }
@@ -453,6 +492,18 @@ fun LedgerColumnsEditorDialog(
                                 fieldSuffixDraft = ""
                                 fieldSummaryDraft = LedgerSummaryMode.SUM
                                 useAdvancedFormula = false
+                                showFormattingSection = false
+                                fieldSelectOptionsDraft = emptyList()
+                                newSelectOptionText = ""
+                                fieldPrefixDraft = ""
+                                fieldDecimalDraft = -1
+                                fieldThousandsDraft = true
+                                fieldAlignDraft = ""
+                                fieldToneDraft = ""
+                                fieldBoldDraft = false
+                                fieldNegRedDraft = false
+                                fieldWidthHintDraft = 0
+                                fieldShowInCardDraft = true
                                 quickFormulaKind = LedgerTemplates.QuickFormulaKind.MULTIPLY
                                 qfFieldA = numericCandidates.getOrNull(0)?.id.orEmpty()
                                 qfFieldB = numericCandidates.getOrNull(1)?.id.orEmpty()
@@ -688,6 +739,177 @@ fun LedgerColumnsEditorDialog(
                                     onSelect = { fieldSummaryDraft = it },
                                     modifier = Modifier.fillMaxWidth()
                                 )
+
+                                // কাস্টম তালিকা অপশন (DROPDOWN টাইপের জন্য)
+                                if (fieldTypeDraft == LedgerFieldType.DROPDOWN) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surface,
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text("ড্রপডাউন অপশন তালিকা", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TealDark)
+                                            if (fieldSelectOptionsDraft.isNotEmpty()) {
+                                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                    fieldSelectOptionsDraft.forEach { opt ->
+                                                        FilterChip(
+                                                            selected = true,
+                                                            onClick = { fieldSelectOptionsDraft = fieldSelectOptionsDraft.filterNot { it == opt } },
+                                                            label = { Text("$opt ×", fontSize = 11.sp) }
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                OutlinedTextField(
+                                                    value = newSelectOptionText,
+                                                    onValueChange = { newSelectOptionText = it },
+                                                    placeholder = { Text("যেমন: নগদ / বিকাশ") },
+                                                    singleLine = true,
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    colors = ledgerTonalFieldColors(),
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Button(
+                                                    onClick = {
+                                                        val clean = newSelectOptionText.trim()
+                                                        if (clean.isNotBlank() && clean !in fieldSelectOptionsDraft) {
+                                                            fieldSelectOptionsDraft = fieldSelectOptionsDraft + clean
+                                                            newSelectOptionText = ""
+                                                        }
+                                                    },
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier.heightIn(min = 48.dp)
+                                                ) { Text("যোগ", fontSize = 12.sp) }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // কলাপসিবল ফরম্যাটিং ও প্রদর্শনী সেটিংস
+                                Surface(
+                                    onClick = { showFormattingSection = !showFormattingSection },
+                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("ফরম্যাটিং ও ছক প্রদর্শনী (ঐচ্ছিক)", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = TealDark)
+                                        Icon(
+                                            if (showFormattingSection) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                            contentDescription = null,
+                                            tint = TealDark
+                                        )
+                                    }
+                                }
+
+                                if (showFormattingSection) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surface,
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            if (fieldTypeDraft.isNumericForFormula) {
+                                                val decOpts = listOf(-1 to "স্বয়ংক্রিয়", 0 to "০ দশমিক", 1 to "১ দশমিক", 2 to "২ দশমিক")
+                                                LedgerSelectDropdown(
+                                                    label = "দশমিক ঘর",
+                                                    options = decOpts,
+                                                    selectedOption = decOpts.firstOrNull { it.first == fieldDecimalDraft },
+                                                    optionLabel = { it.second },
+                                                    onSelect = { fieldDecimalDraft = it.first },
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    OutlinedTextField(
+                                                        value = fieldPrefixDraft,
+                                                        onValueChange = { fieldPrefixDraft = it.take(6) },
+                                                        label = { Text("আগের চিহ্ন (৳)") },
+                                                        singleLine = true,
+                                                        shape = RoundedCornerShape(12.dp),
+                                                        colors = ledgerTonalFieldColors(),
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    OutlinedTextField(
+                                                        value = fieldSuffixDraft,
+                                                        onValueChange = { fieldSuffixDraft = it.take(8) },
+                                                        label = { Text("শেষের চিহ্ন (%)") },
+                                                        singleLine = true,
+                                                        shape = RoundedCornerShape(12.dp),
+                                                        colors = ledgerTonalFieldColors(),
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                }
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text("হাজার কমা বিভাজক (১,০০০)", fontSize = 12.sp, color = SlateText)
+                                                    Switch(checked = fieldThousandsDraft, onCheckedChange = { fieldThousandsDraft = it })
+                                                }
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text("ঋণাত্মক মান লাল রঙে দেখাবে", fontSize = 12.sp, color = SlateText)
+                                                    Switch(checked = fieldNegRedDraft, onCheckedChange = { fieldNegRedDraft = it })
+                                                }
+                                            }
+                                            val alignOpts = listOf("" to "স্বয়ংক্রিয়", "start" to "বামে", "center" to "মাঝে", "end" to "ডানে")
+                                            val toneOpts = listOf("" to "স্বয়ংক্রিয়", "green" to "সবুজ", "red" to "লাল", "teal" to "টিল", "amber" to "অ্যাম্বার", "indigo" to "ইন্ডিগো")
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                LedgerSelectDropdown(
+                                                    label = "অ্যালাইনমেন্ট",
+                                                    options = alignOpts,
+                                                    selectedOption = alignOpts.firstOrNull { it.first == fieldAlignDraft },
+                                                    optionLabel = { it.second },
+                                                    onSelect = { fieldAlignDraft = it.first },
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                LedgerSelectDropdown(
+                                                    label = "রঙ",
+                                                    options = toneOpts,
+                                                    selectedOption = toneOpts.firstOrNull { it.first == fieldToneDraft },
+                                                    optionLabel = { it.second },
+                                                    onSelect = { fieldToneDraft = it.first },
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                            val widthOpts = listOf(0 to "স্বয়ংক্রিয়", 86 to "সরু", 132 to "মাঝারি", 184 to "চওড়া")
+                                            LedgerSelectDropdown(
+                                                label = "ছকে কলামের প্রস্থ",
+                                                options = widthOpts,
+                                                selectedOption = widthOpts.firstOrNull { it.first == fieldWidthHintDraft } ?: widthOpts.first(),
+                                                optionLabel = { it.second },
+                                                onSelect = { fieldWidthHintDraft = it.first },
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text("গাঢ় লেখা (Bold)", fontSize = 12.sp, color = SlateText)
+                                                Switch(checked = fieldBoldDraft, onCheckedChange = { fieldBoldDraft = it })
+                                            }
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text("কার্ড ভিউতে দেখাবে", fontSize = 12.sp, color = SlateText)
+                                                Switch(checked = fieldShowInCardDraft, onCheckedChange = { fieldShowInCardDraft = it })
+                                            }
+                                        }
+                                    }
+                                }
+
                                 formulaError?.let { Text(it, color = RoseDanger, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
                                 Button(
                                     onClick = {
@@ -720,7 +942,17 @@ fun LedgerColumnsEditorDialog(
                                                 formulaExpr = if (fieldTypeDraft == LedgerFieldType.FORMULA) fieldFormulaDraft.trim() else "",
                                                 summaryMode = fieldSummaryDraft,
                                                 isMoneyFormatted = fieldTypeDraft.isMoneyLike || (fieldTypeDraft == LedgerFieldType.FORMULA && fieldMoneyFmtDraft),
-                                                suffix = if (fieldTypeDraft == LedgerFieldType.FORMULA) fieldSuffixDraft else ""
+                                                suffix = fieldSuffixDraft.trim(),
+                                                showInCard = fieldShowInCardDraft,
+                                                selectOptions = if (fieldTypeDraft == LedgerFieldType.DROPDOWN) fieldSelectOptionsDraft else emptyList(),
+                                                decimalPlaces = fieldDecimalDraft,
+                                                showThousandsSeparator = fieldThousandsDraft,
+                                                prefix = fieldPrefixDraft.trim(),
+                                                textAlign = fieldAlignDraft,
+                                                colorTone = fieldToneDraft,
+                                                isBold = fieldBoldDraft,
+                                                highlightNegativeRed = fieldNegRedDraft,
+                                                widthHintDp = fieldWidthHintDraft
                                             )
                                         } else {
                                             fields.map {
@@ -730,7 +962,17 @@ fun LedgerColumnsEditorDialog(
                                                         formulaExpr = if (it.type == LedgerFieldType.FORMULA) fieldFormulaDraft.trim() else it.formulaExpr,
                                                         summaryMode = fieldSummaryDraft,
                                                         isMoneyFormatted = if (it.type == LedgerFieldType.FORMULA) fieldMoneyFmtDraft else it.isMoneyFormatted,
-                                                        suffix = if (it.type == LedgerFieldType.FORMULA) fieldSuffixDraft else it.suffix
+                                                        suffix = fieldSuffixDraft.trim(),
+                                                        showInCard = fieldShowInCardDraft,
+                                                        selectOptions = if (it.type == LedgerFieldType.DROPDOWN) fieldSelectOptionsDraft else it.selectOptions,
+                                                        decimalPlaces = fieldDecimalDraft,
+                                                        showThousandsSeparator = fieldThousandsDraft,
+                                                        prefix = fieldPrefixDraft.trim(),
+                                                        textAlign = fieldAlignDraft,
+                                                        colorTone = fieldToneDraft,
+                                                        isBold = fieldBoldDraft,
+                                                        highlightNegativeRed = fieldNegRedDraft,
+                                                        widthHintDp = fieldWidthHintDraft
                                                     )
                                                 } else it
                                             }
@@ -784,6 +1026,18 @@ fun LedgerColumnsEditorDialog(
                                         fieldSuffixDraft = field.suffix
                                         fieldSummaryDraft = field.summaryMode
                                         useAdvancedFormula = field.type == LedgerFieldType.FORMULA
+                                        showFormattingSection = field.hasCustomFormatting
+                                        fieldSelectOptionsDraft = field.selectOptions
+                                        newSelectOptionText = ""
+                                        fieldPrefixDraft = field.prefix
+                                        fieldDecimalDraft = field.decimalPlaces
+                                        fieldThousandsDraft = field.showThousandsSeparator
+                                        fieldAlignDraft = field.textAlign
+                                        fieldToneDraft = field.colorTone
+                                        fieldBoldDraft = field.isBold
+                                        fieldNegRedDraft = field.highlightNegativeRed
+                                        fieldWidthHintDraft = field.widthHintDp
+                                        fieldShowInCardDraft = field.showInCard
                                         formulaError = null
                                     },
                                     modifier = Modifier.minimumInteractiveComponentSize()

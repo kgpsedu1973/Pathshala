@@ -172,23 +172,73 @@ object LedgerEngine {
         return if (neg) "-$body" else body
     }
 
-    fun formatNumberBn(value: Double, isMoney: Boolean = false, unitLabel: String = "৳", suffix: String = ""): String {
+    fun formatNumberBn(
+        value: Double,
+        isMoney: Boolean = false,
+        unitLabel: String = "৳",
+        suffix: String = "",
+        decimalPlaces: Int = -1,
+        showThousandsSeparator: Boolean = true,
+        prefix: String = ""
+    ): String {
         if (!value.isFinite()) return "০"
-        if (isMoney) return formatMoneyBn(doubleToMinor(value), unitLabel)
+        val useCustom = decimalPlaces in 0..2 || !showThousandsSeparator || prefix.isNotBlank()
+        if (isMoney && !useCustom) {
+            return formatMoneyBn(doubleToMinor(value), unitLabel) + suffix
+        }
         val neg = value < 0.0
         val absVal = abs(value)
-        val rounded = (absVal * 100.0).roundToLong()
-        val whole = rounded / 100L
-        val frac = rounded % 100L
-        val wholeStr = formatGrouping(whole.toString())
-        val numEn = when {
-            frac == 0L -> wholeStr
-            frac % 10L == 0L -> "$wholeStr.${frac / 10L}"
-            else -> "$wholeStr.${frac.toString().padStart(2, '0')}"
+        val (wholeStrRaw, fracStr) = when (decimalPlaces) {
+            0 -> {
+                val w = absVal.roundToLong()
+                w.toString() to ""
+            }
+            1 -> {
+                val scaled = (absVal * 10.0).roundToLong()
+                (scaled / 10L).toString() to (scaled % 10L).toString()
+            }
+            2 -> {
+                val scaled = (absVal * 100.0).roundToLong()
+                (scaled / 100L).toString() to (scaled % 100L).toString().padStart(2, '0')
+            }
+            else -> {
+                val rounded = (absVal * 100.0).roundToLong()
+                val w = rounded / 100L
+                val frac = rounded % 100L
+                val f = when {
+                    frac == 0L -> ""
+                    frac % 10L == 0L -> (frac / 10L).toString()
+                    else -> frac.toString().padStart(2, '0')
+                }
+                w.toString() to f
+            }
         }
+        val wholeStr = if (showThousandsSeparator) formatGrouping(wholeStrRaw) else wholeStrRaw
+        val numEn = if (fracStr.isEmpty()) wholeStr else "$wholeStr.$fracStr"
+        val numBn = toBnDigits(numEn)
         val sign = if (neg) "−" else ""
-        return "$sign${toBnDigits(numEn)}$suffix"
+        return when {
+            prefix.isNotBlank() -> "$sign$prefix$numBn$suffix"
+            isMoney && unitLabel == "৳" -> "$sign৳$numBn$suffix"
+            isMoney -> "$sign$numBn $unitLabel$suffix"
+            else -> "$sign$numBn$suffix"
+        }
     }
+
+    fun formatFieldNumberBn(
+        field: LedgerFieldDef,
+        value: Double,
+        unitLabel: String = "৳",
+        forceMoney: Boolean? = null
+    ): String = formatNumberBn(
+        value = value,
+        isMoney = forceMoney ?: (field.isMoneyFormatted || field.type.isMoneyLike),
+        unitLabel = unitLabel,
+        suffix = field.suffix,
+        decimalPlaces = field.decimalPlaces,
+        showThousandsSeparator = field.showThousandsSeparator,
+        prefix = field.prefix
+    )
 
     /**
      * বাংলাদেশি কোটি/লক্ষ/হাজার/শত পদ্ধতিতে বাংলা কথায় টাকা।
@@ -561,21 +611,19 @@ object LedgerEngine {
         return when (field.type) {
             LedgerFieldType.FORMULA -> {
                 val num = row.computedNumbers[field.id] ?: 0.0
-                formatNumberBn(
-                    value = num,
-                    isMoney = field.isMoneyFormatted,
-                    unitLabel = book.unitLabel,
-                    suffix = field.suffix
-                )
+                formatFieldNumberBn(field, num, book.unitLabel, forceMoney = field.isMoneyFormatted)
             }
             LedgerFieldType.MONEY, LedgerFieldType.INCOME, LedgerFieldType.EXPENSE -> {
                 val minor = parseMoneyMinor(raw)
-                if (raw.isBlank() || minor == 0L) "—" else formatMoneyBn(minor, book.unitLabel)
+                if (raw.isBlank() || minor == 0L) "—"
+                else formatFieldNumberBn(field, minorToDouble(minor), book.unitLabel, forceMoney = true)
             }
             LedgerFieldType.NUMBER -> {
-                if (raw.isBlank()) "—" else formatNumberBn(parseNumberDouble(raw), suffix = field.suffix)
+                if (raw.isBlank()) "—"
+                else formatFieldNumberBn(field, parseNumberDouble(raw), book.unitLabel, forceMoney = field.isMoneyFormatted)
             }
             LedgerFieldType.BOOLEAN -> if (raw == "true") "হ্যাঁ" else "না"
+            LedgerFieldType.PHONE -> if (raw.isBlank()) "—" else toBnDigits(raw.trim())
             LedgerFieldType.STUDENT -> {
                 val st = studentsById[raw]
                 if (st != null) {

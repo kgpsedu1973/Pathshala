@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
@@ -341,6 +342,7 @@ private fun LedgerHubScreen(
     var searchQuery by remember { mutableStateOf("") }
     var filterMode by remember { mutableStateOf(0) } // 0=চালু, 1=সব, 2=আর্কাইভ
     var showTemplatePicker by remember { mutableStateOf(false) }
+    var showAiBuilder by remember { mutableStateOf(false) }
 
     val exportAllLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -461,23 +463,46 @@ private fun LedgerHubScreen(
 
                 // দ্রুত টুলস সারি (borderless tonal buttons)
                 item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Surface(
+                            onClick = { showAiBuilder = true },
+                            color = TealPrimary.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.weight(1.25f).heightIn(min = 48.dp).testTag("ledger_open_ai_builder_btn")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.size(5.dp))
+                                Text(
+                                    "AI বানান",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TealDark,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                         Surface(
                             onClick = onOpenStaffDirectory,
                             color = MaterialTheme.colorScheme.surface,
                             shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.weight(1.3f).heightIn(min = 48.dp).testTag("ledger_open_staff_dir_btn")
+                            modifier = Modifier.weight(1.2f).heightIn(min = 48.dp).testTag("ledger_open_staff_dir_btn")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.Center
                             ) {
-                                Icon(Icons.Rounded.Badge, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.size(6.dp))
+                                Icon(Icons.Rounded.Badge, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.size(5.dp))
                                 Text(
                                     "কর্মচারী (${LedgerEngine.toBnDigits(staffCount.toString())})",
-                                    fontSize = 12.5.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = SlateText,
                                     maxLines = 1,
@@ -590,14 +615,25 @@ private fun LedgerHubScreen(
                                     lineHeight = 19.sp
                                 )
                                 Spacer(Modifier.height(4.dp))
-                                Button(
-                                    onClick = { showTemplatePicker = true },
-                                    shape = RoundedCornerShape(16.dp),
-                                    modifier = Modifier.heightIn(min = 48.dp)
-                                ) {
-                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.size(6.dp))
-                                    Text("প্রথম হিসাব-বই তৈরি করুন", fontWeight = FontWeight.SemiBold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = { showAiBuilder = true },
+                                        shape = RoundedCornerShape(16.dp),
+                                        modifier = Modifier.heightIn(min = 48.dp).testTag("ledger_empty_ai_builder_btn")
+                                    ) {
+                                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.size(6.dp))
+                                        Text("AI দিয়ে বানান", fontWeight = FontWeight.SemiBold)
+                                    }
+                                    OutlinedButton(
+                                        onClick = { showTemplatePicker = true },
+                                        shape = RoundedCornerShape(16.dp),
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.size(4.dp))
+                                        Text("প্রিসেট", fontWeight = FontWeight.SemiBold)
+                                    }
                                 }
                             }
                         }
@@ -744,11 +780,26 @@ private fun LedgerHubScreen(
     if (showTemplatePicker) {
         LedgerTemplatePickerDialog(
             defaultYear = defaultYear,
+            onOpenAiBuilder = {
+                showTemplatePicker = false
+                showAiBuilder = true
+            },
             onCreate = { created ->
                 showTemplatePicker = false
                 onCreateBook(created)
             },
             onDismiss = { showTemplatePicker = false }
+        )
+    }
+
+    if (showAiBuilder) {
+        LedgerAiChatDialog(
+            defaultYear = defaultYear,
+            onCreateBook = { created ->
+                showAiBuilder = false
+                onCreateBook(created)
+            },
+            onDismiss = { showAiBuilder = false }
         )
     }
 }

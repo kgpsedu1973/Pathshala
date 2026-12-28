@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -296,7 +297,7 @@ fun LedgerEntryEditorDialog(
                                             )
                                         }
                                         Text(
-                                            LedgerEngine.formatNumberBn(valNum, isMoney = field.isMoneyFormatted, unitLabel = book.unitLabel, suffix = field.suffix),
+                                            LedgerEngine.formatFieldNumberBn(field, valNum, book.unitLabel, forceMoney = field.isMoneyFormatted),
                                             fontSize = 15.5.sp,
                                             fontWeight = FontWeight.ExtraBold,
                                             color = TealDark
@@ -622,6 +623,55 @@ fun LedgerEntryEditorDialog(
                                         }
                                     }
                                 }
+                            }
+
+                            LedgerFieldType.DROPDOWN -> {
+                                LedgerEditableDropdown(
+                                    label = field.label,
+                                    value = values[field.id].orEmpty(),
+                                    options = field.selectOptions,
+                                    onValueChange = { values[field.id] = it },
+                                    placeholder = "তালিকা থেকে বাছাই করুন বা লিখুন",
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+
+                            LedgerFieldType.PHONE -> {
+                                val phoneRaw = values[field.id].orEmpty()
+                                OutlinedTextField(
+                                    value = phoneRaw,
+                                    onValueChange = { values[field.id] = it },
+                                    label = { Text(field.label) },
+                                    placeholder = { Text("01XXXXXXXXX") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = entryTonalFieldColors(),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                    trailingIcon = if (phoneRaw.isNotBlank()) {
+                                        {
+                                            IconButton(
+                                                onClick = { openDialer(ctx, phoneRaw) },
+                                                modifier = Modifier.minimumInteractiveComponentSize()
+                                            ) {
+                                                Icon(Icons.Rounded.Call, contentDescription = "কল করুন", tint = TealPrimary)
+                                            }
+                                        }
+                                    } else null,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+
+                            LedgerFieldType.NOTES -> {
+                                OutlinedTextField(
+                                    value = values[field.id].orEmpty(),
+                                    onValueChange = { values[field.id] = it },
+                                    label = { Text(field.label) },
+                                    minLines = 2,
+                                    maxLines = 5,
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = entryTonalFieldColors(),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
                             }
 
                             LedgerFieldType.TEXT -> {

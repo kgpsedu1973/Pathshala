@@ -93,10 +93,10 @@ object LedgerPdfGen {
         for (f in fields) {
             weights.add(
                 when (f.type) {
-                    LedgerFieldType.TEXT, LedgerFieldType.STUDENT, LedgerFieldType.TEACHER, LedgerFieldType.STAFF -> 1.8f
-                    LedgerFieldType.DATE -> 0.95f
+                    LedgerFieldType.TEXT, LedgerFieldType.NOTES, LedgerFieldType.STUDENT, LedgerFieldType.TEACHER, LedgerFieldType.STAFF -> 1.8f
+                    LedgerFieldType.DATE, LedgerFieldType.PHONE -> 1.0f
                     LedgerFieldType.BOOLEAN -> 0.72f
-                    LedgerFieldType.CATEGORY -> 1.15f
+                    LedgerFieldType.CATEGORY, LedgerFieldType.DROPDOWN -> 1.15f
                     else -> 1.0f
                 }
             )

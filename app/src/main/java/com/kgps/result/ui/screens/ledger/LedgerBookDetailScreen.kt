@@ -92,6 +92,7 @@ import com.kgps.result.LedgerBookSummary
 import com.kgps.result.LedgerDatePreset
 import com.kgps.result.LedgerEngine
 import com.kgps.result.LedgerEntry
+import com.kgps.result.LedgerFieldDef
 import com.kgps.result.LedgerFieldType
 import com.kgps.result.LedgerLocalStore
 import com.kgps.result.LedgerPdfGen
@@ -103,6 +104,7 @@ import com.kgps.result.classNameBn
 import com.kgps.result.ui.components.BiometricDeleteConfirmDialog
 import com.kgps.result.ui.theme.AmberBg
 import com.kgps.result.ui.theme.AmberNotice
+import com.kgps.result.ui.theme.IndigoOffice
 import com.kgps.result.ui.theme.EmeraldGrade
 import com.kgps.result.ui.theme.HeroTealGradientColors
 import com.kgps.result.ui.theme.RoseBg
@@ -1037,6 +1039,10 @@ private fun LedgerCardListView(
                     if (extraFields.isNotEmpty()) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             extraFields.take(3).forEach { ef ->
+                                val numVal = if (ef.type == LedgerFieldType.FORMULA) row.computedNumbers[ef.id] ?: 0.0
+                                    else LedgerEngine.parseNumberDouble(row.entry.values[ef.id])
+                                val efColor = ledgerFormattedColor(ef, numVal, defaultColor = if (ef.type == LedgerFieldType.FORMULA) TealDark else SlateText)
+                                val efWeight = if (ef.isBold || ef.type == LedgerFieldType.FORMULA) FontWeight.ExtraBold else FontWeight.Bold
                                 Surface(
                                     color = SlateBg,
                                     shape = RoundedCornerShape(12.dp),
@@ -1047,10 +1053,12 @@ private fun LedgerCardListView(
                                         Text(
                                             LedgerEngine.formatCellDisplay(book, ef, row, studentsById, settings, teachersById),
                                             fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (ef.type == LedgerFieldType.FORMULA) TealDark else SlateText,
+                                            fontWeight = efWeight,
+                                            color = efColor,
+                                            textAlign = ledgerFormattedAlign(ef),
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.fillMaxWidth()
                                         )
                                     }
                                 }
@@ -1098,9 +1106,12 @@ private fun LedgerCardListView(
                     }
 
                     // দ্রুত অ্যাকশন সারি (জমা নিন, রসিদ PDF, কল, SMS, WhatsApp)
+                    val directPhone = book.visibleFields.firstOrNull { it.type == LedgerFieldType.PHONE }
+                        ?.let { row.entry.values[it.id].orEmpty().trim() }
+                        .orEmpty()
                     val canQuickPay = !book.locked && (book.incomeFieldId.isNotBlank() || book.dueFormulaFieldId.isNotBlank())
                     val canReceipt = row.incomeMinor > 0L || row.expenseMinor > 0L || book.dueFormulaFieldId.isNotBlank()
-                    if (person != null || canQuickPay) {
+                    if (person != null || directPhone.isNotBlank() || canQuickPay) {
                         HorizontalDivider(color = SlateOutline.copy(alpha = 0.4f))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1143,25 +1154,33 @@ private fun LedgerCardListView(
                             }
                             Spacer(Modifier.weight(1f))
                             if (person != null) {
-                                if (person.mobile.isNotBlank()) {
+                                val effectiveMobile = person.mobile.ifBlank { directPhone }
+                                if (effectiveMobile.isNotBlank()) {
                                     IconButton(
-                                        onClick = { onCallPerson(person.mobile) },
+                                        onClick = { onCallPerson(effectiveMobile) },
                                         modifier = Modifier.minimumInteractiveComponentSize()
                                     ) {
                                         Icon(Icons.Rounded.Call, contentDescription = "কল করুন", tint = EmeraldGrade, modifier = Modifier.size(19.dp))
                                     }
                                     IconButton(
-                                        onClick = { onSmsPerson(row, person) },
+                                        onClick = { onSmsPerson(row, person.copy(mobile = effectiveMobile)) },
                                         modifier = Modifier.minimumInteractiveComponentSize()
                                     ) {
                                         Icon(Icons.Rounded.Sms, contentDescription = "SMS পাঠান", tint = TealPrimary, modifier = Modifier.size(19.dp))
                                     }
                                 }
                                 IconButton(
-                                    onClick = { onWhatsAppPerson(row, person) },
+                                    onClick = { onWhatsAppPerson(row, person.copy(mobile = effectiveMobile)) },
                                     modifier = Modifier.minimumInteractiveComponentSize()
                                 ) {
                                     Icon(Icons.Rounded.Chat, contentDescription = "WhatsApp/শেয়ার", tint = EmeraldGrade, modifier = Modifier.size(19.dp))
+                                }
+                            } else if (directPhone.isNotBlank()) {
+                                IconButton(
+                                    onClick = { onCallPerson(directPhone) },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(Icons.Rounded.Call, contentDescription = "কল করুন", tint = EmeraldGrade, modifier = Modifier.size(19.dp))
                                 }
                             }
                         }
@@ -1192,10 +1211,8 @@ private fun LedgerTableView(
         ) {
             TableCell("ক্র.", 46.dp, Color.White, FontWeight.Bold, TextAlign.Center)
             fields.forEach { f ->
-                val isWide = f.type == LedgerFieldType.TEXT || f.type == LedgerFieldType.STUDENT ||
-                    f.type == LedgerFieldType.TEACHER || f.type == LedgerFieldType.STAFF
-                val w = if (isWide) 156.dp else 102.dp
-                TableCell(f.label, w, Color.White, FontWeight.Bold, if (f.type.isNumericForFormula) TextAlign.End else TextAlign.Start)
+                val w = ledgerTableColumnWidth(f)
+                TableCell(f.label, w, Color.White, FontWeight.Bold, ledgerFormattedAlign(f))
             }
             if (showBalance) {
                 TableCell(if (book.balanceMode == LedgerBalanceMode.STOCK_FLOW) "চলমান স্টক" else "চলমান জের", 110.dp, Color.White, FontWeight.Bold, TextAlign.End)
@@ -1212,17 +1229,23 @@ private fun LedgerTableView(
                 ) {
                     TableCell(LedgerEngine.toBnDigits((idx + 1).toString()), 46.dp, SlateMuted, FontWeight.Medium, TextAlign.Center)
                     fields.forEach { f ->
-                        val isWide = f.type == LedgerFieldType.TEXT || f.type == LedgerFieldType.STUDENT ||
-                            f.type == LedgerFieldType.TEACHER || f.type == LedgerFieldType.STAFF
-                        val w = if (isWide) 156.dp else 102.dp
+                        val w = ledgerTableColumnWidth(f)
                         val txt = LedgerEngine.formatCellDisplay(book, f, row, studentsById, settings, teachersById)
-                        val clr = when (f.type) {
+                        val numVal = if (f.type == LedgerFieldType.FORMULA) row.computedNumbers[f.id] ?: 0.0
+                            else LedgerEngine.parseNumberDouble(row.entry.values[f.id])
+                        val defaultClr = when (f.type) {
                             LedgerFieldType.INCOME -> EmeraldGrade
                             LedgerFieldType.EXPENSE -> RoseDanger
                             LedgerFieldType.FORMULA -> TealDark
                             else -> SlateText
                         }
-                        TableCell(txt, w, clr, if (f.type == LedgerFieldType.FORMULA) FontWeight.SemiBold else FontWeight.Normal, if (f.type.isNumericForFormula) TextAlign.End else TextAlign.Start)
+                        val clr = ledgerFormattedColor(f, numVal, defaultColor = defaultClr)
+                        val fw = when {
+                            f.isBold -> FontWeight.Bold
+                            f.type == LedgerFieldType.FORMULA -> FontWeight.SemiBold
+                            else -> FontWeight.Normal
+                        }
+                        TableCell(txt, w, clr, fw, ledgerFormattedAlign(f))
                     }
                     if (showBalance) {
                         TableCell(LedgerEngine.formatMoneyBn(row.runningBalanceMinor, book.unitLabel), 110.dp, TealDark, FontWeight.Bold, TextAlign.End)
@@ -1236,15 +1259,14 @@ private fun LedgerTableView(
                 ) {
                     TableCell("মোট", 46.dp, TealDark, FontWeight.Bold, TextAlign.Center)
                     fields.forEach { f ->
-                        val isWide = f.type == LedgerFieldType.TEXT || f.type == LedgerFieldType.STUDENT ||
-                            f.type == LedgerFieldType.TEACHER || f.type == LedgerFieldType.STAFF
-                        val w = if (isWide) 156.dp else 102.dp
+                        val w = ledgerTableColumnWidth(f)
                         val sumTxt = when (f.summaryMode) {
-                            LedgerSummaryMode.SUM -> LedgerEngine.formatNumberBn(summary.fieldTotals[f.id] ?: 0.0, isMoney = f.isMoneyFormatted, unitLabel = book.unitLabel, suffix = f.suffix)
+                            LedgerSummaryMode.SUM -> LedgerEngine.formatFieldNumberBn(f, summary.fieldTotals[f.id] ?: 0.0, book.unitLabel, forceMoney = f.isMoneyFormatted)
+                            LedgerSummaryMode.AVG -> LedgerEngine.formatFieldNumberBn(f, summary.fieldAverages[f.id] ?: 0.0, book.unitLabel, forceMoney = f.isMoneyFormatted)
                             LedgerSummaryMode.COUNT_TRUE -> "${LedgerEngine.toBnDigits((summary.fieldTrueCounts[f.id] ?: 0).toString())}টি"
                             else -> ""
                         }
-                        TableCell(sumTxt, w, TealDark, FontWeight.Bold, TextAlign.End)
+                        TableCell(sumTxt, w, TealDark, FontWeight.Bold, ledgerFormattedAlign(f))
                     }
                     if (showBalance) {
                         TableCell(LedgerEngine.formatMoneyBn(summary.closingBalanceMinor, book.unitLabel), 110.dp, TealDark, FontWeight.Bold, TextAlign.End)
@@ -1252,6 +1274,33 @@ private fun LedgerTableView(
                 }
             }
         }
+    }
+}
+
+private fun ledgerTableColumnWidth(f: LedgerFieldDef): Dp {
+    if (f.widthHintDp > 0) return f.widthHintDp.coerceIn(72, 220).dp
+    val isWide = f.type == LedgerFieldType.TEXT || f.type == LedgerFieldType.NOTES ||
+        f.type == LedgerFieldType.STUDENT || f.type == LedgerFieldType.TEACHER || f.type == LedgerFieldType.STAFF
+    return if (isWide) 156.dp else 108.dp
+}
+
+private fun ledgerFormattedAlign(f: LedgerFieldDef): TextAlign = when (f.textAlign) {
+    "center" -> TextAlign.Center
+    "end" -> TextAlign.End
+    "start" -> TextAlign.Start
+    else -> if (f.type.isNumericForFormula) TextAlign.End else TextAlign.Start
+}
+
+@Composable
+private fun ledgerFormattedColor(f: LedgerFieldDef, numericValue: Double, defaultColor: Color): Color {
+    if (f.highlightNegativeRed && numericValue < 0.0) return RoseDanger
+    return when (f.colorTone) {
+        "green" -> EmeraldGrade
+        "red" -> RoseDanger
+        "teal" -> TealDark
+        "amber" -> AmberNotice
+        "indigo" -> IndigoOffice
+        else -> defaultColor
     }
 }
 
@@ -1357,8 +1406,8 @@ private fun LedgerSummaryBreakdownView(book: LedgerBook, summary: LedgerBookSumm
                                 ) {
                                     Text(f.label, fontSize = 13.sp, color = SlateText)
                                     val valStr = when (f.summaryMode) {
-                                        LedgerSummaryMode.SUM -> LedgerEngine.formatNumberBn(summary.fieldTotals[f.id] ?: 0.0, isMoney = f.isMoneyFormatted, unitLabel = book.unitLabel, suffix = f.suffix)
-                                        LedgerSummaryMode.AVG -> LedgerEngine.formatNumberBn(summary.fieldAverages[f.id] ?: 0.0, isMoney = f.isMoneyFormatted, unitLabel = book.unitLabel, suffix = f.suffix)
+                                        LedgerSummaryMode.SUM -> LedgerEngine.formatFieldNumberBn(f, summary.fieldTotals[f.id] ?: 0.0, book.unitLabel, forceMoney = f.isMoneyFormatted)
+                                        LedgerSummaryMode.AVG -> LedgerEngine.formatFieldNumberBn(f, summary.fieldAverages[f.id] ?: 0.0, book.unitLabel, forceMoney = f.isMoneyFormatted)
                                         LedgerSummaryMode.COUNT_TRUE -> "${LedgerEngine.toBnDigits((summary.fieldTrueCounts[f.id] ?: 0).toString())} টি"
                                         else -> "—"
                                     }
