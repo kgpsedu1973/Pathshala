@@ -99,14 +99,12 @@ object LedgerAiBuilder {
         val outcomes = linkedMapOf<String, String>()
         for (modelId in models) {
             try {
-                val rawResponse = DirectGeminiAiRepository.callGenerateContent(
+                val text = DirectGeminiAiRepository.callGenerateContent(
                     apiKey = apiKey,
                     modelId = modelId,
                     body = payload,
                     usageContext = context
                 )
-                val responseJson = JSONObject(rawResponse)
-                val text = DirectGeminiAiRepository.extractCandidateText(responseJson)
                 return@withContext parseAiResponse(
                     rawText = text,
                     usedModel = modelId,

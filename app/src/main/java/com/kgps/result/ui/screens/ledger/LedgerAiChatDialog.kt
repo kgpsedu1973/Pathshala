@@ -21,15 +21,19 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -267,13 +271,12 @@ fun LedgerAiChatDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.44f))
-                .systemBarsPadding()
-                .imePadding()
-                .padding(horizontal = 8.dp, vertical = 10.dp),
-            contentAlignment = Alignment.Center
+                .statusBarsPadding()
+                .padding(top = 8.dp),
+            contentAlignment = Alignment.BottomCenter
         ) {
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
                 color = SlateBg,
                 modifier = Modifier
                     .fillMaxSize()
@@ -281,7 +284,11 @@ fun LedgerAiChatDialog(
                     .testTag("ledger_ai_chat_dialog")
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    Column(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+                    ) {
                 // Header
                 Box(
                     modifier = Modifier
@@ -311,7 +318,9 @@ fun LedgerAiChatDialog(
                                 "AI দিয়ে হিসাব খাতা বানান",
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp
+                                fontSize = 15.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 "লিখে বলুন বা খাতার ছবি দিন — কলাম ও সূত্র নিজেই সাজবে",
