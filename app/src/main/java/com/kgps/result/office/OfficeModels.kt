@@ -61,6 +61,18 @@ enum class OfficeMarginPreset(val labelBn: String, val marginMm: Int) {
     WIDE("চওড়া", 26);
 }
 
+enum class OfficeFontFamily(val labelBn: String, val shortLabel: String) {
+    DEFAULT("সাধারণ", "Default"),
+    SANS("স্যান্স", "Sans"),
+    SERIF("সেরিফ", "Serif"),
+    MONO("মোনো", "Mono");
+
+    companion object {
+        fun fromName(raw: String?): OfficeFontFamily =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: DEFAULT
+    }
+}
+
 data class OfficeCell(
     val id: String = "c_${UUID.randomUUID().toString().take(8)}",
     /** Plain text or an Excel-style formula beginning with '=' (e.g. '=SUM(B2:B5)'). */
@@ -87,10 +99,14 @@ sealed interface OfficeBlock {
         val italic: Boolean = false,
         val underline: Boolean = false,
         val strikethrough: Boolean = false,
+        val subscript: Boolean = false,
+        val superscript: Boolean = false,
+        val fontFamily: OfficeFontFamily = OfficeFontFamily.DEFAULT,
         val textColorInt: Int = 0xFF1A202C.toInt(),
         val highlightColorInt: Int = 0, // 0 = none
         val align: OfficeAlign = OfficeAlign.LEFT,
         val listType: OfficeListType = OfficeListType.NONE,
+        val indentLevel: Int = 0,
         val lineSpacing: Float = 1.3f,
         val spaceAfterDp: Float = 6f
     ) : OfficeBlock

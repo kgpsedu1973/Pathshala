@@ -119,24 +119,42 @@ object OfficePdfExporter {
                         block.italic -> Typeface.ITALIC
                         else -> Typeface.NORMAL
                     }
+                    val baseTf = when (block.fontFamily) {
+                        OfficeFontFamily.SERIF -> Typeface.SERIF
+                        OfficeFontFamily.MONO -> Typeface.MONOSPACE
+                        OfficeFontFamily.SANS -> Typeface.SANS_SERIF
+                        OfficeFontFamily.DEFAULT -> Typeface.DEFAULT
+                    }
+                    val effectiveFontSize = if (block.subscript || block.superscript) {
+                        (block.fontSizeSp * 0.78f).coerceIn(6.5f, 32f)
+                    } else {
+                        block.fontSizeSp.coerceIn(7f, 40f)
+                    }
                     val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                        textSize = block.fontSizeSp.coerceIn(7f, 40f)
+                        textSize = effectiveFontSize
                         color = block.textColorInt
-                        typeface = Typeface.create(Typeface.DEFAULT, style)
+                        typeface = Typeface.create(baseTf, style)
                         isUnderlineText = block.underline
                         isStrikeThruText = block.strikethrough
+                        baselineShift = when {
+                            block.superscript -> -(effectiveFontSize * 0.35f).toInt()
+                            block.subscript -> (effectiveFontSize * 0.2f).toInt()
+                            else -> 0
+                        }
                     }
                     val alignment = when (block.align) {
                         OfficeAlign.CENTER -> Layout.Alignment.ALIGN_CENTER
                         OfficeAlign.RIGHT -> Layout.Alignment.ALIGN_OPPOSITE
                         else -> Layout.Alignment.ALIGN_NORMAL
                     }
+                    val indentPt = (block.indentLevel.coerceIn(0, 4) * 18f)
+                    val layoutW = (contentW - indentPt).toInt().coerceAtLeast(40)
                     val layout = StaticLayout.Builder.obtain(
                         fullText.ifEmpty { " " },
                         0,
                         fullText.ifEmpty { " " }.length,
                         tp,
-                        contentW.toInt().coerceAtLeast(40)
+                        layoutW
                     )
                         .setAlignment(alignment)
                         .setLineSpacing(0f, block.lineSpacing.coerceIn(1f, 2.5f))
@@ -149,10 +167,10 @@ object OfficePdfExporter {
                     }
                     if (block.highlightColorInt != 0 && fullText.isNotBlank()) {
                         val hlPaint = Paint().apply { color = block.highlightColorInt }
-                        canvas.drawRect(RectF(marginPt, y - 1f, pageW - marginPt, y + h + 2f), hlPaint)
+                        canvas.drawRect(RectF(marginPt + indentPt, y - 1f, pageW - marginPt, y + h + 2f), hlPaint)
                     }
                     canvas.save()
-                    canvas.translate(marginPt, y)
+                    canvas.translate(marginPt + indentPt, y)
                     layout.draw(canvas)
                     canvas.restore()
                     y += h + block.spaceAfterDp.coerceAtLeast(2f)

@@ -442,10 +442,14 @@ object OfficeDocStore {
                         put("italic", block.italic)
                         put("underline", block.underline)
                         put("strikethrough", block.strikethrough)
+                        put("subscript", block.subscript)
+                        put("superscript", block.superscript)
+                        put("fontFamily", block.fontFamily.name)
                         put("textColorInt", block.textColorInt)
                         put("highlightColorInt", block.highlightColorInt)
                         put("align", block.align.name)
                         put("listType", block.listType.name)
+                        put("indentLevel", block.indentLevel)
                         put("lineSpacing", block.lineSpacing.toDouble())
                         put("spaceAfterDp", block.spaceAfterDp.toDouble())
                     }
@@ -509,10 +513,14 @@ object OfficeDocStore {
                             italic = b.optBoolean("italic"),
                             underline = b.optBoolean("underline"),
                             strikethrough = b.optBoolean("strikethrough"),
+                            subscript = b.optBoolean("subscript"),
+                            superscript = b.optBoolean("superscript"),
+                            fontFamily = OfficeFontFamily.fromName(b.optString("fontFamily")),
                             textColorInt = b.optInt("textColorInt", 0xFF1A202C.toInt()),
                             highlightColorInt = b.optInt("highlightColorInt", 0),
                             align = OfficeAlign.fromName(b.optString("align")),
                             listType = OfficeListType.fromName(b.optString("listType")),
+                            indentLevel = b.optInt("indentLevel", 0).coerceIn(0, 4),
                             lineSpacing = b.optDouble("lineSpacing", 1.3).toFloat(),
                             spaceAfterDp = b.optDouble("spaceAfterDp", 6.0).toFloat()
                         )
