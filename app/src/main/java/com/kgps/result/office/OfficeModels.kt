@@ -4,7 +4,8 @@ import java.util.UUID
 
 enum class OfficePageSize(val labelBn: String, val widthPt: Int, val heightPt: Int) {
     A4("A4", 595, 842),
-    LEGAL("লিগ্যাল", 612, 1008);
+    LEGAL("লিগ্যাল", 612, 1008),
+    LETTER("লেটার", 612, 792);
 
     companion object {
         fun fromName(raw: String?): OfficePageSize =
@@ -73,14 +74,38 @@ enum class OfficeFontFamily(val labelBn: String, val shortLabel: String) {
     }
 }
 
+enum class OfficeTextStylePreset(val labelBn: String, val fontSizeSp: Float, val bold: Boolean, val italic: Boolean, val spaceAfterDp: Float) {
+    NORMAL("সাধারণ", 12.5f, false, false, 6f),
+    TITLE("শিরোনাম", 20f, true, false, 8f),
+    HEADING1("হেডিং ১", 16f, true, false, 6f),
+    HEADING2("হেডিং ২", 14f, true, false, 5f),
+    QUOTE("উদ্ধৃতি", 12f, false, true, 6f);
+
+    companion object {
+        fun fromName(raw: String?): OfficeTextStylePreset =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: NORMAL
+    }
+}
+
+enum class OfficeBorderStyle(val labelBn: String) {
+    NONE("নেই"),
+    BOX("একক বর্ডার"),
+    DOUBLE("ডাবল বর্ডার"),
+    LEFT_ACCENT("বামে বার");
+
+    companion object {
+        fun fromName(raw: String?): OfficeBorderStyle =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: NONE
+    }
+}
+
 data class OfficeCell(
     val id: String = "c_${UUID.randomUUID().toString().take(8)}",
-    /** Plain text or an Excel-style formula beginning with '=' (e.g. '=SUM(B2:B5)'). */
     val rawContent: String = "",
     val bold: Boolean = false,
     val italic: Boolean = false,
     val align: OfficeAlign = OfficeAlign.CENTER,
-    val bgColorInt: Int = 0, // 0 = transparent / default
+    val bgColorInt: Int = 0,
     val textColorInt: Int = 0xFF1A202C.toInt(),
     val colSpan: Int = 1
 ) {
@@ -102,8 +127,13 @@ sealed interface OfficeBlock {
         val subscript: Boolean = false,
         val superscript: Boolean = false,
         val fontFamily: OfficeFontFamily = OfficeFontFamily.DEFAULT,
+        /** Bundled Bangla/English font ID from Models.kt (e.g., "kalpurush", "nikosh", "solaiman_lipi", "noto_serif"). */
+        val fontId: String = "noto_serif",
+        val stylePreset: OfficeTextStylePreset = OfficeTextStylePreset.NORMAL,
         val textColorInt: Int = 0xFF1A202C.toInt(),
-        val highlightColorInt: Int = 0, // 0 = none
+        val highlightColorInt: Int = 0,
+        val paraShadingColorInt: Int = 0,
+        val paraBorder: OfficeBorderStyle = OfficeBorderStyle.NONE,
         val align: OfficeAlign = OfficeAlign.LEFT,
         val listType: OfficeListType = OfficeListType.NONE,
         val indentLevel: Int = 0,
@@ -124,6 +154,16 @@ sealed interface OfficeBlock {
         val colCount: Int get() = rows.maxOfOrNull { it.size } ?: 0
     }
 
+    data class ImageBlock(
+        override val id: String = "img_${UUID.randomUUID().toString().take(8)}",
+        /** Filename inside `filesDir/office_docs_v1/media/`. */
+        val imageFileName: String,
+        val caption: String = "",
+        val widthFraction: Float = 0.55f,
+        val align: OfficeAlign = OfficeAlign.CENTER,
+        val isSignature: Boolean = false
+    ) : OfficeBlock
+
     data class PageBreakBlock(
         override val id: String = "pb_${UUID.randomUUID().toString().take(8)}"
     ) : OfficeBlock
@@ -132,34 +172,60 @@ sealed interface OfficeBlock {
 data class OfficeDocument(
     val id: String = UUID.randomUUID().toString(),
     val title: String = "নতুন ডকুমেন্ট",
+    val folderName: String = "",
     val pageSize: OfficePageSize = OfficePageSize.A4,
     val orientation: OfficeOrientation = OfficeOrientation.PORTRAIT,
     val marginMm: Int = 18,
     val headerText: String = "",
     val footerText: String = "",
+    val watermarkText: String = "",
+    val pageColorInt: Int = 0xFFFFFFFF.toInt(),
+    val pageBorderStyle: OfficeBorderStyle = OfficeBorderStyle.NONE,
+    val columnsCount: Int = 1,
     val showPageNumbers: Boolean = true,
     val numeralMode: OfficeNumeralMode = OfficeNumeralMode.BENGALI,
+    val lockPin: String = "",
+    val readOnly: Boolean = false,
     val blocks: List<OfficeBlock> = listOf(
         OfficeBlock.TextBlock(
             text = "ডকুমেন্টের শিরোনাম",
             fontSizeSp = 18f,
             bold = true,
             align = OfficeAlign.CENTER,
+            stylePreset = OfficeTextStylePreset.TITLE,
             spaceAfterDp = 8f
         ),
         OfficeBlock.TextBlock(
-            text = "এখানে ট্যাপ করে লিখুন অথবা নিচের 'ইনসার্ট' ট্যাব থেকে ফর্মুলাসহ টেবিল যুক্ত করুন।",
+            text = "এখানে ট্যাপ করে লিখুন অথবা নিচের/উপরের 'ইনসার্ট' ট্যাব থেকে ফর্মুলাসহ টেবিল, ছবি বা প্রিসেট যুক্ত করুন।",
             fontSizeSp = 12.5f
         )
     ),
-    val updatedAtMs: Long = System.currentTimeMillis()
+    val updatedAtMs: Long = System.currentTimeMillis(),
+    val lastOpenedAtMs: Long = System.currentTimeMillis()
 ) {
     val pageWidthPt: Int
         get() = if (orientation == OfficeOrientation.PORTRAIT) pageSize.widthPt else pageSize.heightPt
 
     val pageHeightPt: Int
         get() = if (orientation == OfficeOrientation.PORTRAIT) pageSize.heightPt else pageSize.widthPt
+
+    val isLocked: Boolean
+        get() = lockPin.isNotBlank()
 }
+
+data class OfficeDocVersion(
+    val id: String = UUID.randomUUID().toString(),
+    val savedAtMs: Long = System.currentTimeMillis(),
+    val label: String = "",
+    val docJson: String
+)
+
+data class OfficeQuickPreset(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val category: String = "সাধারণ",
+    val blocks: List<OfficeBlock>
+)
 
 fun defaultTableRows(rowCount: Int = 4, colCount: Int = 3): List<List<OfficeCell>> {
     val safeRows = rowCount.coerceAtLeast(1)
@@ -167,10 +233,7 @@ fun defaultTableRows(rowCount: Int = 4, colCount: Int = 3): List<List<OfficeCell
     return List(safeRows) { r ->
         List(safeCols) { c ->
             OfficeCell(
-                rawContent = when {
-                    r == 0 -> "কলাম ${c + 1}"
-                    else -> ""
-                },
+                rawContent = if (r == 0) "কলাম ${c + 1}" else "",
                 bold = r == 0,
                 align = if (c == 0 && r > 0) OfficeAlign.LEFT else OfficeAlign.CENTER,
                 bgColorInt = if (r == 0) 0xFFE2F1F0.toInt() else 0
@@ -181,31 +244,43 @@ fun defaultTableRows(rowCount: Int = 4, colCount: Int = 3): List<List<OfficeCell
 
 object OfficePalette {
     val TEXT_COLORS = listOf(
-        0xFF1A202C.toInt(), // Charcoal
-        0xFF0F766E.toInt(), // Teal Dark
-        0xFF1D4ED8.toInt(), // Royal Blue
-        0xFFB91C1C.toInt(), // Deep Red
-        0xFF15803D.toInt(), // Forest Green
-        0xFF6D28D9.toInt(), // Violet
-        0xFFB45309.toInt()  // Amber
+        0xFF1A202C.toInt(),
+        0xFF0F766E.toInt(),
+        0xFF1D4ED8.toInt(),
+        0xFFB91C1C.toInt(),
+        0xFF15803D.toInt(),
+        0xFF6D28D9.toInt(),
+        0xFFB45309.toInt()
     )
 
     val HIGHLIGHT_COLORS = listOf(
-        0,                  // None
-        0xFFFEF08A.toInt(), // Soft Yellow
-        0xFFBBF7D0.toInt(), // Mint
-        0xFFBFDBFE.toInt(), // Sky
-        0xFFFECACA.toInt(), // Soft Red
-        0xFFE9D5FF.toInt()  // Lavender
+        0,
+        0xFFFEF08A.toInt(),
+        0xFFBBF7D0.toInt(),
+        0xFFBFDBFE.toInt(),
+        0xFFFECACA.toInt(),
+        0xFFE9D5FF.toInt()
     )
 
     val CELL_BG_COLORS = listOf(
-        0,                  // Clear
-        0xFFE2F1F0.toInt(), // Soft Teal
-        0xFFF1F5F9.toInt(), // Slate Tint
-        0xFFFEF9C3.toInt(), // Soft Yellow
-        0xFFDCFCE7.toInt(), // Soft Green
-        0xFFDBEAFE.toInt(), // Soft Blue
-        0xFFFEE2E2.toInt()  // Soft Red
+        0,
+        0xFFE2F1F0.toInt(),
+        0xFFF1F5F9.toInt(),
+        0xFFFEF9C3.toInt(),
+        0xFFDCFCE7.toInt(),
+        0xFFDBEAFE.toInt(),
+        0xFFFEE2E2.toInt()
+    )
+
+    val PAGE_BG_COLORS = listOf(
+        0xFFFFFFFF.toInt(), // Pure White
+        0xFFFFFBEB.toInt(), // Warm Cream
+        0xFFF0FDF4.toInt(), // Soft Mint
+        0xFFEFF6FF.toInt(), // Ice Blue
+        0xFFF8FAFC.toInt()  // Cool Ivory
+    )
+
+    val QUICK_SYMBOLS = listOf(
+        "৳", "√", "±", "×", "÷", "≈", "≠", "≤", "≥", "°", "%", "—", "•", "✓", "✗", "★", "§", "©", "®", "→", "←", "↔", "½", "¼", "¾", "²", "³"
     )
 }

@@ -4459,6 +4459,8 @@ private fun WorkspaceSecondaryToolSection(
         }
 
         NavSection.OFFICE_STUDIO -> com.kgps.result.ui.screens.OfficeStudioScreen(
+            settings = settings,
+            students = students,
             onBack = { vm.navigateBackFromTool() },
             onMessage = { vm.showMessage(it) }
         )

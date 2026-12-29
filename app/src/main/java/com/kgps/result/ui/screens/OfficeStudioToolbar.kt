@@ -33,7 +33,9 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BorderAll
+import androidx.compose.material.icons.rounded.BorderOuter
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
@@ -43,9 +45,13 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.FindReplace
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FormatAlignCenter
 import androidx.compose.material.icons.rounded.FormatAlignJustify
 import androidx.compose.material.icons.rounded.FormatBold
@@ -59,18 +65,25 @@ import androidx.compose.material.icons.rounded.FormatStrikethrough
 import androidx.compose.material.icons.rounded.FormatUnderlined
 import androidx.compose.material.icons.rounded.Functions
 import androidx.compose.material.icons.rounded.GridOn
+import androidx.compose.material.icons.rounded.GroupAdd
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.HorizontalRule
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Save
-import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SaveAs
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Subscript
 import androidx.compose.material.icons.rounded.Superscript
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material.icons.rounded.ViewColumn
 import androidx.compose.material.icons.rounded.ViewStream
 import androidx.compose.material.icons.rounded.ZoomIn
@@ -81,7 +94,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -102,10 +114,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kgps.result.BENGALI_PDF_FONT_LIST
+import com.kgps.result.ENGLISH_PDF_FONT_LIST
 import com.kgps.result.office.OfficeAlign
 import com.kgps.result.office.OfficeBlock
+import com.kgps.result.office.OfficeBorderStyle
 import com.kgps.result.office.OfficeDocument
-import com.kgps.result.office.OfficeFontFamily
 import com.kgps.result.office.OfficeFormulaEngine
 import com.kgps.result.office.OfficeListType
 import com.kgps.result.office.OfficeMarginPreset
@@ -113,6 +127,7 @@ import com.kgps.result.office.OfficeNumeralMode
 import com.kgps.result.office.OfficeOrientation
 import com.kgps.result.office.OfficePageSize
 import com.kgps.result.office.OfficePalette
+import com.kgps.result.office.OfficeTextStylePreset
 
 // Authentic MobiOffice Android chrome colors
 val MobiTopBarBg = Color(0xFF141414)
@@ -138,10 +153,6 @@ enum class OfficeRibbonTab(val labelEn: String, val labelBn: String) {
     VIEW("View", "ভিউ")
 }
 
-/**
- * Authentic MobiOffice Android dark header bar:
- * [≡]  [ Home ▾ ]                 [Save] [Undo] [Redo] [Book/Read]
- */
 @Composable
 fun MobiOfficeTopBar(
     title: String,
@@ -150,12 +161,15 @@ fun MobiOfficeTopBar(
     canRedo: Boolean,
     isSaving: Boolean,
     isExporting: Boolean,
+    isLocked: Boolean,
+    isReadOnly: Boolean,
     readingMode: Boolean,
     onBackToLibrary: () -> Unit,
     onRenameDoc: () -> Unit,
+    onOpenSaveAsDialog: () -> Unit,
+    onOpenPresets: () -> Unit,
     onImportTemplate: () -> Unit,
-    onExportPdf: () -> Unit,
-    onSharePdf: () -> Unit,
+    onPrint: () -> Unit,
     onSelectTab: (OfficeRibbonTab) -> Unit,
     onSaveNow: () -> Unit,
     onUndo: () -> Unit,
@@ -165,10 +179,7 @@ fun MobiOfficeTopBar(
     var tabMenuExpanded by remember { mutableStateOf(false) }
     var hamburgerExpanded by remember { mutableStateOf(false) }
 
-    Surface(
-        color = MobiTopBarBg,
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    Surface(color = MobiTopBarBg, modifier = Modifier.fillMaxWidth()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -176,61 +187,37 @@ fun MobiOfficeTopBar(
                 .heightIn(min = 56.dp)
                 .padding(horizontal = 4.dp)
         ) {
-            // Hamburger Menu (≡)
             Box {
-                IconButton(
-                    onClick = { hamburgerExpanded = true },
-                    modifier = Modifier.testTag("office_menu_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Menu,
-                        contentDescription = "মেনু",
-                        tint = Color.White
-                    )
+                IconButton(onClick = { hamburgerExpanded = true }, modifier = Modifier.testTag("office_menu_btn")) {
+                    Icon(Icons.Rounded.Menu, contentDescription = "মেনু", tint = Color.White)
                 }
                 DropdownMenu(
                     expanded = hamburgerExpanded,
                     onDismissRequest = { hamburgerExpanded = false },
-                    modifier = Modifier
-                        .background(MobiMenuBg)
-                        .width(220.dp)
+                    modifier = Modifier.background(MobiMenuBg).width(230.dp)
                 ) {
-                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                        Text(
-                            text = title,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (isLocked || isReadOnly) {
+                            Text(
+                                text = listOfNotNull(if (isLocked) "পিন লক" else null, if (isReadOnly) "রিড-অনলি" else null).joinToString(" · "),
+                                color = Color(0xFFFCD34D),
+                                fontSize = 11.sp
+                            )
+                        }
                     }
                     HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
-                    MobiDarkMenuItem("তালিকায় ফিরুন", Icons.Rounded.Description) {
-                        hamburgerExpanded = false
-                        onBackToLibrary()
-                    }
-                    MobiDarkMenuItem("নাম পরিবর্তন", Icons.Rounded.Edit) {
-                        hamburgerExpanded = false
-                        onRenameDoc()
-                    }
-                    MobiDarkMenuItem("টেমপ্লেট মেকার আনুন", Icons.Rounded.FileDownload) {
-                        hamburgerExpanded = false
-                        onImportTemplate()
-                    }
+                    MobiDarkMenuItem("তালিকায় ফিরুন", Icons.Rounded.Description) { hamburgerExpanded = false; onBackToLibrary() }
+                    MobiDarkMenuItem("নাম পরিবর্তন", Icons.Rounded.Edit) { hamburgerExpanded = false; onRenameDoc() }
+                    MobiDarkMenuItem("প্রিসেট লাইব্রেরি", Icons.Rounded.Bookmark) { hamburgerExpanded = false; onOpenPresets() }
+                    MobiDarkMenuItem("টেমপ্লেট মেকার আনুন", Icons.Rounded.FileDownload) { hamburgerExpanded = false; onImportTemplate() }
                     HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
-                    MobiDarkMenuItem("PDF তৈরি করুন", Icons.Rounded.PictureAsPdf) {
-                        hamburgerExpanded = false
-                        onExportPdf()
-                    }
-                    MobiDarkMenuItem("PDF শেয়ার করুন", Icons.Rounded.Share) {
-                        hamburgerExpanded = false
-                        onSharePdf()
-                    }
+                    MobiDarkMenuItem("সেভ করুন (ফোন / Drive)", Icons.Rounded.SaveAs) { hamburgerExpanded = false; onOpenSaveAsDialog() }
+                    MobiDarkMenuItem("প্রিন্ট ও প্রিভিউ", Icons.Rounded.Print) { hamburgerExpanded = false; onPrint() }
                 }
             }
 
-            // White Rounded Pill Tab Dropdown ("Home ▾")
+            // White rounded pill tab selector ("হোম ▾")
             Box {
                 Surface(
                     color = if (readingMode) Color(0xFF333333) else Color.White,
@@ -240,8 +227,7 @@ fun MobiOfficeTopBar(
                         .heightIn(min = 36.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .clickable {
-                            if (readingMode) onToggleReadingMode()
-                            else tabMenuExpanded = true
+                            if (readingMode) onToggleReadingMode() else tabMenuExpanded = true
                         }
                         .testTag("office_tab_dropdown_btn")
                 ) {
@@ -250,8 +236,8 @@ fun MobiOfficeTopBar(
                         modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
                     ) {
                         Text(
-                            text = if (readingMode) "পড়ার মোড" else activeTab.labelBn,
-                            fontSize = 14.sp,
+                            text = if (readingMode) "প্রিভিউ" else activeTab.labelBn,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = if (readingMode) Color.White else Color(0xFF1A1A1A),
                             maxLines = 1
@@ -264,14 +250,10 @@ fun MobiOfficeTopBar(
                         )
                     }
                 }
-
-                // Authentic Dark Floating Tab List (File, Home, Insert, Table, Layout, Review, View)
                 DropdownMenu(
                     expanded = tabMenuExpanded,
                     onDismissRequest = { tabMenuExpanded = false },
-                    modifier = Modifier
-                        .background(MobiMenuBg)
-                        .width(175.dp)
+                    modifier = Modifier.background(MobiMenuBg).width(178.dp)
                 ) {
                     OfficeRibbonTab.entries.forEach { tab ->
                         val isSelected = tab == activeTab
@@ -289,19 +271,11 @@ fun MobiOfficeTopBar(
                                         fontSize = 15.sp
                                     )
                                     if (isSelected) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Check,
-                                            contentDescription = null,
-                                            tint = Color(0xFF93C5FD),
-                                            modifier = Modifier.size(16.dp)
-                                        )
+                                        Icon(Icons.Rounded.Check, contentDescription = null, tint = Color(0xFF93C5FD), modifier = Modifier.size(16.dp))
                                     }
                                 }
                             },
-                            onClick = {
-                                tabMenuExpanded = false
-                                onSelectTab(tab)
-                            },
+                            onClick = { tabMenuExpanded = false; onSelectTab(tab) },
                             modifier = Modifier.testTag("office_tab_${tab.name.lowercase()}")
                         )
                     }
@@ -310,61 +284,20 @@ fun MobiOfficeTopBar(
 
             Spacer(Modifier.weight(1f))
 
-            // Save (Floppy)
-            IconButton(
-                onClick = onSaveNow,
-                enabled = !isExporting,
-                modifier = Modifier.testTag("office_top_save_btn")
-            ) {
+            IconButton(onClick = onSaveNow, enabled = !isExporting, modifier = Modifier.testTag("office_top_save_btn")) {
                 if (isSaving || isExporting) {
-                    CircularProgressIndicator(
-                        color = Color.White,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
                 } else {
-                    Icon(
-                        imageVector = Icons.Rounded.Save,
-                        contentDescription = "সংরক্ষণ",
-                        tint = Color.White.copy(alpha = 0.9f),
-                        modifier = Modifier.size(22.dp)
-                    )
+                    Icon(Icons.Rounded.Save, contentDescription = "সংরক্ষণ", tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(22.dp))
                 }
             }
-
-            // Undo
-            IconButton(
-                onClick = onUndo,
-                enabled = canUndo,
-                modifier = Modifier.testTag("office_undo_btn")
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.Undo,
-                    contentDescription = "পূর্বাবস্থায়",
-                    tint = if (canUndo) Color.White else Color.White.copy(alpha = 0.35f),
-                    modifier = Modifier.size(22.dp)
-                )
+            IconButton(onClick = onUndo, enabled = canUndo, modifier = Modifier.testTag("office_undo_btn")) {
+                Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "পূর্বাবস্থায়", tint = if (canUndo) Color.White else Color.White.copy(alpha = 0.35f), modifier = Modifier.size(22.dp))
             }
-
-            // Redo
-            IconButton(
-                onClick = onRedo,
-                enabled = canRedo,
-                modifier = Modifier.testTag("office_redo_btn")
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.Redo,
-                    contentDescription = "পুনরায়",
-                    tint = if (canRedo) Color.White else Color.White.copy(alpha = 0.35f),
-                    modifier = Modifier.size(22.dp)
-                )
+            IconButton(onClick = onRedo, enabled = canRedo, modifier = Modifier.testTag("office_redo_btn")) {
+                Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = "পুনরায়", tint = if (canRedo) Color.White else Color.White.copy(alpha = 0.35f), modifier = Modifier.size(22.dp))
             }
-
-            // Reading Mode (Book icon)
-            IconButton(
-                onClick = onToggleReadingMode,
-                modifier = Modifier.testTag("office_reading_mode_btn")
-            ) {
+            IconButton(onClick = onToggleReadingMode, modifier = Modifier.testTag("office_reading_mode_btn")) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -374,7 +307,7 @@ fun MobiOfficeTopBar(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.MenuBook,
-                        contentDescription = if (readingMode) "এডিটিং মোডে ফিরুন" else "পড়ার মোড",
+                        contentDescription = if (readingMode) "এডিটিংয়ে ফিরুন" else "পড়ার মোড",
                         tint = if (readingMode) Color(0xFF93C5FD) else Color.White,
                         modifier = Modifier.size(21.dp)
                     )
@@ -385,30 +318,14 @@ fun MobiOfficeTopBar(
 }
 
 @Composable
-private fun MobiDarkMenuItem(
-    label: String,
-    icon: ImageVector,
-    onClick: () -> Unit
-) {
+private fun MobiDarkMenuItem(label: String, icon: ImageVector, onClick: () -> Unit) {
     DropdownMenuItem(
-        leadingIcon = {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.85f),
-                modifier = Modifier.size(19.dp)
-            )
-        },
-        text = {
-            Text(text = label, color = Color.White, fontSize = 14.sp)
-        },
+        leadingIcon = { Icon(icon, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(19.dp)) },
+        text = { Text(label, color = Color.White, fontSize = 14.sp) },
         onClick = onClick
     )
 }
 
-/**
- * Classic Light-Gray Two-Row MobiOffice Desktop-Style Top Ribbon.
- */
 @Composable
 fun MobiOfficeTopRibbon(
     doc: OfficeDocument,
@@ -427,14 +344,15 @@ fun MobiOfficeTopRibbon(
     darkCanvas: Boolean,
     zoom: Float,
     onToggleExpanded: () -> Unit,
-    // Clipboard / Format painter
+    // Clipboard / Format Painter
     onPaste: () -> Unit,
     onCut: () -> Unit,
     onCopy: () -> Unit,
     onCopyFormat: () -> Unit,
     onPasteFormat: () -> Unit,
-    // Home / Font / Paragraph
-    onSetFontFamily: (OfficeFontFamily) -> Unit,
+    // Home / Font / Style / Paragraph
+    onSetFontId: (String) -> Unit,
+    onApplyStylePreset: (OfficeTextStylePreset) -> Unit,
     onAdjustFontSize: (Float) -> Unit,
     onCycleCase: () -> Unit,
     onClearFormatting: () -> Unit,
@@ -446,19 +364,27 @@ fun MobiOfficeTopRibbon(
     onToggleSuperscript: () -> Unit,
     onSetTextColor: (Int) -> Unit,
     onSetHighlightColor: (Int) -> Unit,
+    onCycleParaBorder: () -> Unit,
+    onSetParaShading: (Int) -> Unit,
     onSetAlign: (OfficeAlign) -> Unit,
     onSetListType: (OfficeListType) -> Unit,
     onAdjustIndent: (Int) -> Unit,
     onCycleLineSpacing: () -> Unit,
     onCycleSpaceAfter: () -> Unit,
     // Insert
+    onOpenPresets: () -> Unit,
     onInsertParagraph: () -> Unit,
+    onInsertTextBox: () -> Unit,
     onInsertTable: () -> Unit,
     onInsertBudgetTable: () -> Unit,
+    onInsertImage: () -> Unit,
+    onInsertSignature: () -> Unit,
+    onInsertDateTime: () -> Unit,
+    onOpenSymbols: () -> Unit,
     onInsertPageBreak: () -> Unit,
     onMoveSelectedBlock: (Int) -> Unit,
     onDeleteSelectedBlock: () -> Unit,
-    // Table (Excel)
+    // Table
     onAddRowBelow: () -> Unit,
     onAddRowAbove: () -> Unit,
     onDeleteRow: () -> Unit,
@@ -472,12 +398,14 @@ fun MobiOfficeTopRibbon(
     onSetPageSize: (OfficePageSize) -> Unit,
     onToggleOrientation: () -> Unit,
     onSetMarginPreset: (OfficeMarginPreset) -> Unit,
+    onOpenWatermarkDecor: () -> Unit,
     onToggleNumeralMode: () -> Unit,
     onOpenHeaderFooterDialog: () -> Unit,
     onTogglePageNumbers: () -> Unit,
     // Review
     onOpenWordCount: () -> Unit,
     onOpenFindReplace: () -> Unit,
+    onOpenGoTo: () -> Unit,
     onTrimExtraSpaces: () -> Unit,
     // View
     onToggleReadingMode: () -> Unit,
@@ -487,18 +415,19 @@ fun MobiOfficeTopRibbon(
     onToggleRuler: () -> Unit,
     onToggleDarkCanvas: () -> Unit,
     // File
+    onOpenSaveAsDialog: () -> Unit,
+    onPrint: () -> Unit,
+    onOpenVersionHistory: () -> Unit,
+    onOpenLockDialog: () -> Unit,
+    onOpenFolderDialog: () -> Unit,
+    onOpenMailMerge: () -> Unit,
+    onImportExternalFile: () -> Unit,
+    onImportTemplate: () -> Unit,
     onRenameDoc: () -> Unit,
     onDuplicateDoc: () -> Unit,
-    onImportTemplate: () -> Unit,
-    onSaveNow: () -> Unit,
-    onExportPdf: () -> Unit,
-    onSharePdf: () -> Unit
+    onSaveNow: () -> Unit
 ) {
-    Surface(
-        color = MobiRibbonBg,
-        shadowElevation = 3.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    Surface(color = MobiRibbonBg, shadowElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxWidth()) {
             if (isExpanded) {
                 Row(
@@ -523,7 +452,8 @@ fun MobiOfficeTopRibbon(
                             onCopy = onCopy,
                             onCopyFormat = onCopyFormat,
                             onPasteFormat = onPasteFormat,
-                            onSetFontFamily = onSetFontFamily,
+                            onSetFontId = onSetFontId,
+                            onApplyStylePreset = onApplyStylePreset,
                             onAdjustFontSize = onAdjustFontSize,
                             onCycleCase = onCycleCase,
                             onClearFormatting = onClearFormatting,
@@ -535,24 +465,30 @@ fun MobiOfficeTopRibbon(
                             onToggleSuperscript = onToggleSuperscript,
                             onSetTextColor = onSetTextColor,
                             onSetHighlightColor = onSetHighlightColor,
+                            onCycleParaBorder = onCycleParaBorder,
+                            onSetParaShading = onSetParaShading,
                             onSetAlign = onSetAlign,
                             onSetListType = onSetListType,
                             onAdjustIndent = onAdjustIndent,
                             onCycleLineSpacing = onCycleLineSpacing,
                             onCycleSpaceAfter = onCycleSpaceAfter
                         )
-
                         OfficeRibbonTab.INSERT -> InsertTwoRowContent(
                             hasSelectedBlock = hasSelectedBlock,
+                            onOpenPresets = onOpenPresets,
                             onInsertParagraph = onInsertParagraph,
+                            onInsertTextBox = onInsertTextBox,
                             onInsertTable = onInsertTable,
                             onInsertBudgetTable = onInsertBudgetTable,
+                            onInsertImage = onInsertImage,
+                            onInsertSignature = onInsertSignature,
+                            onInsertDateTime = onInsertDateTime,
+                            onOpenSymbols = onOpenSymbols,
                             onInsertPageBreak = onInsertPageBreak,
                             onOpenHeaderFooter = onOpenHeaderFooterDialog,
                             onMoveSelectedBlock = onMoveSelectedBlock,
                             onDeleteSelectedBlock = onDeleteSelectedBlock
                         )
-
                         OfficeRibbonTab.TABLE -> TableTwoRowContent(
                             hasSelectedTable = hasSelectedTable,
                             hasSelectedCell = hasSelectedCell,
@@ -567,23 +503,22 @@ fun MobiOfficeTopRibbon(
                             onToggleTableHeaderShade = onToggleTableHeaderShade,
                             onSetCellBgColor = onSetCellBgColor
                         )
-
                         OfficeRibbonTab.LAYOUT -> LayoutTwoRowContent(
                             doc = doc,
                             onSetPageSize = onSetPageSize,
                             onToggleOrientation = onToggleOrientation,
                             onSetMarginPreset = onSetMarginPreset,
+                            onOpenWatermarkDecor = onOpenWatermarkDecor,
                             onToggleNumeralMode = onToggleNumeralMode,
                             onOpenHeaderFooterDialog = onOpenHeaderFooterDialog,
                             onTogglePageNumbers = onTogglePageNumbers
                         )
-
                         OfficeRibbonTab.REVIEW -> ReviewTwoRowContent(
                             onOpenWordCount = onOpenWordCount,
                             onOpenFindReplace = onOpenFindReplace,
+                            onOpenGoTo = onOpenGoTo,
                             onTrimExtraSpaces = onTrimExtraSpaces
                         )
-
                         OfficeRibbonTab.VIEW -> ViewTwoRowContent(
                             zoom = zoom,
                             showRuler = showRuler,
@@ -595,20 +530,23 @@ fun MobiOfficeTopRibbon(
                             onToggleRuler = onToggleRuler,
                             onToggleDarkCanvas = onToggleDarkCanvas
                         )
-
                         OfficeRibbonTab.FILE -> FileTwoRowContent(
+                            onOpenSaveAsDialog = onOpenSaveAsDialog,
+                            onPrint = onPrint,
+                            onOpenVersionHistory = onOpenVersionHistory,
+                            onOpenLockDialog = onOpenLockDialog,
+                            onOpenFolderDialog = onOpenFolderDialog,
+                            onOpenMailMerge = onOpenMailMerge,
+                            onImportExternalFile = onImportExternalFile,
+                            onImportTemplate = onImportTemplate,
                             onRenameDoc = onRenameDoc,
                             onDuplicateDoc = onDuplicateDoc,
-                            onImportTemplate = onImportTemplate,
-                            onSaveNow = onSaveNow,
-                            onExportPdf = onExportPdf,
-                            onSharePdf = onSharePdf
+                            onSaveNow = onSaveNow
                         )
                     }
                 }
             }
 
-            // Bottom drag/collapse handle pill (exact MobiOffice detail!)
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -645,7 +583,8 @@ private fun HomeTwoRowContent(
     onCopy: () -> Unit,
     onCopyFormat: () -> Unit,
     onPasteFormat: () -> Unit,
-    onSetFontFamily: (OfficeFontFamily) -> Unit,
+    onSetFontId: (String) -> Unit,
+    onApplyStylePreset: (OfficeTextStylePreset) -> Unit,
     onAdjustFontSize: (Float) -> Unit,
     onCycleCase: () -> Unit,
     onClearFormatting: () -> Unit,
@@ -657,6 +596,8 @@ private fun HomeTwoRowContent(
     onToggleSuperscript: () -> Unit,
     onSetTextColor: (Int) -> Unit,
     onSetHighlightColor: (Int) -> Unit,
+    onCycleParaBorder: () -> Unit,
+    onSetParaShading: (Int) -> Unit,
     onSetAlign: (OfficeAlign) -> Unit,
     onSetListType: (OfficeListType) -> Unit,
     onAdjustIndent: (Int) -> Unit,
@@ -665,54 +606,36 @@ private fun HomeTwoRowContent(
 ) {
     val isBold = if (hasSelectedCell) selectedCellBold else selectedTextBlock?.bold == true
     val isItalic = if (hasSelectedCell) selectedCellItalic else selectedTextBlock?.italic == true
-    val isUnderline = selectedTextBlock?.underline == true
-    val isStrike = selectedTextBlock?.strikethrough == true
-    val isSub = selectedTextBlock?.subscript == true
-    val isSup = selectedTextBlock?.superscript == true
     val curAlign = (if (hasSelectedCell) selectedCellAlign else selectedTextBlock?.align) ?: OfficeAlign.LEFT
     val curList = selectedTextBlock?.listType ?: OfficeListType.NONE
     val enabledFmt = hasSelectedBlock || hasSelectedCell
     val textEnabled = selectedTextBlock != null
 
     var fontMenuOpen by remember { mutableStateOf(false) }
+    var styleMenuOpen by remember { mutableStateOf(false) }
     var textColorMenuOpen by remember { mutableStateOf(false) }
     var highlightMenuOpen by remember { mutableStateOf(false) }
+    var shadeMenuOpen by remember { mutableStateOf(false) }
 
-    // Group 1: Clipboard (Tall Paste + Cut/Copy + Copy/Paste Format!)
-    MobiTallButton(
-        icon = Icons.Rounded.ContentPaste,
-        label = "পেস্ট",
-        enabled = textEnabled,
-        onClick = onPaste
-    )
+    val allFonts = remember { BENGALI_PDF_FONT_LIST + ENGLISH_PDF_FONT_LIST }
+    val activeFontLabel = allFonts.firstOrNull { it.id == selectedTextBlock?.fontId }?.labelBn?.substringBefore(" (") ?: "নোতো সেরিফ"
+
+    // Group 1: Clipboard & Format Painter
+    MobiTallButton(Icons.Rounded.ContentPaste, "পেস্ট", enabled = textEnabled, onClick = onPaste)
     Column {
         MobiCompactTextBtn(Icons.Rounded.ContentCut, "কাট", enabled = textEnabled, onClick = onCut)
         MobiCompactTextBtn(Icons.Rounded.ContentCopy, "কপি", enabled = textEnabled, onClick = onCopy)
     }
     Column {
-        MobiCompactTextBtn(
-            icon = Icons.Rounded.FormatPaint,
-            label = "কপি ফরম্যাট",
-            enabled = textEnabled,
-            active = hasCopiedFormat,
-            onClick = onCopyFormat
-        )
-        MobiCompactTextBtn(
-            icon = Icons.Rounded.ContentPaste,
-            label = "পেস্ট ফরম্যাট",
-            enabled = textEnabled && hasCopiedFormat,
-            onClick = onPasteFormat
-        )
+        MobiCompactTextBtn(Icons.Rounded.FormatPaint, "কপি ফরম্যাট", enabled = textEnabled, active = hasCopiedFormat, onClick = onCopyFormat)
+        MobiCompactTextBtn(Icons.Rounded.ContentPaste, "পেস্ট ফরম্যাট", enabled = textEnabled && hasCopiedFormat, onClick = onPasteFormat)
     }
 
     MobiGroupDivider()
 
-    // Group 2: Font (Top: Font Name + Size | Bottom: B I U S X₂ X²)
+    // Group 2: Bundled Bangla/English Font + Size + B I U S X₂ X²
     Column {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 4.dp)
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
             Box {
                 Surface(
                     color = Color.White,
@@ -722,184 +645,121 @@ private fun HomeTwoRowContent(
                         .minimumInteractiveComponentSize()
                         .height(34.dp)
                         .clickable(enabled = textEnabled) { fontMenuOpen = true }
+                        .testTag("office_font_picker_btn")
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 8.dp)
-                    ) {
-                        Text(
-                            text = (selectedTextBlock?.fontFamily ?: OfficeFontFamily.DEFAULT).labelBn,
-                            fontSize = 12.sp,
-                            color = if (textEnabled) MobiRibbonIcon else MobiRibbonMuted
-                        )
-                        Icon(
-                            imageVector = Icons.Rounded.ArrowDropDown,
-                            contentDescription = "ফন্ট",
-                            tint = MobiRibbonIcon,
-                            modifier = Modifier.size(16.dp)
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp)) {
+                        Text(activeFontLabel, fontSize = 11.5.sp, color = if (textEnabled) MobiRibbonIcon else MobiRibbonMuted, maxLines = 1)
+                        Icon(Icons.Rounded.ArrowDropDown, contentDescription = "ফন্ট", tint = MobiRibbonIcon, modifier = Modifier.size(16.dp))
                     }
                 }
-                DropdownMenu(
-                    expanded = fontMenuOpen,
-                    onDismissRequest = { fontMenuOpen = false }
-                ) {
-                    OfficeFontFamily.entries.forEach { ff ->
+                DropdownMenu(expanded = fontMenuOpen, onDismissRequest = { fontMenuOpen = false }) {
+                    allFonts.forEach { fi ->
                         DropdownMenuItem(
-                            text = { Text("${ff.labelBn} (${ff.shortLabel})") },
-                            onClick = {
-                                fontMenuOpen = false
-                                onSetFontFamily(ff)
-                            }
+                            text = { Text(fi.labelBn, fontSize = 13.sp) },
+                            onClick = { fontMenuOpen = false; onSetFontId(fi.id) }
                         )
                     }
                 }
             }
             Spacer(Modifier.width(4.dp))
-            // Font size stepper
-            Surface(
-                color = Color.White,
-                border = BorderStroke(0.8.dp, Color(0xFFBCBCBC)),
-                shape = RoundedCornerShape(4.dp),
-                modifier = Modifier.height(34.dp)
-            ) {
+            Surface(color = Color.White, border = BorderStroke(0.8.dp, Color(0xFFBCBCBC)), shape = RoundedCornerShape(4.dp), modifier = Modifier.height(34.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    MobiIconSquare(Icons.Rounded.Remove, "ছোট", enabled = textEnabled, sizeDp = 34) {
-                        onAdjustFontSize(-1f)
-                    }
+                    MobiIconSquare(Icons.Rounded.Remove, "ছোট", enabled = textEnabled, sizeDp = 34) { onAdjustFontSize(-1f) }
                     val fontPt = (selectedTextBlock?.fontSizeSp ?: 13f).toInt()
                     Text(
-                        text = if (doc.numeralMode == OfficeNumeralMode.BENGALI) {
-                            "${OfficeFormulaEngine.toBanglaDigits(fontPt.toString())} pt"
-                        } else "$fontPt pt",
+                        text = if (doc.numeralMode == OfficeNumeralMode.BENGALI) "${OfficeFormulaEngine.toBanglaDigits(fontPt.toString())} pt" else "$fontPt pt",
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MobiRibbonIcon,
                         modifier = Modifier.padding(horizontal = 2.dp)
                     )
-                    MobiIconSquare(Icons.Rounded.Add, "বড়", enabled = textEnabled, sizeDp = 34) {
-                        onAdjustFontSize(1f)
-                    }
+                    MobiIconSquare(Icons.Rounded.Add, "বড়", enabled = textEnabled, sizeDp = 34) { onAdjustFontSize(1f) }
                 }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             MobiIconSquare(Icons.Rounded.FormatBold, "বোল্ড", active = isBold, enabled = enabledFmt, tag = "office_bold_btn", onClick = onToggleBold)
             MobiIconSquare(Icons.Rounded.FormatItalic, "ইটালিক", active = isItalic, enabled = enabledFmt, tag = "office_italic_btn", onClick = onToggleItalic)
-            MobiIconSquare(Icons.Rounded.FormatUnderlined, "আন্ডারলাইন", active = isUnderline, enabled = textEnabled, tag = "office_underline_btn", onClick = onToggleUnderline)
-            MobiIconSquare(Icons.Rounded.FormatStrikethrough, "স্ট্রাইকথ্রু", active = isStrike, enabled = textEnabled, tag = "office_strike_btn", onClick = onToggleStrike)
-            MobiIconSquare(Icons.Rounded.Subscript, "সাবস্ক্রিপ্ট", active = isSub, enabled = textEnabled, onClick = onToggleSubscript)
-            MobiIconSquare(Icons.Rounded.Superscript, "সুপারস্ক্রিপ্ট", active = isSup, enabled = textEnabled, onClick = onToggleSuperscript)
+            MobiIconSquare(Icons.Rounded.FormatUnderlined, "আন্ডারলাইন", active = selectedTextBlock?.underline == true, enabled = textEnabled, tag = "office_underline_btn", onClick = onToggleUnderline)
+            MobiIconSquare(Icons.Rounded.FormatStrikethrough, "স্ট্রাইকথ্রু", active = selectedTextBlock?.strikethrough == true, enabled = textEnabled, tag = "office_strike_btn", onClick = onToggleStrike)
+            MobiIconSquare(Icons.Rounded.Subscript, "সাবস্ক্রিপ্ট", active = selectedTextBlock?.subscript == true, enabled = textEnabled, onClick = onToggleSubscript)
+            MobiIconSquare(Icons.Rounded.Superscript, "সুপারস্ক্রিপ্ট", active = selectedTextBlock?.superscript == true, enabled = textEnabled, onClick = onToggleSuperscript)
         }
     }
 
     MobiGroupDivider()
 
-    // Group 3: Case, Clear, Highlight & Text Color (Screenshot 2 left side!)
+    // Group 3: Styles, Case, Clear, Highlight & Text Color
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            Box {
+                MobiCompactTextBtn(Icons.Rounded.Title, selectedTextBlock?.stylePreset?.labelBn ?: "স্টাইল", enabled = textEnabled) { styleMenuOpen = true }
+                DropdownMenu(expanded = styleMenuOpen, onDismissRequest = { styleMenuOpen = false }) {
+                    OfficeTextStylePreset.entries.forEach { st ->
+                        DropdownMenuItem(
+                            text = { Text(st.labelBn, fontWeight = if (st.bold) FontWeight.Bold else FontWeight.Normal) },
+                            onClick = { styleMenuOpen = false; onApplyStylePreset(st) }
+                        )
+                    }
+                }
+            }
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable(enabled = textEnabled, onClick = onCycleCase)
+                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)).clickable(enabled = textEnabled, onClick = onCycleCase)
             ) {
-                Text(
-                    text = "Aa",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (textEnabled) MobiRibbonIcon else MobiRibbonMuted
-                )
+                Text("Aa", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = if (textEnabled) MobiRibbonIcon else MobiRibbonMuted)
             }
-            MobiIconSquare(Icons.Rounded.FormatClear, "ফরম্যাট মুছুন", enabled = textEnabled, sizeDp = 44, onClick = onClearFormatting)
+            MobiIconSquare(Icons.Rounded.FormatClear, "ফরম্যাট মুছুন", enabled = textEnabled, sizeDp = 40, onClick = onClearFormatting)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // Highlight color button ("ab" + yellow underline)
             Box {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable(enabled = textEnabled) { highlightMenuOpen = true }
+                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)).clickable(enabled = textEnabled) { highlightMenuOpen = true }
                 ) {
-                    Text(
-                        text = "ab",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (textEnabled) MobiRibbonIcon else MobiRibbonMuted
-                    )
+                    Text("ab", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (textEnabled) MobiRibbonIcon else MobiRibbonMuted)
                     val curHl = selectedTextBlock?.highlightColorInt ?: 0
-                    Box(
-                        modifier = Modifier
-                            .width(20.dp)
-                            .height(4.dp)
-                            .background(if (curHl != 0) Color(curHl) else Color(0xFFFEF08A))
-                            .border(0.4.dp, Color(0xFF94A3B8))
-                    )
+                    Box(modifier = Modifier.width(20.dp).height(4.dp).background(if (curHl != 0) Color(curHl) else Color(0xFFFEF08A)).border(0.4.dp, Color(0xFF94A3B8)))
                 }
-                DropdownMenu(
-                    expanded = highlightMenuOpen,
-                    onDismissRequest = { highlightMenuOpen = false }
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(8.dp)
-                    ) {
+                DropdownMenu(expanded = highlightMenuOpen, onDismissRequest = { highlightMenuOpen = false }) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(8.dp)) {
                         OfficePalette.HIGHLIGHT_COLORS.forEach { colInt ->
-                            SwatchDot(
-                                colorInt = colInt,
-                                selected = selectedTextBlock?.highlightColorInt == colInt,
-                                isClear = colInt == 0
-                            ) {
-                                highlightMenuOpen = false
-                                onSetHighlightColor(colInt)
+                            SwatchDot(colInt, selected = selectedTextBlock?.highlightColorInt == colInt, isClear = colInt == 0) {
+                                highlightMenuOpen = false; onSetHighlightColor(colInt)
                             }
                         }
                     }
                 }
             }
-            // Text color button ("A" + color bar)
             Box {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable(enabled = enabledFmt) { textColorMenuOpen = true }
+                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)).clickable(enabled = enabledFmt) { textColorMenuOpen = true }
                 ) {
-                    Text(
-                        text = "A",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = if (enabledFmt) MobiRibbonIcon else MobiRibbonMuted
-                    )
-                    val curCol = selectedTextBlock?.textColorInt ?: 0xFF1A202C.toInt()
-                    Box(
-                        modifier = Modifier
-                            .width(20.dp)
-                            .height(4.dp)
-                            .background(Color(curCol))
-                    )
+                    Text("A", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = if (enabledFmt) MobiRibbonIcon else MobiRibbonMuted)
+                    Box(modifier = Modifier.width(20.dp).height(4.dp).background(Color(selectedTextBlock?.textColorInt ?: 0xFF1A202C.toInt())))
                 }
-                DropdownMenu(
-                    expanded = textColorMenuOpen,
-                    onDismissRequest = { textColorMenuOpen = false }
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(8.dp)
-                    ) {
+                DropdownMenu(expanded = textColorMenuOpen, onDismissRequest = { textColorMenuOpen = false }) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(8.dp)) {
                         OfficePalette.TEXT_COLORS.forEach { colInt ->
-                            SwatchDot(
-                                colorInt = colInt,
-                                selected = selectedTextBlock?.textColorInt == colInt
-                            ) {
-                                textColorMenuOpen = false
-                                onSetTextColor(colInt)
+                            SwatchDot(colInt, selected = selectedTextBlock?.textColorInt == colInt) {
+                                textColorMenuOpen = false; onSetTextColor(colInt)
+                            }
+                        }
+                    }
+                }
+            }
+            // Paragraph Border & Shading
+            MobiIconSquare(Icons.Rounded.BorderOuter, "প্যারা বর্ডার", active = (selectedTextBlock?.paraBorder ?: OfficeBorderStyle.NONE) != OfficeBorderStyle.NONE, enabled = textEnabled, sizeDp = 42, onClick = onCycleParaBorder)
+            Box {
+                MobiIconSquare(Icons.Rounded.Palette, "প্যারা শেডিং", active = (selectedTextBlock?.paraShadingColorInt ?: 0) != 0, enabled = textEnabled, sizeDp = 42) { shadeMenuOpen = true }
+                DropdownMenu(expanded = shadeMenuOpen, onDismissRequest = { shadeMenuOpen = false }) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(8.dp)) {
+                        OfficePalette.CELL_BG_COLORS.forEach { colInt ->
+                            SwatchDot(colInt, selected = selectedTextBlock?.paraShadingColorInt == colInt, isClear = colInt == 0) {
+                                shadeMenuOpen = false; onSetParaShading(colInt)
                             }
                         }
                     }
@@ -910,61 +770,29 @@ private fun HomeTwoRowContent(
 
     MobiGroupDivider()
 
-    // Group 4: Paragraph (Top: Lists & Indent | Bottom: Alignments + Line Spacing + Space After)
+    // Group 4: Paragraph Lists, Indent, Alignment, Spacing
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MobiIconSquare(
-                Icons.AutoMirrored.Rounded.FormatListBulleted,
-                "বুলেট",
-                active = curList == OfficeListType.BULLET,
-                enabled = textEnabled,
-                sizeDp = 44
-            ) {
+            MobiIconSquare(Icons.AutoMirrored.Rounded.FormatListBulleted, "বুলেট", active = curList == OfficeListType.BULLET, enabled = textEnabled, sizeDp = 42) {
                 onSetListType(if (curList == OfficeListType.BULLET) OfficeListType.NONE else OfficeListType.BULLET)
             }
-            MobiIconSquare(
-                Icons.Rounded.FormatListNumbered,
-                "নাম্বার",
-                active = curList == OfficeListType.NUMBERED,
-                enabled = textEnabled,
-                sizeDp = 44
-            ) {
+            MobiIconSquare(Icons.Rounded.FormatListNumbered, "নাম্বার", active = curList == OfficeListType.NUMBERED, enabled = textEnabled, sizeDp = 42) {
                 onSetListType(if (curList == OfficeListType.NUMBERED) OfficeListType.NONE else OfficeListType.NUMBERED)
             }
-            MobiIconSquare(Icons.AutoMirrored.Rounded.FormatIndentIncrease, "ইন্ডেন্ট+", enabled = textEnabled, sizeDp = 44) {
-                onAdjustIndent(1)
-            }
-            MobiIconSquare(Icons.AutoMirrored.Rounded.FormatIndentDecrease, "ইন্ডেন্ট-", enabled = textEnabled, sizeDp = 44) {
-                onAdjustIndent(-1)
-            }
+            MobiIconSquare(Icons.AutoMirrored.Rounded.FormatIndentIncrease, "ইন্ডেন্ট+", enabled = textEnabled, sizeDp = 42) { onAdjustIndent(1) }
+            MobiIconSquare(Icons.AutoMirrored.Rounded.FormatIndentDecrease, "ইন্ডেন্ট-", enabled = textEnabled, sizeDp = 42) { onAdjustIndent(-1) }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MobiIconSquare(Icons.AutoMirrored.Rounded.FormatAlignLeft, "বামে", active = curAlign == OfficeAlign.LEFT, enabled = enabledFmt, sizeDp = 44) {
-                onSetAlign(OfficeAlign.LEFT)
-            }
-            MobiIconSquare(Icons.Rounded.FormatAlignCenter, "মাঝে", active = curAlign == OfficeAlign.CENTER, enabled = enabledFmt, sizeDp = 44) {
-                onSetAlign(OfficeAlign.CENTER)
-            }
-            MobiIconSquare(Icons.AutoMirrored.Rounded.FormatAlignRight, "ডানে", active = curAlign == OfficeAlign.RIGHT, enabled = enabledFmt, sizeDp = 44) {
-                onSetAlign(OfficeAlign.RIGHT)
-            }
-            MobiIconSquare(Icons.Rounded.FormatAlignJustify, "সমান", active = curAlign == OfficeAlign.JUSTIFY, enabled = textEnabled, sizeDp = 44) {
-                onSetAlign(OfficeAlign.JUSTIFY)
-            }
-            MobiIconSquare(Icons.Rounded.FormatLineSpacing, "লাইন স্পেসিং", enabled = textEnabled, sizeDp = 44, onClick = onCycleLineSpacing)
+            MobiIconSquare(Icons.AutoMirrored.Rounded.FormatAlignLeft, "বামে", active = curAlign == OfficeAlign.LEFT, enabled = enabledFmt, sizeDp = 42) { onSetAlign(OfficeAlign.LEFT) }
+            MobiIconSquare(Icons.Rounded.FormatAlignCenter, "মাঝে", active = curAlign == OfficeAlign.CENTER, enabled = enabledFmt, sizeDp = 42) { onSetAlign(OfficeAlign.CENTER) }
+            MobiIconSquare(Icons.AutoMirrored.Rounded.FormatAlignRight, "ডানে", active = curAlign == OfficeAlign.RIGHT, enabled = enabledFmt, sizeDp = 42) { onSetAlign(OfficeAlign.RIGHT) }
+            MobiIconSquare(Icons.Rounded.FormatAlignJustify, "সমান", active = curAlign == OfficeAlign.JUSTIFY, enabled = textEnabled, sizeDp = 42) { onSetAlign(OfficeAlign.JUSTIFY) }
+            MobiIconSquare(Icons.Rounded.FormatLineSpacing, "লাইন স্পেসিং", enabled = textEnabled, sizeDp = 42, onClick = onCycleLineSpacing)
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable(enabled = textEnabled, onClick = onCycleSpaceAfter)
+                modifier = Modifier.size(42.dp).clip(RoundedCornerShape(6.dp)).clickable(enabled = textEnabled, onClick = onCycleSpaceAfter)
             ) {
-                Text(
-                    text = "¶",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (textEnabled) MobiRibbonIcon else MobiRibbonMuted
-                )
+                Text("¶", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (textEnabled) MobiRibbonIcon else MobiRibbonMuted)
             }
         }
     }
@@ -973,20 +801,38 @@ private fun HomeTwoRowContent(
 @Composable
 private fun InsertTwoRowContent(
     hasSelectedBlock: Boolean,
+    onOpenPresets: () -> Unit,
     onInsertParagraph: () -> Unit,
+    onInsertTextBox: () -> Unit,
     onInsertTable: () -> Unit,
     onInsertBudgetTable: () -> Unit,
+    onInsertImage: () -> Unit,
+    onInsertSignature: () -> Unit,
+    onInsertDateTime: () -> Unit,
+    onOpenSymbols: () -> Unit,
     onInsertPageBreak: () -> Unit,
     onOpenHeaderFooter: () -> Unit,
     onMoveSelectedBlock: (Int) -> Unit,
     onDeleteSelectedBlock: () -> Unit
 ) {
-    MobiTallButton(Icons.Rounded.Description, "প্যারাগ্রাফ", tag = "office_insert_paragraph_btn", onClick = onInsertParagraph)
-    MobiTallButton(Icons.Rounded.TableChart, "টেবিল ৩×৪", accent = MobiAccentBlue, tag = "office_insert_table_btn", onClick = onInsertTable)
-    MobiTallButton(Icons.Rounded.Functions, "হিসাব টেবিল", accent = MobiAccentBlue, tag = "office_insert_budget_btn", onClick = onInsertBudgetTable)
+    MobiTallButton(Icons.Rounded.Bookmark, "প্রিসেট", accent = MobiAccentBlue, tag = "office_insert_preset_btn", onClick = onOpenPresets)
+    MobiTallButton(Icons.Rounded.Image, "ছবি", tag = "office_insert_image_btn", onClick = onInsertImage)
+    MobiTallButton(Icons.Rounded.Draw, "স্বাক্ষর", accent = Color(0xFF0F766E), tag = "office_insert_signature_btn", onClick = onInsertSignature)
     MobiGroupDivider()
     Column {
-        MobiCompactTextBtn(Icons.Rounded.HorizontalRule, "পেজ ব্রেক", tag = "office_insert_pagebreak_btn", onClick = onInsertPageBreak)
+        MobiCompactTextBtn(Icons.Rounded.Description, "প্যারাগ্রাফ", tag = "office_insert_paragraph_btn", onClick = onInsertParagraph)
+        MobiCompactTextBtn(Icons.Rounded.BorderOuter, "টেক্সট বক্স", onClick = onInsertTextBox)
+    }
+    Column {
+        MobiCompactTextBtn(Icons.Rounded.TableChart, "টেবিল ৩×৪", accent = MobiAccentBlue, tag = "office_insert_table_btn", onClick = onInsertTable)
+        MobiCompactTextBtn(Icons.Rounded.Functions, "হিসাব টেবিল", accent = MobiAccentBlue, tag = "office_insert_budget_btn", onClick = onInsertBudgetTable)
+    }
+    Column {
+        MobiCompactTextBtn(Icons.Rounded.Event, "তারিখ/সময়", onClick = onInsertDateTime)
+        MobiCompactTextBtn(label = "৳ সিম্বল", onClick = onOpenSymbols)
+    }
+    Column {
+        MobiCompactTextBtn(Icons.Rounded.HorizontalRule, "পেজ ব্রেক", onClick = onInsertPageBreak)
         MobiCompactTextBtn(Icons.Rounded.Edit, "হেডার/ফুটার", onClick = onOpenHeaderFooter)
     }
     MobiGroupDivider()
@@ -1033,11 +879,7 @@ private fun TableTwoRowContent(
             Text("সেল রং", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MobiRibbonMuted)
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 OfficePalette.CELL_BG_COLORS.forEach { colInt ->
-                    SwatchDot(
-                        colorInt = colInt,
-                        selected = selectedCellBgInt == colInt,
-                        isClear = colInt == 0
-                    ) { onSetCellBgColor(colInt) }
+                    SwatchDot(colInt, selected = selectedCellBgInt == colInt, isClear = colInt == 0) { onSetCellBgColor(colInt) }
                 }
             }
         }
@@ -1050,52 +892,30 @@ private fun LayoutTwoRowContent(
     onSetPageSize: (OfficePageSize) -> Unit,
     onToggleOrientation: () -> Unit,
     onSetMarginPreset: (OfficeMarginPreset) -> Unit,
+    onOpenWatermarkDecor: () -> Unit,
     onToggleNumeralMode: () -> Unit,
     onOpenHeaderFooterDialog: () -> Unit,
     onTogglePageNumbers: () -> Unit
 ) {
     Column {
-        MobiCompactTextBtn(
-            label = "A4 পেজ",
-            active = doc.pageSize == OfficePageSize.A4,
-            onClick = { onSetPageSize(OfficePageSize.A4) }
-        )
-        MobiCompactTextBtn(
-            label = "লিগ্যাল পেজ",
-            active = doc.pageSize == OfficePageSize.LEGAL,
-            onClick = { onSetPageSize(OfficePageSize.LEGAL) }
-        )
-    }
-    MobiTallButton(
-        icon = Icons.Rounded.Description,
-        label = doc.orientation.labelBn,
-        onClick = onToggleOrientation
-    )
-    MobiGroupDivider()
-    Column {
         Row {
-            OfficeMarginPreset.entries.forEach { mp ->
-                MobiCompactTextBtn(
-                    label = mp.labelBn,
-                    active = kotlin.math.abs(doc.marginMm - mp.marginMm) <= 3,
-                    onClick = { onSetMarginPreset(mp) }
-                )
+            OfficePageSize.entries.forEach { ps ->
+                MobiCompactTextBtn(label = ps.labelBn, active = doc.pageSize == ps, onClick = { onSetPageSize(ps) })
             }
         }
         Row {
-            MobiCompactTextBtn(
-                label = doc.numeralMode.labelBn,
-                active = doc.numeralMode == OfficeNumeralMode.BENGALI,
-                onClick = onToggleNumeralMode
-            )
-            MobiCompactTextBtn(
-                label = if (doc.showPageNumbers) "পৃষ্ঠা নং: চালু" else "পৃষ্ঠা নং: বন্ধ",
-                active = doc.showPageNumbers,
-                onClick = onTogglePageNumbers
-            )
+            OfficeMarginPreset.entries.forEach { mp ->
+                MobiCompactTextBtn(label = mp.labelBn, active = kotlin.math.abs(doc.marginMm - mp.marginMm) <= 3, onClick = { onSetMarginPreset(mp) })
+            }
         }
     }
+    MobiTallButton(Icons.Rounded.Description, doc.orientation.labelBn, onClick = onToggleOrientation)
+    MobiTallButton(Icons.Rounded.Palette, "ওয়াটারমার্ক/বর্ডার", accent = MobiAccentBlue, onClick = onOpenWatermarkDecor)
     MobiGroupDivider()
+    Column {
+        MobiCompactTextBtn(label = doc.numeralMode.labelBn, active = doc.numeralMode == OfficeNumeralMode.BENGALI, onClick = onToggleNumeralMode)
+        MobiCompactTextBtn(label = if (doc.showPageNumbers) "পৃষ্ঠা নং: চালু" else "পৃষ্ঠা নং: বন্ধ", active = doc.showPageNumbers, onClick = onTogglePageNumbers)
+    }
     MobiTallButton(Icons.Rounded.Edit, "হেডার/ফুটার", onClick = onOpenHeaderFooterDialog)
 }
 
@@ -1103,10 +923,12 @@ private fun LayoutTwoRowContent(
 private fun ReviewTwoRowContent(
     onOpenWordCount: () -> Unit,
     onOpenFindReplace: () -> Unit,
+    onOpenGoTo: () -> Unit,
     onTrimExtraSpaces: () -> Unit
 ) {
     MobiTallButton(Icons.Rounded.TextFields, "শব্দ গণনা", tag = "office_word_count_btn", onClick = onOpenWordCount)
     MobiTallButton(Icons.Rounded.FindReplace, "খুঁজুন ও বদলান", accent = MobiAccentBlue, tag = "office_find_replace_btn", onClick = onOpenFindReplace)
+    MobiTallButton(Icons.Rounded.Navigation, "দ্রুত যান", onClick = onOpenGoTo)
     MobiTallButton(Icons.Rounded.CleaningServices, "ফাঁকা স্পেস পরিষ্কার", onClick = onTrimExtraSpaces)
 }
 
@@ -1134,7 +956,7 @@ private fun ViewTwoRowContent(
             MobiCompactTextBtn(Icons.Rounded.Straighten, if (showRuler) "রুলার: চালু" else "রুলার: বন্ধ", active = showRuler, onClick = onToggleRuler)
             MobiCompactTextBtn(
                 icon = if (darkCanvas) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
-                label = if (darkCanvas) "ডার্ক ব্যাকড্রপ" else "লাইট ব্যাকড্রপ",
+                label = if (darkCanvas) "ডার্ক" else "লাইট",
                 active = darkCanvas,
                 onClick = onToggleDarkCanvas
             )
@@ -1144,27 +966,40 @@ private fun ViewTwoRowContent(
 
 @Composable
 private fun FileTwoRowContent(
+    onOpenSaveAsDialog: () -> Unit,
+    onPrint: () -> Unit,
+    onOpenVersionHistory: () -> Unit,
+    onOpenLockDialog: () -> Unit,
+    onOpenFolderDialog: () -> Unit,
+    onOpenMailMerge: () -> Unit,
+    onImportExternalFile: () -> Unit,
+    onImportTemplate: () -> Unit,
     onRenameDoc: () -> Unit,
     onDuplicateDoc: () -> Unit,
-    onImportTemplate: () -> Unit,
-    onSaveNow: () -> Unit,
-    onExportPdf: () -> Unit,
-    onSharePdf: () -> Unit
+    onSaveNow: () -> Unit
 ) {
-    MobiTallButton(Icons.Rounded.FileDownload, "টেমপ্লেট আনুন", accent = MobiAccentBlue, tag = "office_import_template_btn", onClick = onImportTemplate)
-    MobiTallButton(Icons.Rounded.PictureAsPdf, "PDF তৈরি", accent = Color(0xFFB91C1C), tag = "office_export_pdf_btn", onClick = onExportPdf)
-    MobiTallButton(Icons.Rounded.Share, "শেয়ার", tag = "office_share_pdf_btn", onClick = onSharePdf)
+    MobiTallButton(Icons.Rounded.SaveAs, "সেভ (ফোন/Drive)", accent = MobiAccentBlue, tag = "office_save_as_btn", onClick = onOpenSaveAsDialog)
+    MobiTallButton(Icons.Rounded.Print, "প্রিন্ট", accent = Color(0xFF0F766E), tag = "office_print_btn", onClick = onPrint)
+    MobiTallButton(Icons.Rounded.GroupAdd, "মেইল মার্জ", accent = MobiAccentBlue, tag = "office_mail_merge_btn", onClick = onOpenMailMerge)
     MobiGroupDivider()
     Column {
-        MobiCompactTextBtn(Icons.Rounded.Edit, "নাম বদল", onClick = onRenameDoc)
-        MobiCompactTextBtn(Icons.Rounded.ContentCopy, "ডুপ্লিকেট", onClick = onDuplicateDoc)
+        MobiCompactTextBtn(Icons.Rounded.FileDownload, "টেমপ্লেট আনুন", tag = "office_import_template_btn", onClick = onImportTemplate)
+        MobiCompactTextBtn(Icons.Rounded.FileOpen, "DOCX/TXT খুলুন", onClick = onImportExternalFile)
     }
-    MobiTallButton(Icons.Rounded.Save, "সংরক্ষণ", onClick = onSaveNow)
+    Column {
+        MobiCompactTextBtn(Icons.Rounded.History, "ভার্সন হিস্ট্রি", onClick = onOpenVersionHistory)
+        MobiCompactTextBtn(Icons.Rounded.Lock, "পিন লক", onClick = onOpenLockDialog)
+    }
+    Column {
+        MobiCompactTextBtn(Icons.Rounded.Folder, "ফোল্ডার", onClick = onOpenFolderDialog)
+        MobiCompactTextBtn(Icons.Rounded.Edit, "নাম বদল", onClick = onRenameDoc)
+    }
+    Column {
+        MobiCompactTextBtn(Icons.Rounded.ContentCopy, "ডুপ্লিকেট", onClick = onDuplicateDoc)
+        MobiCompactTextBtn(Icons.Rounded.Save, "সংরক্ষণ", onClick = onSaveNow)
+    }
 }
 
-/**
- * MobiOffice Sheets-style contextual Formula Bar right underneath the light-gray ribbon.
- */
 @Composable
 fun OfficeFormulaBar(
     coordLabel: String,
@@ -1176,45 +1011,21 @@ fun OfficeFormulaBar(
     onDismissSelection: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        color = Color(0xFFF7F7F7),
-        shadowElevation = 2.dp,
-        modifier = modifier.fillMaxWidth()
-    ) {
+    Surface(color = Color(0xFFF7F7F7), shadowElevation = 2.dp, modifier = modifier.fillMaxWidth()) {
         Column {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
-                Surface(
-                    color = MobiAccentBlueSoft,
-                    shape = RoundedCornerShape(4.dp),
-                    border = BorderStroke(1.dp, MobiAccentBlue.copy(alpha = 0.4f))
-                ) {
-                    Text(
-                        text = coordLabel,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MobiAccentBlue,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                    )
+                Surface(color = MobiAccentBlueSoft, shape = RoundedCornerShape(4.dp), border = BorderStroke(1.dp, MobiAccentBlue.copy(alpha = 0.4f))) {
+                    Text(coordLabel, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = MobiAccentBlue, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp))
                 }
                 Spacer(Modifier.width(6.dp))
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .background(if (isFormula) MobiAccentBlue else Color(0xFFD9D9D9))
+                    modifier = Modifier.size(26.dp).clip(CircleShape).background(if (isFormula) MobiAccentBlue else Color(0xFFD9D9D9))
                 ) {
-                    Text(
-                        text = "fx",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = if (isFormula) Color.White else MobiRibbonIcon
-                    )
+                    Text("fx", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = if (isFormula) Color.White else MobiRibbonIcon)
                 }
                 Spacer(Modifier.width(6.dp))
                 Box(
@@ -1224,89 +1035,44 @@ fun OfficeFormulaBar(
                         .heightIn(min = 36.dp)
                         .clip(RoundedCornerShape(4.dp))
                         .background(Color.White)
-                        .border(
-                            1.dp,
-                            if (isFormula) MobiAccentBlue else Color(0xFFBDBDBD),
-                            RoundedCornerShape(4.dp)
-                        )
+                        .border(1.dp, if (isFormula) MobiAccentBlue else Color(0xFFBDBDBD), RoundedCornerShape(4.dp))
                         .padding(horizontal = 8.dp, vertical = 6.dp)
                 ) {
                     if (rawContent.isEmpty()) {
-                        Text(
-                            text = "লেখা বা ফর্মুলা (=SUM(...)) লিখুন",
-                            fontSize = 12.sp,
-                            color = MobiRibbonMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Text("লেখা বা ফর্মুলা (=SUM(...)) লিখুন", fontSize = 12.sp, color = MobiRibbonMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     BasicTextField(
                         value = rawContent,
                         onValueChange = onValueChange,
                         singleLine = true,
-                        textStyle = TextStyle(
-                            color = if (isFormula) MobiAccentBlue else Color(0xFF1A1A1A),
-                            fontSize = 13.sp,
-                            fontWeight = if (isFormula) FontWeight.SemiBold else FontWeight.Normal
-                        ),
+                        textStyle = TextStyle(color = if (isFormula) MobiAccentBlue else Color(0xFF1A1A1A), fontSize = 13.sp, fontWeight = if (isFormula) FontWeight.SemiBold else FontWeight.Normal),
                         cursorBrush = SolidColor(MobiAccentBlue),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("office_formula_input")
+                        modifier = Modifier.fillMaxWidth().testTag("office_formula_input")
                     )
                 }
                 if (isFormula && evaluatedPreview.isNotBlank()) {
                     Spacer(Modifier.width(6.dp))
                     Surface(color = Color(0xFFDCFCE7), shape = RoundedCornerShape(4.dp)) {
-                        Text(
-                            text = "= $evaluatedPreview",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF166534),
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
-                        )
+                        Text("= $evaluatedPreview", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF166534), maxLines = 1, modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp))
                     }
                 }
-                IconButton(
-                    onClick = onDismissSelection,
-                    modifier = Modifier.testTag("office_formula_close_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "বন্ধ",
-                        tint = MobiRibbonMuted,
-                        modifier = Modifier.size(18.dp)
-                    )
+                IconButton(onClick = onDismissSelection, modifier = Modifier.testTag("office_formula_close_btn")) {
+                    Icon(Icons.Rounded.Close, contentDescription = "বন্ধ", tint = MobiRibbonMuted, modifier = Modifier.size(18.dp))
                 }
             }
-
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(start = 8.dp, end = 8.dp, bottom = 5.dp)
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 8.dp, end = 8.dp, bottom = 5.dp)
             ) {
                 listOf("SUM", "AVERAGE", "COUNT", "MIN", "MAX", "IF").forEach { fn ->
                     Surface(
                         color = Color.White,
                         shape = RoundedCornerShape(999.dp),
                         border = BorderStroke(0.8.dp, MobiAccentBlue.copy(alpha = 0.4f)),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(999.dp))
-                            .clickable { onInsertFormulaTemplate(fn) }
-                            .testTag("office_fn_${fn.lowercase()}_chip")
+                        modifier = Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(999.dp)).clickable { onInsertFormulaTemplate(fn) }.testTag("office_fn_${fn.lowercase()}_chip")
                     ) {
-                        Text(
-                            text = "=$fn",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MobiAccentBlue,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
+                        Text("=$fn", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MobiAccentBlue, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
                     }
                 }
             }
@@ -1315,17 +1081,9 @@ fun OfficeFormulaBar(
     }
 }
 
-// ---- Reusable MobiOffice Ribbon Primitives ----
-
 @Composable
 private fun MobiGroupDivider() {
-    Box(
-        modifier = Modifier
-            .padding(horizontal = 4.dp)
-            .width(1.dp)
-            .height(74.dp)
-            .background(MobiRibbonDivider)
-    )
+    Box(modifier = Modifier.padding(horizontal = 4.dp).width(1.dp).height(74.dp).background(MobiRibbonDivider))
 }
 
 @Composable
@@ -1348,20 +1106,9 @@ private fun MobiTallButton(
             .padding(horizontal = 8.dp, vertical = 6.dp)
             .let { if (tag != null) it.testTag(tag) else it }
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = if (enabled) accent else MobiRibbonMuted.copy(alpha = 0.45f),
-            modifier = Modifier.size(26.dp)
-        )
+        Icon(icon, contentDescription = label, tint = if (enabled) accent else MobiRibbonMuted.copy(alpha = 0.45f), modifier = Modifier.size(25.dp))
         Spacer(Modifier.height(4.dp))
-        Text(
-            text = label,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            color = if (enabled) MobiRibbonIcon else MobiRibbonMuted.copy(alpha = 0.5f),
-            maxLines = 1
-        )
+        Text(label, fontSize = 10.5.sp, fontWeight = FontWeight.Medium, color = if (enabled) MobiRibbonIcon else MobiRibbonMuted.copy(alpha = 0.5f), maxLines = 1)
     }
 }
 
@@ -1383,31 +1130,16 @@ private fun MobiCompactTextBtn(
             .padding(horizontal = 2.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(5.dp))
             .background(if (active) MobiRibbonActiveBg else Color.Transparent)
-            .border(
-                width = if (active) 0.8.dp else 0.dp,
-                color = if (active) MobiRibbonActiveBorder else Color.Transparent,
-                shape = RoundedCornerShape(5.dp)
-            )
+            .border(if (active) 0.8.dp else 0.dp, if (active) MobiRibbonActiveBorder else Color.Transparent, RoundedCornerShape(5.dp))
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 5.dp)
+            .padding(horizontal = 7.dp, vertical = 5.dp)
             .let { if (tag != null) it.testTag(tag) else it }
     ) {
         if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (enabled) (if (active) MobiAccentBlue else accent) else MobiRibbonMuted.copy(alpha = 0.45f),
-                modifier = Modifier.size(16.dp)
-            )
+            Icon(icon, contentDescription = null, tint = if (enabled) (if (active) MobiAccentBlue else accent) else MobiRibbonMuted.copy(alpha = 0.45f), modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(4.dp))
         }
-        Text(
-            text = label,
-            fontSize = 11.5.sp,
-            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-            color = if (enabled) (if (active) MobiAccentBlue else MobiRibbonIcon) else MobiRibbonMuted.copy(alpha = 0.45f),
-            maxLines = 1
-        )
+        Text(label, fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, color = if (enabled) (if (active) MobiAccentBlue else MobiRibbonIcon) else MobiRibbonMuted.copy(alpha = 0.45f), maxLines = 1)
     }
 }
 
@@ -1417,7 +1149,7 @@ private fun MobiIconSquare(
     contentDesc: String,
     active: Boolean = false,
     enabled: Boolean = true,
-    sizeDp: Int = 44,
+    sizeDp: Int = 42,
     tag: String? = null,
     onClick: () -> Unit
 ) {
@@ -1429,11 +1161,7 @@ private fun MobiIconSquare(
             .padding(2.dp)
             .clip(RoundedCornerShape(5.dp))
             .background(if (active && enabled) MobiRibbonActiveBg else Color.Transparent)
-            .border(
-                width = if (active && enabled) 1.dp else 0.dp,
-                color = if (active && enabled) MobiRibbonActiveBorder else Color.Transparent,
-                shape = RoundedCornerShape(5.dp)
-            )
+            .border(if (active && enabled) 1.dp else 0.dp, if (active && enabled) MobiRibbonActiveBorder else Color.Transparent, RoundedCornerShape(5.dp))
             .clickable(enabled = enabled, onClick = onClick)
             .let { if (tag != null) it.testTag(tag) else it }
     ) {
@@ -1457,39 +1185,19 @@ private fun SwatchDot(
     isClear: Boolean = false,
     onClick: () -> Unit
 ) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(34.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick)
-    ) {
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(34.dp).clip(CircleShape).clickable(onClick = onClick)) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(24.dp)
                 .clip(CircleShape)
                 .background(if (isClear) Color.White else Color(colorInt))
-                .border(
-                    width = if (selected) 2.dp else 0.8.dp,
-                    color = if (selected) MobiAccentBlue else Color(0xFF94A3B8),
-                    shape = CircleShape
-                )
+                .border(if (selected) 2.dp else 0.8.dp, if (selected) MobiAccentBlue else Color(0xFF94A3B8), CircleShape)
         ) {
             if (isClear) {
-                Icon(
-                    imageVector = Icons.Rounded.FormatColorReset,
-                    contentDescription = "রং মুছুন",
-                    tint = MobiRibbonMuted,
-                    modifier = Modifier.size(14.dp)
-                )
+                Icon(Icons.Rounded.FormatColorReset, contentDescription = "রং মুছুন", tint = MobiRibbonMuted, modifier = Modifier.size(14.dp))
             } else if (selected) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = "নির্বাচিত",
-                    tint = if (isLightColor(colorInt)) Color.Black else Color.White,
-                    modifier = Modifier.size(13.dp)
-                )
+                Icon(Icons.Rounded.Check, contentDescription = "নির্বাচিত", tint = if (isLightColor(colorInt)) Color.Black else Color.White, modifier = Modifier.size(13.dp))
             }
         }
     }

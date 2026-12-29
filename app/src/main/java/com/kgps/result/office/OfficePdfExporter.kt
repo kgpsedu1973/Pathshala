@@ -5,7 +5,6 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.text.Layout
 import android.text.StaticLayout
@@ -16,8 +15,12 @@ import java.io.FileOutputStream
 import kotlin.math.max
 
 /**
- * Generates crisp multi-page PDF documents from Unified Office Studio docs
- * (styled paragraphs, lists, highlights, formula-evaluated tables, headers/footers & page numbers).
+ * Generates crisp multi-page PDF documents from Unified Office Studio docs with:
+ * - Real bundled Bangla & English fonts (`OfficeFontHelper`)
+ * - Images & Head Teacher signatures (`ImageBlock`)
+ * - Diagonal watermark, page color & single/double page borders
+ * - Paragraph borders, shading, indent, subscript/superscript, highlight
+ * - 1, 2 or 3 column layout for paragraphs + formula-evaluated tables
  */
 object OfficePdfExporter {
 
@@ -31,32 +34,74 @@ object OfficePdfExporter {
         val footerReserved = if (doc.footerText.isNotBlank() || doc.showPageNumbers) 22f else 0f
         val usableTop = marginPt + headerReserved
         val usableBottom = pageH - marginPt - footerReserved
+        val colsCount = doc.columnsCount.coerceIn(1, 3)
+        val colGapPt = 14f
+        val colWidth = if (colsCount == 1) contentW else (contentW - colGapPt * (colsCount - 1)) / colsCount
 
         var pageNum = 1
         var pageInfo = PdfDocument.PageInfo.Builder(pageW, pageH, pageNum).create()
         var page = pdf.startPage(pageInfo)
         var canvas = page.canvas
 
-        fun drawHeaderFooter(c: android.graphics.Canvas, currentPage: Int) {
+        fun drawPageDecorations(c: android.graphics.Canvas, currentPage: Int) {
+            // Page background color
+            if (doc.pageColorInt != 0xFFFFFFFF.toInt() && doc.pageColorInt != 0) {
+                val bg = Paint().apply { color = doc.pageColorInt }
+                c.drawRect(0f, 0f, pageW.toFloat(), pageH.toFloat(), bg)
+            }
+
+            // Page border (single / double / left accent)
+            if (doc.pageBorderStyle != OfficeBorderStyle.NONE) {
+                val bp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.rgb(51, 65, 85)
+                    style = Paint.Style.STROKE
+                    strokeWidth = 1.2f
+                }
+                val pad = (marginPt * 0.55f).coerceAtLeast(12f)
+                when (doc.pageBorderStyle) {
+                    OfficeBorderStyle.BOX -> c.drawRect(pad, pad, pageW - pad, pageH - pad, bp)
+                    OfficeBorderStyle.DOUBLE -> {
+                        c.drawRect(pad, pad, pageW - pad, pageH - pad, bp)
+                        bp.strokeWidth = 0.6f
+                        c.drawRect(pad + 3.5f, pad + 3.5f, pageW - pad - 3.5f, pageH - pad - 3.5f, bp)
+                    }
+                    OfficeBorderStyle.LEFT_ACCENT -> {
+                        val bar = Paint().apply { color = Color.rgb(15, 118, 110) }
+                        c.drawRect(pad, pad, pad + 5f, pageH - pad, bar)
+                    }
+                    OfficeBorderStyle.NONE -> Unit
+                }
+            }
+
+            // Diagonal Watermark
+            if (doc.watermarkText.isNotBlank()) {
+                val wmPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(26, 30, 41, 59)
+                    textSize = (pageW * 0.085f).coerceIn(32f, 64f)
+                    textAlign = Paint.Align.CENTER
+                    typeface = OfficeFontHelper.getTypeface(context, "noto_serif", bold = true)
+                }
+                c.save()
+                c.rotate(-35f, pageW / 2f, pageH / 2f)
+                c.drawText(doc.watermarkText, pageW / 2f, pageH / 2f + wmPaint.textSize * 0.3f, wmPaint)
+                c.restore()
+            }
+
+            // Header & Footer
             val hfPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.rgb(100, 116, 139)
                 textSize = 8.5f
+                typeface = OfficeFontHelper.getTypeface(context, "noto_sans")
             }
             if (doc.headerText.isNotBlank()) {
                 hfPaint.textAlign = Paint.Align.CENTER
                 c.drawText(doc.headerText, pageW / 2f, marginPt + 8f, hfPaint)
-                val lineP = Paint().apply {
-                    color = Color.rgb(203, 213, 225)
-                    strokeWidth = 0.6f
-                }
+                val lineP = Paint().apply { color = Color.rgb(203, 213, 225); strokeWidth = 0.6f }
                 c.drawLine(marginPt, marginPt + 13f, pageW - marginPt, marginPt + 13f, lineP)
             }
             if (doc.footerText.isNotBlank() || doc.showPageNumbers) {
                 val fy = pageH - marginPt + 4f
-                val lineP = Paint().apply {
-                    color = Color.rgb(203, 213, 225)
-                    strokeWidth = 0.6f
-                }
+                val lineP = Paint().apply { color = Color.rgb(203, 213, 225); strokeWidth = 0.6f }
                 c.drawLine(marginPt, fy - 12f, pageW - marginPt, fy - 12f, lineP)
                 if (doc.footerText.isNotBlank()) {
                     hfPaint.textAlign = Paint.Align.LEFT
@@ -66,16 +111,15 @@ object OfficePdfExporter {
                     hfPaint.textAlign = Paint.Align.RIGHT
                     val numStr = if (doc.numeralMode == OfficeNumeralMode.BENGALI) {
                         "পৃষ্ঠা ${OfficeFormulaEngine.toBanglaDigits(currentPage.toString())}"
-                    } else {
-                        "Page $currentPage"
-                    }
+                    } else "Page $currentPage"
                     c.drawText(numStr, pageW - marginPt, fy, hfPaint)
                 }
             }
         }
 
-        drawHeaderFooter(canvas, pageNum)
+        drawPageDecorations(canvas, pageNum)
         var y = usableTop
+        var colIdx = 0
 
         fun startNewPage() {
             pdf.finishPage(page)
@@ -83,8 +127,18 @@ object OfficePdfExporter {
             pageInfo = PdfDocument.PageInfo.Builder(pageW, pageH, pageNum).create()
             page = pdf.startPage(pageInfo)
             canvas = page.canvas
-            drawHeaderFooter(canvas, pageNum)
+            drawPageDecorations(canvas, pageNum)
             y = usableTop
+            colIdx = 0
+        }
+
+        fun advanceColumnOrPage() {
+            if (colsCount > 1 && colIdx + 1 < colsCount) {
+                colIdx++
+                y = usableTop
+            } else {
+                startNewPage()
+            }
         }
 
         var numberedCounter = 0
@@ -94,11 +148,49 @@ object OfficePdfExporter {
                     numberedCounter = 0
                     startNewPage()
                 }
+
+                is OfficeBlock.ImageBlock -> {
+                    numberedCounter = 0
+                    if (colIdx > 0) startNewPage()
+                    val bmp = OfficeDocStore.loadImageBitmap(context, block.imageFileName)
+                    if (bmp != null) {
+                        val drawW = (contentW * block.widthFraction.coerceIn(0.15f, 1f))
+                        val aspect = if (bmp.width > 0) bmp.height.toFloat() / bmp.width.toFloat() else 0.5f
+                        val drawH = (drawW * aspect).coerceIn(24f, pageH * 0.45f)
+                        val capH = if (block.caption.isNotBlank()) 14f else 0f
+                        if (y + drawH + capH > usableBottom && y > usableTop + 4f) {
+                            startNewPage()
+                        }
+                        val left = when (block.align) {
+                            OfficeAlign.LEFT -> marginPt
+                            OfficeAlign.RIGHT -> pageW - marginPt - drawW
+                            else -> marginPt + (contentW - drawW) * 0.5f
+                        }
+                        canvas.drawBitmap(bmp, null, RectF(left, y, left + drawW, y + drawH), Paint(Paint.FILTER_BITMAP_FLAG))
+                        y += drawH + 3f
+                        if (block.caption.isNotBlank()) {
+                            val cp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                textSize = 9f
+                                color = Color.rgb(71, 85, 105)
+                                textAlign = Paint.Align.CENTER
+                                typeface = OfficeFontHelper.getTypeface(context, "noto_sans")
+                            }
+                            canvas.drawText(block.caption, left + drawW * 0.5f, y + 9f, cp)
+                            y += 14f
+                        }
+                        y += 6f
+                    }
+                }
+
                 is OfficeBlock.TextBlock -> {
                     val prefix = when (block.listType) {
                         OfficeListType.BULLET -> {
                             numberedCounter = 0
-                            "•  "
+                            when (block.indentLevel % 3) {
+                                1 -> "◦  "
+                                2 -> "▪  "
+                                else -> "•  "
+                            }
                         }
                         OfficeListType.NUMBERED -> {
                             numberedCounter++
@@ -113,18 +205,6 @@ object OfficePdfExporter {
                         }
                     }
                     val fullText = prefix + block.text
-                    val style = when {
-                        block.bold && block.italic -> Typeface.BOLD_ITALIC
-                        block.bold -> Typeface.BOLD
-                        block.italic -> Typeface.ITALIC
-                        else -> Typeface.NORMAL
-                    }
-                    val baseTf = when (block.fontFamily) {
-                        OfficeFontFamily.SERIF -> Typeface.SERIF
-                        OfficeFontFamily.MONO -> Typeface.MONOSPACE
-                        OfficeFontFamily.SANS -> Typeface.SANS_SERIF
-                        OfficeFontFamily.DEFAULT -> Typeface.DEFAULT
-                    }
                     val effectiveFontSize = if (block.subscript || block.superscript) {
                         (block.fontSizeSp * 0.78f).coerceIn(6.5f, 32f)
                     } else {
@@ -133,7 +213,13 @@ object OfficePdfExporter {
                     val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                         textSize = effectiveFontSize
                         color = block.textColorInt
-                        typeface = Typeface.create(baseTf, style)
+                        typeface = OfficeFontHelper.getTypeface(
+                            context = context,
+                            fontId = block.fontId,
+                            bold = block.bold,
+                            italic = block.italic,
+                            fallback = block.fontFamily
+                        )
                         isUnderlineText = block.underline
                         isStrikeThruText = block.strikethrough
                         baselineShift = when {
@@ -147,40 +233,64 @@ object OfficePdfExporter {
                         OfficeAlign.RIGHT -> Layout.Alignment.ALIGN_OPPOSITE
                         else -> Layout.Alignment.ALIGN_NORMAL
                     }
-                    val indentPt = (block.indentLevel.coerceIn(0, 4) * 18f)
-                    val layoutW = (contentW - indentPt).toInt().coerceAtLeast(40)
+                    val indentPt = (block.indentLevel.coerceIn(0, 4) * 16f)
+                    val boxPad = if (block.paraBorder != OfficeBorderStyle.NONE || block.paraShadingColorInt != 0) 6f else 0f
+                    val targetW = (colWidth - indentPt - boxPad * 2f).toInt().coerceAtLeast(40)
                     val layout = StaticLayout.Builder.obtain(
                         fullText.ifEmpty { " " },
                         0,
                         fullText.ifEmpty { " " }.length,
                         tp,
-                        layoutW
+                        targetW
                     )
                         .setAlignment(alignment)
                         .setLineSpacing(0f, block.lineSpacing.coerceIn(1f, 2.5f))
                         .setIncludePad(false)
                         .build()
 
-                    val h = layout.height.toFloat()
+                    val h = layout.height.toFloat() + boxPad * 2f
                     if (y + h > usableBottom && y > usableTop + 4f) {
-                        startNewPage()
+                        advanceColumnOrPage()
                     }
-                    if (block.highlightColorInt != 0 && fullText.isNotBlank()) {
-                        val hlPaint = Paint().apply { color = block.highlightColorInt }
-                        canvas.drawRect(RectF(marginPt + indentPt, y - 1f, pageW - marginPt, y + h + 2f), hlPaint)
+                    val xLeft = marginPt + colIdx * (colWidth + colGapPt) + indentPt
+                    val boxRect = RectF(xLeft, y, xLeft + colWidth - indentPt, y + h)
+
+                    if (block.paraShadingColorInt != 0) {
+                        canvas.drawRect(boxRect, Paint().apply { color = block.paraShadingColorInt })
+                    } else if (block.highlightColorInt != 0 && fullText.isNotBlank()) {
+                        canvas.drawRect(RectF(xLeft, y - 1f, xLeft + colWidth - indentPt, y + h + 1f), Paint().apply { color = block.highlightColorInt })
+                    }
+                    if (block.paraBorder != OfficeBorderStyle.NONE) {
+                        val pbp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color = Color.rgb(71, 85, 105)
+                            style = Paint.Style.STROKE
+                            strokeWidth = 0.9f
+                        }
+                        when (block.paraBorder) {
+                            OfficeBorderStyle.BOX -> canvas.drawRect(boxRect, pbp)
+                            OfficeBorderStyle.DOUBLE -> {
+                                canvas.drawRect(boxRect, pbp)
+                                pbp.strokeWidth = 0.5f
+                                canvas.drawRect(RectF(boxRect.left + 2.5f, boxRect.top + 2.5f, boxRect.right - 2.5f, boxRect.bottom - 2.5f), pbp)
+                            }
+                            OfficeBorderStyle.LEFT_ACCENT -> {
+                                canvas.drawRect(RectF(boxRect.left, boxRect.top, boxRect.left + 3.2f, boxRect.bottom), Paint().apply { color = Color.rgb(15, 118, 110) })
+                            }
+                            OfficeBorderStyle.NONE -> Unit
+                        }
                     }
                     canvas.save()
-                    canvas.translate(marginPt + indentPt, y)
+                    canvas.translate(xLeft + boxPad, y + boxPad)
                     layout.draw(canvas)
                     canvas.restore()
                     y += h + block.spaceAfterDp.coerceAtLeast(2f)
                 }
+
                 is OfficeBlock.TableBlock -> {
                     numberedCounter = 0
+                    if (colIdx > 0) startNewPage()
                     val colCount = max(1, block.colCount)
-                    val weights = List(colCount) { idx ->
-                        block.columnWeights.getOrNull(idx)?.coerceAtLeast(0.3f) ?: 1f
-                    }
+                    val weights = List(colCount) { idx -> block.columnWeights.getOrNull(idx)?.coerceAtLeast(0.3f) ?: 1f }
                     val sumW = weights.sum().coerceAtLeast(0.1f)
                     val colWidths = weights.map { contentW * (it / sumW) }
                     val padH = 5f
@@ -191,28 +301,17 @@ object OfficePdfExporter {
                         strokeWidth = 0.7f
                     }
                     val bgP = Paint()
+                    val tableFontId = doc.blocks.filterIsInstance<OfficeBlock.TextBlock>().firstOrNull()?.fontId ?: "noto_sans"
 
                     for (rIdx in block.rows.indices) {
                         val row = block.rows[rIdx]
-                        // Measure row height dynamically for wrapped Bangla text
                         val cellLayouts = List(colCount) { cIdx ->
                             val cell = row.getOrNull(cIdx) ?: OfficeCell()
-                            val display = OfficeFormulaEngine.evaluateCellDisplay(
-                                block.rows,
-                                rIdx,
-                                cIdx,
-                                doc.numeralMode
-                            )
-                            val st = when {
-                                cell.bold && cell.italic -> Typeface.BOLD_ITALIC
-                                cell.bold -> Typeface.BOLD
-                                cell.italic -> Typeface.ITALIC
-                                else -> Typeface.NORMAL
-                            }
+                            val display = OfficeFormulaEngine.evaluateCellDisplay(block.rows, rIdx, cIdx, doc.numeralMode)
                             val ctp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                                 textSize = block.fontSizeSp.coerceIn(7f, 22f)
                                 color = cell.textColorInt
-                                typeface = Typeface.create(Typeface.DEFAULT, st)
+                                typeface = OfficeFontHelper.getTypeface(context, tableFontId, cell.bold, cell.italic)
                             }
                             val al = when (cell.align) {
                                 OfficeAlign.CENTER -> Layout.Alignment.ALIGN_CENTER
@@ -245,9 +344,7 @@ object OfficePdfExporter {
                                 bgP.color = fill
                                 canvas.drawRect(rect, bgP)
                             }
-                            if (block.showBorders) {
-                                canvas.drawRect(rect, borderP)
-                            }
+                            if (block.showBorders) canvas.drawRect(rect, borderP)
                             val lay = cellLayouts[cIdx]
                             val textY = y + (rowH - lay.height) * 0.5f
                             canvas.save()
@@ -267,12 +364,15 @@ object OfficePdfExporter {
 
         val outDir = File(context.cacheDir, "office_exports")
         if (!outDir.exists()) outDir.mkdirs()
-        val safeName = doc.title.replace(Regex("[\\\\/:*?\"<>|\\s]+"), "_").trim('_').ifBlank { "office_doc" }
-        val outFile = File(outDir, "${safeName}.pdf")
+        val safeName = sanitizeFileName(doc.title)
+        val outFile = File(outDir, "$safeName.pdf")
         FileOutputStream(outFile).use { fos -> pdf.writeTo(fos) }
         pdf.close()
         return outFile
     }
+
+    fun sanitizeFileName(raw: String): String =
+        raw.replace(Regex("[\\\\/:*?\"<>|\\s]+"), "_").trim('_').ifBlank { "office_doc" }
 
     fun sharePdf(context: Context, pdfFile: File, title: String) {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", pdfFile)

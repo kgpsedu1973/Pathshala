@@ -138,6 +138,13 @@ object GoogleDriveBackupClient {
         }
     }
 
+    suspend fun ensureOfficeDocsFolder(accessToken: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val rootId = ensureBackupFolder(accessToken)
+            ensureSubfolderSync(accessToken, rootId, "office_documents")
+        }
+    }
+
     suspend fun findStudentPhotosFolder(
         accessToken: String,
         folderNameOverride: String? = null
