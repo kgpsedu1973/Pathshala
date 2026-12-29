@@ -1723,6 +1723,7 @@ fun ResultMakerWorkspace(
     val isTabulation = section == NavSection.TABULATION
     val isResultSummary = section == NavSection.RESULT_SUMMARY
     val isTemplateMaker = section == NavSection.TEMPLATE_MAKER
+    val isOfficeStudio = section == NavSection.OFFICE_STUDIO
     val isAdmitCard = section == NavSection.ADMIT_CARD
     val isTestimonial = section == NavSection.TESTIMONIAL
     val isMonthlyReturn = section == NavSection.MONTHLY_RETURN
@@ -1739,6 +1740,7 @@ fun ResultMakerWorkspace(
         isTabulation -> "ফলাফল টেবিল (ট্যাবুলেশন)"
         isResultSummary -> "ফলাফল সারসংক্ষেপ"
         isTemplateMaker -> "টেমপ্লেট মেকার"
+        isOfficeStudio -> "অফিস স্টুডিও"
         isAdmitCard -> "প্রবেশপত্র (Admit Card)"
         isTestimonial -> "প্রশংসাপত্র / প্রত্যয়নপত্র মেকার"
         isMonthlyReturn -> "বিদ্যালয়ের মাসিক বিবরণী (রিটার্ন)"
@@ -1799,7 +1801,7 @@ fun ResultMakerWorkspace(
         vm.navigate(NavSection.DASHBOARD)
     }
 
-    BackHandler(enabled = !isEditing && (section == NavSection.STUDIO || section == NavSection.BLANK_SHEET || section == NavSection.SEAT_PLAN || section == NavSection.TABULATION || section == NavSection.RESULT_SUMMARY || section == NavSection.TEMPLATE_MAKER || section == NavSection.ADMIT_CARD || section == NavSection.TESTIMONIAL || section == NavSection.MONTHLY_RETURN || section == NavSection.CHILD_SURVEY || section == NavSection.ATTENDANCE || section == NavSection.AGE_CALC || section == NavSection.PERSONAL_LEDGER || section == NavSection.ASSISTANT || section == NavSection.SETTINGS)) {
+    BackHandler(enabled = !isEditing && (section == NavSection.STUDIO || section == NavSection.BLANK_SHEET || section == NavSection.SEAT_PLAN || section == NavSection.TABULATION || section == NavSection.RESULT_SUMMARY || section == NavSection.TEMPLATE_MAKER || section == NavSection.OFFICE_STUDIO || section == NavSection.ADMIT_CARD || section == NavSection.TESTIMONIAL || section == NavSection.MONTHLY_RETURN || section == NavSection.CHILD_SURVEY || section == NavSection.ATTENDANCE || section == NavSection.AGE_CALC || section == NavSection.PERSONAL_LEDGER || section == NavSection.ASSISTANT || section == NavSection.SETTINGS)) {
         vm.navigateBackFromTool()
     }
 
@@ -1813,7 +1815,7 @@ fun ResultMakerWorkspace(
         Scaffold(
             containerColor = SlateBg,
             topBar = {
-                if (!isEditing && !isSettings && !isChildSurvey && !isAttendance) {
+                if (!isEditing && !isSettings && !isChildSurvey && !isAttendance && !isOfficeStudio) {
                     ResultMakerTopBar(
                         settings = settings,
                         activeSchool = activeSchool,
@@ -2027,7 +2029,8 @@ fun ResultMakerWorkspace(
                                         NavSection.ATTENDANCE,
                                         NavSection.AGE_CALC,
                                         NavSection.PERSONAL_LEDGER,
-                                        NavSection.TEMPLATE_MAKER
+                                        NavSection.TEMPLATE_MAKER,
+                                        NavSection.OFFICE_STUDIO
                                     ))
                                 NavigationBarItem(
                                     selected = selected,
@@ -2088,7 +2091,8 @@ fun ResultMakerWorkspace(
                                     NavSection.ATTENDANCE,
                                     NavSection.AGE_CALC,
                                     NavSection.PERSONAL_LEDGER,
-                                    NavSection.TEMPLATE_MAKER
+                                    NavSection.TEMPLATE_MAKER,
+                                    NavSection.OFFICE_STUDIO
                                 ))
                             NavigationRailItem(
                                 selected = selected,
@@ -2381,6 +2385,7 @@ fun ResultMakerWorkspace(
                                     requestedTabIndex = requestedOfficeTabIndex,
                                     onConsumeRequestedTab = { requestedOfficeTabIndex = null },
                                     onOpenTemplateMaker = vm::openTemplateMaker,
+                                    onOpenOfficeStudio = vm::openOfficeStudio,
                                     onOpenMonthlyReturnPdf = vm::openMonthlyReturnPdf,
                                     onOpenTestimonialPdf = vm::openTestimonialPdf,
                                     onOpenChildSurvey = vm::openChildSurvey,
@@ -2395,6 +2400,7 @@ fun ResultMakerWorkspace(
                                 NavSection.TABULATION,
                                 NavSection.RESULT_SUMMARY,
                                 NavSection.TEMPLATE_MAKER,
+                                NavSection.OFFICE_STUDIO,
                                 NavSection.ADMIT_CARD,
                                 NavSection.TESTIMONIAL,
                                 NavSection.MONTHLY_RETURN,
@@ -4451,6 +4457,11 @@ private fun WorkspaceSecondaryToolSection(
                 }
             }
         }
+
+        NavSection.OFFICE_STUDIO -> com.kgps.result.ui.screens.OfficeStudioScreen(
+            onBack = { vm.navigateBackFromTool() },
+            onMessage = { vm.showMessage(it) }
+        )
 
         NavSection.TEMPLATE_MAKER -> if (!permissions.canExportPdf) {
             WorkspacePdfPermissionBlocked(

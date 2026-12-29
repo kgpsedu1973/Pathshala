@@ -1,0 +1,1666 @@
+package com.kgps.result.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Article
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.Functions
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.Undo
+import androidx.compose.material.icons.rounded.Redo
+import androidx.compose.material.icons.rounded.ZoomIn
+import androidx.compose.material.icons.rounded.ZoomOut
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kgps.result.SavedTemplate
+import com.kgps.result.TemplateMakerLocalStore
+import com.kgps.result.office.OfficeAlign
+import com.kgps.result.office.OfficeBlock
+import com.kgps.result.office.OfficeCell
+import com.kgps.result.office.OfficeDocStore
+import com.kgps.result.office.OfficeDocument
+import com.kgps.result.office.OfficeFormulaEngine
+import com.kgps.result.office.OfficeListType
+import com.kgps.result.office.OfficeMarginPreset
+import com.kgps.result.office.OfficeNumeralMode
+import com.kgps.result.office.OfficeOrientation
+import com.kgps.result.office.OfficePageSize
+import com.kgps.result.office.OfficePdfExporter
+import com.kgps.result.office.defaultTableRows
+import com.kgps.result.ui.theme.IndigoOffice
+import com.kgps.result.ui.theme.IndigoSoft
+import com.kgps.result.ui.theme.SlateBg
+import com.kgps.result.ui.theme.TealDark
+import com.kgps.result.ui.theme.TealPrimary
+import com.kgps.result.ui.theme.TealSoft
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private data class SelectedTableCell(
+    val tableId: String,
+    val rowIdx: Int,
+    val colIdx: Int
+)
+
+@Composable
+fun OfficeStudioScreen(
+    onBack: () -> Unit,
+    onMessage: (String) -> Unit
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var docs by remember { mutableStateOf<List<OfficeDocument>>(emptyList()) }
+    var activeDoc by remember { mutableStateOf<OfficeDocument?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+
+    var selectedBlockId by remember { mutableStateOf<String?>(null) }
+    var selectedCell by remember { mutableStateOf<SelectedTableCell?>(null) }
+    var activeRibbonTab by remember { mutableStateOf(OfficeRibbonTab.HOME) }
+    var ribbonExpanded by remember { mutableStateOf(true) }
+    var zoom by remember { mutableFloatStateOf(1f) }
+
+    val undoStack = remember { mutableStateListOf<OfficeDocument>() }
+    val redoStack = remember { mutableStateListOf<OfficeDocument>() }
+    var isSaving by remember { mutableStateOf(false) }
+    var isExporting by remember { mutableStateOf(false) }
+
+    var showTemplatePicker by remember { mutableStateOf(false) }
+    var availableTemplates by remember { mutableStateOf<List<SavedTemplate>>(emptyList()) }
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var showHeaderFooterDialog by remember { mutableStateOf(false) }
+    var pendingDeleteDoc by remember { mutableStateOf<OfficeDocument?>(null) }
+
+    LaunchedEffect(Unit) {
+        docs = withContext(Dispatchers.IO) { OfficeDocStore.loadAll(ctx) }
+    }
+
+    // Debounced auto-save when activeDoc changes
+    LaunchedEffect(activeDoc) {
+        val current = activeDoc ?: return@LaunchedEffect
+        delay(650)
+        isSaving = true
+        val savedList = withContext(Dispatchers.IO) { OfficeDocStore.upsert(ctx, current) }
+        docs = savedList
+        isSaving = false
+    }
+
+    fun openDocument(doc: OfficeDocument) {
+        undoStack.clear()
+        redoStack.clear()
+        activeDoc = doc
+        selectedBlockId = doc.blocks.firstOrNull()?.id
+        selectedCell = null
+        activeRibbonTab = OfficeRibbonTab.HOME
+        zoom = 1f
+    }
+
+    fun closeEditor() {
+        val current = activeDoc
+        if (current != null) {
+            scope.launch {
+                val savedList = withContext(Dispatchers.IO) { OfficeDocStore.upsert(ctx, current) }
+                docs = savedList
+            }
+        }
+        activeDoc = null
+        selectedBlockId = null
+        selectedCell = null
+    }
+
+    fun commitDoc(pushUndo: Boolean = true, transform: (OfficeDocument) -> OfficeDocument) {
+        val cur = activeDoc ?: return
+        val next = transform(cur)
+        if (next == cur) return
+        if (pushUndo) {
+            undoStack.add(cur)
+            if (undoStack.size > 40) undoStack.removeAt(0)
+            redoStack.clear()
+        }
+        activeDoc = next
+    }
+
+    fun updateSelectedTextBlock(pushUndo: Boolean = true, transform: (OfficeBlock.TextBlock) -> OfficeBlock.TextBlock) {
+        val targetId = selectedBlockId ?: return
+        commitDoc(pushUndo) { doc ->
+            doc.copy(
+                blocks = doc.blocks.map { block ->
+                    if (block.id == targetId && block is OfficeBlock.TextBlock) transform(block) else block
+                }
+            )
+        }
+    }
+
+    fun updateTableBlock(tableId: String, pushUndo: Boolean = true, transform: (OfficeBlock.TableBlock) -> OfficeBlock.TableBlock) {
+        commitDoc(pushUndo) { doc ->
+            doc.copy(
+                blocks = doc.blocks.map { block ->
+                    if (block.id == tableId && block is OfficeBlock.TableBlock) transform(block) else block
+                }
+            )
+        }
+    }
+
+    fun openTemplateImportDialog() {
+        scope.launch {
+            val loaded = withContext(Dispatchers.IO) { TemplateMakerLocalStore.loadTemplates(ctx) }
+            availableTemplates = loaded
+            showTemplatePicker = true
+        }
+    }
+
+    fun exportAndOptionallyShare(shareAfter: Boolean) {
+        val doc = activeDoc ?: return
+        if (isExporting) return
+        isExporting = true
+        scope.launch {
+            try {
+                val pdfFile = withContext(Dispatchers.IO) {
+                    OfficeDocStore.upsert(ctx, doc)
+                    OfficePdfExporter.exportToPdfFile(ctx, doc)
+                }
+                if (shareAfter) {
+                    OfficePdfExporter.sharePdf(ctx, pdfFile, doc.title)
+                } else {
+                    onMessage("PDF তৈরি হয়েছে: ${pdfFile.name}")
+                    OfficePdfExporter.sharePdf(ctx, pdfFile, doc.title)
+                }
+            } catch (e: Exception) {
+                onMessage("PDF তৈরি করা যায়নি: ${e.message ?: "ত্রুটি"}")
+            } finally {
+                isExporting = false
+            }
+        }
+    }
+
+    BackHandler(enabled = activeDoc != null) {
+        closeEditor()
+    }
+
+    if (activeDoc == null) {
+        OfficeLibraryView(
+            docs = docs,
+            searchQuery = searchQuery,
+            onSearchChange = { searchQuery = it },
+            onBack = onBack,
+            onCreateBlank = { openDocument(OfficeDocStore.createBlankDocument()) },
+            onCreateBudgetStarter = { openDocument(OfficeDocStore.createBudgetFormulaStarter()) },
+            onCreateNoticeStarter = { openDocument(OfficeDocStore.createNoticeStarter()) },
+            onImportTemplate = ::openTemplateImportDialog,
+            onOpenDoc = ::openDocument,
+            onDuplicateDoc = { doc ->
+                scope.launch {
+                    val (_, updated) = withContext(Dispatchers.IO) { OfficeDocStore.duplicate(ctx, doc) }
+                    docs = updated
+                    onMessage("ডকুমেন্টের কপি তৈরি হয়েছে")
+                }
+            },
+            onDeleteDoc = { pendingDeleteDoc = it }
+        )
+    } else {
+        val doc = activeDoc!!
+        val selectedBlock = doc.blocks.firstOrNull { it.id == selectedBlockId }
+        val selectedTextBlock = selectedBlock as? OfficeBlock.TextBlock
+        val activeTableId = selectedCell?.tableId ?: (selectedBlock as? OfficeBlock.TableBlock)?.id
+        val activeTableBlock = doc.blocks.firstOrNull { it.id == activeTableId } as? OfficeBlock.TableBlock
+        val activeCellObj = selectedCell?.let { sc ->
+            activeTableBlock?.rows?.getOrNull(sc.rowIdx)?.getOrNull(sc.colIdx)
+        }
+
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+            topBar = {
+                OfficeEditorTopBar(
+                    title = doc.title,
+                    canUndo = undoStack.isNotEmpty(),
+                    canRedo = redoStack.isNotEmpty(),
+                    isSaving = isSaving,
+                    isExporting = isExporting,
+                    zoom = zoom,
+                    onBack = ::closeEditor,
+                    onRenameClick = { showRenameDialog = true },
+                    onUndo = {
+                        if (undoStack.isNotEmpty()) {
+                            val prev = undoStack.removeAt(undoStack.lastIndex)
+                            redoStack.add(doc)
+                            activeDoc = prev
+                        }
+                    },
+                    onRedo = {
+                        if (redoStack.isNotEmpty()) {
+                            val next = redoStack.removeAt(redoStack.lastIndex)
+                            undoStack.add(doc)
+                            activeDoc = next
+                        }
+                    },
+                    onZoomOut = { zoom = (zoom - 0.1f).coerceAtLeast(0.75f) },
+                    onZoomIn = { zoom = (zoom + 0.1f).coerceAtMost(1.4f) },
+                    onExportPdf = { exportAndOptionallyShare(shareAfter = true) }
+                )
+            },
+            bottomBar = {
+                OfficeRibbonBar(
+                    doc = doc,
+                    activeTab = activeRibbonTab,
+                    isExpanded = ribbonExpanded,
+                    selectedTextBlock = selectedTextBlock,
+                    selectedCellBold = activeCellObj?.bold == true,
+                    selectedCellItalic = activeCellObj?.italic == true,
+                    selectedCellAlign = activeCellObj?.align,
+                    selectedCellBgInt = activeCellObj?.bgColorInt,
+                    hasSelectedBlock = selectedBlock != null,
+                    hasSelectedTable = activeTableBlock != null,
+                    hasSelectedCell = activeCellObj != null,
+                    onSelectTab = { activeRibbonTab = it },
+                    onToggleExpanded = { ribbonExpanded = !ribbonExpanded },
+                    onAdjustFontSize = { delta ->
+                        updateSelectedTextBlock { it.copy(fontSizeSp = (it.fontSizeSp + delta).coerceIn(9f, 32f)) }
+                    },
+                    onToggleBold = {
+                        val sc = selectedCell
+                        if (sc != null) {
+                            updateTableBlock(sc.tableId) { tb ->
+                                tb.copy(rows = mapCell(tb.rows, sc.rowIdx, sc.colIdx) { it.copy(bold = !it.bold) })
+                            }
+                        } else {
+                            updateSelectedTextBlock { it.copy(bold = !it.bold) }
+                        }
+                    },
+                    onToggleItalic = {
+                        val sc = selectedCell
+                        if (sc != null) {
+                            updateTableBlock(sc.tableId) { tb ->
+                                tb.copy(rows = mapCell(tb.rows, sc.rowIdx, sc.colIdx) { it.copy(italic = !it.italic) })
+                            }
+                        } else {
+                            updateSelectedTextBlock { it.copy(italic = !it.italic) }
+                        }
+                    },
+                    onToggleUnderline = {
+                        updateSelectedTextBlock { it.copy(underline = !it.underline) }
+                    },
+                    onToggleStrike = {
+                        updateSelectedTextBlock { it.copy(strikethrough = !it.strikethrough) }
+                    },
+                    onSetAlign = { align ->
+                        val sc = selectedCell
+                        if (sc != null) {
+                            updateTableBlock(sc.tableId) { tb ->
+                                tb.copy(rows = mapCell(tb.rows, sc.rowIdx, sc.colIdx) { it.copy(align = align) })
+                            }
+                        } else {
+                            updateSelectedTextBlock { it.copy(align = align) }
+                        }
+                    },
+                    onSetListType = { lt ->
+                        updateSelectedTextBlock { it.copy(listType = lt) }
+                    },
+                    onCycleLineSpacing = {
+                        updateSelectedTextBlock { tb ->
+                            val next = when {
+                                tb.lineSpacing < 1.2f -> 1.3f
+                                tb.lineSpacing < 1.45f -> 1.6f
+                                tb.lineSpacing < 1.85f -> 2.0f
+                                else -> 1.15f
+                            }
+                            tb.copy(lineSpacing = next)
+                        }
+                    },
+                    onSetTextColor = { colorInt ->
+                        val sc = selectedCell
+                        if (sc != null) {
+                            updateTableBlock(sc.tableId) { tb ->
+                                tb.copy(rows = mapCell(tb.rows, sc.rowIdx, sc.colIdx) { it.copy(textColorInt = colorInt) })
+                            }
+                        } else {
+                            updateSelectedTextBlock { it.copy(textColorInt = colorInt) }
+                        }
+                    },
+                    onSetHighlightColor = { colorInt ->
+                        updateSelectedTextBlock { it.copy(highlightColorInt = colorInt) }
+                    },
+                    onInsertParagraph = {
+                        val newPara = OfficeBlock.TextBlock(text = "", fontSizeSp = 12.5f)
+                        commitDoc { d ->
+                            val idx = d.blocks.indexOfFirst { it.id == selectedBlockId }.let { if (it >= 0) it + 1 else d.blocks.size }
+                            val mut = d.blocks.toMutableList()
+                            mut.add(idx, newPara)
+                            d.copy(blocks = mut)
+                        }
+                        selectedBlockId = newPara.id
+                        selectedCell = null
+                        activeRibbonTab = OfficeRibbonTab.HOME
+                    },
+                    onInsertTable = {
+                        val tbl = OfficeBlock.TableBlock(
+                            rows = defaultTableRows(rowCount = 4, colCount = 3),
+                            columnWeights = listOf(1f, 1f, 1f)
+                        )
+                        commitDoc { d ->
+                            val idx = d.blocks.indexOfFirst { it.id == selectedBlockId }.let { if (it >= 0) it + 1 else d.blocks.size }
+                            val mut = d.blocks.toMutableList()
+                            mut.add(idx, tbl)
+                            d.copy(blocks = mut)
+                        }
+                        selectedBlockId = tbl.id
+                        selectedCell = SelectedTableCell(tbl.id, 1, 0)
+                        activeRibbonTab = OfficeRibbonTab.TABLE
+                    },
+                    onInsertBudgetTable = {
+                        val starterTbl = OfficeDocStore.createBudgetFormulaStarter().blocks.filterIsInstance<OfficeBlock.TableBlock>().firstOrNull()
+                        if (starterTbl != null) {
+                            val fresh = starterTbl.copy(id = "tb_${java.util.UUID.randomUUID().toString().take(8)}")
+                            commitDoc { d ->
+                                val idx = d.blocks.indexOfFirst { it.id == selectedBlockId }.let { if (it >= 0) it + 1 else d.blocks.size }
+                                val mut = d.blocks.toMutableList()
+                                mut.add(idx, fresh)
+                                d.copy(blocks = mut)
+                            }
+                            selectedBlockId = fresh.id
+                            selectedCell = SelectedTableCell(fresh.id, fresh.rows.lastIndex, fresh.colCount - 1)
+                            activeRibbonTab = OfficeRibbonTab.TABLE
+                        }
+                    },
+                    onInsertPageBreak = {
+                        val pb = OfficeBlock.PageBreakBlock()
+                        commitDoc { d ->
+                            val idx = d.blocks.indexOfFirst { it.id == selectedBlockId }.let { if (it >= 0) it + 1 else d.blocks.size }
+                            val mut = d.blocks.toMutableList()
+                            mut.add(idx, pb)
+                            d.copy(blocks = mut)
+                        }
+                        selectedBlockId = pb.id
+                        selectedCell = null
+                    },
+                    onMoveSelectedBlock = { delta ->
+                        val targetId = selectedBlockId ?: return@OfficeRibbonBar
+                        commitDoc { d ->
+                            val idx = d.blocks.indexOfFirst { it.id == targetId }
+                            val targetIdx = idx + delta
+                            if (idx >= 0 && targetIdx in d.blocks.indices) {
+                                val mut = d.blocks.toMutableList()
+                                val item = mut.removeAt(idx)
+                                mut.add(targetIdx, item)
+                                d.copy(blocks = mut)
+                            } else d
+                        }
+                    },
+                    onDeleteSelectedBlock = {
+                        val targetId = selectedBlockId ?: return@OfficeRibbonBar
+                        commitDoc { d ->
+                            if (d.blocks.size <= 1) {
+                                d.copy(blocks = listOf(OfficeBlock.TextBlock(text = "")))
+                            } else {
+                                d.copy(blocks = d.blocks.filterNot { it.id == targetId })
+                            }
+                        }
+                        selectedBlockId = activeDoc?.blocks?.firstOrNull()?.id
+                        selectedCell = null
+                    },
+                    onAddRowBelow = {
+                        val tid = activeTableId ?: return@OfficeRibbonBar
+                        updateTableBlock(tid) { tb ->
+                            val insertIdx = (selectedCell?.rowIdx ?: tb.rows.lastIndex).coerceIn(0, tb.rows.lastIndex) + 1
+                            val cols = tb.colCount.coerceAtLeast(1)
+                            val newRow = List(cols) { OfficeCell() }
+                            val mut = tb.rows.toMutableList()
+                            mut.add(insertIdx, newRow)
+                            tb.copy(rows = mut)
+                        }
+                    },
+                    onAddRowAbove = {
+                        val tid = activeTableId ?: return@OfficeRibbonBar
+                        updateTableBlock(tid) { tb ->
+                            val insertIdx = (selectedCell?.rowIdx ?: 0).coerceIn(0, tb.rows.size)
+                            val cols = tb.colCount.coerceAtLeast(1)
+                            val newRow = List(cols) { OfficeCell() }
+                            val mut = tb.rows.toMutableList()
+                            mut.add(insertIdx, newRow)
+                            tb.copy(rows = mut)
+                        }
+                    },
+                    onDeleteRow = {
+                        val sc = selectedCell ?: return@OfficeRibbonBar
+                        updateTableBlock(sc.tableId) { tb ->
+                            if (tb.rows.size <= 1) tb else {
+                                val mut = tb.rows.toMutableList()
+                                mut.removeAt(sc.rowIdx.coerceIn(0, mut.lastIndex))
+                                tb.copy(rows = mut)
+                            }
+                        }
+                        selectedCell = null
+                    },
+                    onAddColumn = {
+                        val tid = activeTableId ?: return@OfficeRibbonBar
+                        updateTableBlock(tid) { tb ->
+                            val newColIndex = tb.colCount
+                            val nextRows = tb.rows.mapIndexed { rIdx, row ->
+                                row + OfficeCell(
+                                    rawContent = if (rIdx == 0) "কলাম ${newColIndex + 1}" else "",
+                                    bold = rIdx == 0,
+                                    bgColorInt = if (rIdx == 0 && tb.headerRowShaded) 0xFFE2F1F0.toInt() else 0
+                                )
+                            }
+                            tb.copy(rows = nextRows, columnWeights = tb.columnWeights + 1f)
+                        }
+                    },
+                    onDeleteColumn = {
+                        val sc = selectedCell ?: return@OfficeRibbonBar
+                        updateTableBlock(sc.tableId) { tb ->
+                            if (tb.colCount <= 1) tb else {
+                                val dropIdx = sc.colIdx.coerceIn(0, tb.colCount - 1)
+                                val nextRows = tb.rows.map { row ->
+                                    if (dropIdx in row.indices) row.filterIndexed { i, _ -> i != dropIdx } else row
+                                }
+                                val nextWeights = tb.columnWeights.filterIndexed { i, _ -> i != dropIdx }.ifEmpty { List(nextRows.firstOrNull()?.size ?: 1) { 1f } }
+                                tb.copy(rows = nextRows, columnWeights = nextWeights)
+                            }
+                        }
+                        selectedCell = null
+                    },
+                    onInsertAutoSumRow = {
+                        val tid = activeTableId ?: return@OfficeRibbonBar
+                        updateTableBlock(tid) { tb ->
+                            val lastDataRow1 = tb.rows.size
+                            val cols = tb.colCount.coerceAtLeast(1)
+                            val sumRow = List(cols) { cIdx ->
+                                if (cIdx == 0) {
+                                    OfficeCell(rawContent = "মোট", bold = true, align = OfficeAlign.LEFT, bgColorInt = 0xFFF1F5F9.toInt())
+                                } else {
+                                    val colL = OfficeFormulaEngine.colIndexToLetters(cIdx)
+                                    val hasNum = tb.rows.drop(1).any { r ->
+                                        val txt = OfficeFormulaEngine.toAsciiDigits(r.getOrNull(cIdx)?.rawContent.orEmpty().trim()).replace(",", "")
+                                        txt.toDoubleOrNull() != null || txt.startsWith("=")
+                                    }
+                                    OfficeCell(
+                                        rawContent = if (hasNum && lastDataRow1 >= 2) "=SUM(${colL}2:${colL}$lastDataRow1)" else "",
+                                        bold = true,
+                                        align = OfficeAlign.RIGHT,
+                                        bgColorInt = if (hasNum) 0xFFDCFCE7.toInt() else 0xFFF1F5F9.toInt()
+                                    )
+                                }
+                            }
+                            tb.copy(rows = tb.rows + listOf(sumRow))
+                        }
+                        onMessage("অটো SUM সারি যুক্ত হয়েছে")
+                    },
+                    onToggleTableBorders = {
+                        val tid = activeTableId ?: return@OfficeRibbonBar
+                        updateTableBlock(tid) { it.copy(showBorders = !it.showBorders) }
+                    },
+                    onToggleTableHeaderShade = {
+                        val tid = activeTableId ?: return@OfficeRibbonBar
+                        updateTableBlock(tid) { it.copy(headerRowShaded = !it.headerRowShaded) }
+                    },
+                    onSetCellBgColor = { colorInt ->
+                        val sc = selectedCell ?: return@OfficeRibbonBar
+                        updateTableBlock(sc.tableId) { tb ->
+                            tb.copy(rows = mapCell(tb.rows, sc.rowIdx, sc.colIdx) { it.copy(bgColorInt = colorInt) })
+                        }
+                    },
+                    onSetPageSize = { ps -> commitDoc { it.copy(pageSize = ps) } },
+                    onToggleOrientation = {
+                        commitDoc {
+                            val next = if (it.orientation == OfficeOrientation.PORTRAIT) OfficeOrientation.LANDSCAPE else OfficeOrientation.PORTRAIT
+                            it.copy(orientation = next)
+                        }
+                    },
+                    onSetMarginPreset = { mp -> commitDoc { it.copy(marginMm = mp.marginMm) } },
+                    onToggleNumeralMode = {
+                        commitDoc {
+                            val next = if (it.numeralMode == OfficeNumeralMode.BENGALI) OfficeNumeralMode.ENGLISH else OfficeNumeralMode.BENGALI
+                            it.copy(numeralMode = next)
+                        }
+                    },
+                    onOpenHeaderFooterDialog = { showHeaderFooterDialog = true },
+                    onTogglePageNumbers = { commitDoc { it.copy(showPageNumbers = !it.showPageNumbers) } },
+                    onRenameDoc = { showRenameDialog = true },
+                    onDuplicateDoc = {
+                        scope.launch {
+                            val (copy, list) = withContext(Dispatchers.IO) { OfficeDocStore.duplicate(ctx, doc) }
+                            docs = list
+                            openDocument(copy)
+                            onMessage("ডকুমেন্টের কপি খোলা হয়েছে")
+                        }
+                    },
+                    onImportTemplate = ::openTemplateImportDialog,
+                    onSaveNow = {
+                        scope.launch {
+                            isSaving = true
+                            val list = withContext(Dispatchers.IO) { OfficeDocStore.upsert(ctx, doc) }
+                            docs = list
+                            isSaving = false
+                            onMessage("সংরক্ষিত হয়েছে")
+                        }
+                    },
+                    onExportPdf = { exportAndOptionallyShare(shareAfter = false) },
+                    onSharePdf = { exportAndOptionallyShare(shareAfter = true) }
+                )
+            }
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (selectedCell != null && activeTableBlock != null && activeCellObj != null) {
+                    val sc = selectedCell!!
+                    val coord = OfficeFormulaEngine.cellCoordLabel(sc.rowIdx, sc.colIdx)
+                    val eval = if (activeCellObj.isFormula) {
+                        OfficeFormulaEngine.evaluateCellDisplay(activeTableBlock.rows, sc.rowIdx, sc.colIdx, doc.numeralMode)
+                    } else ""
+                    OfficeFormulaBar(
+                        coordLabel = coord,
+                        rawContent = activeCellObj.rawContent,
+                        evaluatedPreview = eval,
+                        isFormula = activeCellObj.isFormula,
+                        onValueChange = { newVal ->
+                            updateTableBlock(sc.tableId, pushUndo = false) { tb ->
+                                tb.copy(rows = mapCell(tb.rows, sc.rowIdx, sc.colIdx) { it.copy(rawContent = newVal) })
+                            }
+                        },
+                        onInsertFormulaTemplate = { fn ->
+                            val colL = OfficeFormulaEngine.colIndexToLetters(sc.colIdx)
+                            val endRow1 = sc.rowIdx // rows above selected row (1-based)
+                            val startRow1 = if (endRow1 >= 2) 2 else 1
+                            val rangeExpr = if (endRow1 >= 1) "${colL}$startRow1:${colL}$endRow1" else "B2:B4"
+                            val template = when (fn) {
+                                "IF" -> "=IF(${colL}${endRow1.coerceAtLeast(1)}>=40,\"পাস\",\"ফেল\")"
+                                else -> "=$fn($rangeExpr)"
+                            }
+                            updateTableBlock(sc.tableId) { tb ->
+                                tb.copy(rows = mapCell(tb.rows, sc.rowIdx, sc.colIdx) { it.copy(rawContent = template, bold = true) })
+                            }
+                        },
+                        onDismissSelection = { selectedCell = null }
+                    )
+                }
+
+                // Scrollable paper workspace canvas
+                val baseSheetWidth = (if (doc.orientation == OfficeOrientation.LANDSCAPE) 620f else 420f) * zoom
+                val sheetPadH = ((doc.marginMm / 18f) * 20f).coerceIn(10f, 32f).dp
+
+                Box(
+                    contentAlignment = Alignment.TopCenter,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 14.dp)
+                ) {
+                    Surface(
+                        color = Color.White,
+                        shape = RoundedCornerShape(4.dp),
+                        modifier = Modifier
+                            .width(baseSheetWidth.dp)
+                            .heightIn(min = (if (doc.orientation == OfficeOrientation.LANDSCAPE) 430f else 590f).dp)
+                            .shadow(6.dp, RoundedCornerShape(4.dp))
+                            .border(0.6.dp, Color(0xFFCBD5E1), RoundedCornerShape(4.dp))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = sheetPadH, vertical = 20.dp)
+                        ) {
+                            if (doc.headerText.isNotBlank()) {
+                                Text(
+                                    text = doc.headerText,
+                                    fontSize = (9.5f * zoom).sp,
+                                    color = Color(0xFF64748B),
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                HorizontalDivider(
+                                    color = Color(0xFFCBD5E1),
+                                    thickness = 0.7.dp,
+                                    modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
+                                )
+                            }
+
+                            var numCounter = 0
+                            doc.blocks.forEach { block ->
+                                val isSelected = block.id == selectedBlockId
+                                when (block) {
+                                    is OfficeBlock.PageBreakBlock -> {
+                                        numCounter = 0
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(if (isSelected) TealSoft.copy(alpha = 0.6f) else Color.Transparent)
+                                                .clickable {
+                                                    selectedBlockId = block.id
+                                                    selectedCell = null
+                                                }
+                                                .padding(vertical = 10.dp, horizontal = 6.dp)
+                                        ) {
+                                            HorizontalDivider(modifier = Modifier.weight(1f), color = Color(0xFF94A3B8))
+                                            Text(
+                                                text = "  পৃষ্ঠা বিরতি  ",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF64748B)
+                                            )
+                                            HorizontalDivider(modifier = Modifier.weight(1f), color = Color(0xFF94A3B8))
+                                        }
+                                    }
+
+                                    is OfficeBlock.TextBlock -> {
+                                        val prefix = when (block.listType) {
+                                            OfficeListType.BULLET -> {
+                                                numCounter = 0
+                                                "• "
+                                            }
+                                            OfficeListType.NUMBERED -> {
+                                                numCounter++
+                                                val n = if (doc.numeralMode == OfficeNumeralMode.BENGALI) {
+                                                    OfficeFormulaEngine.toBanglaDigits(numCounter.toString())
+                                                } else numCounter.toString()
+                                                "$n. "
+                                            }
+                                            OfficeListType.NONE -> {
+                                                numCounter = 0
+                                                ""
+                                            }
+                                        }
+                                        val textAlign = when (block.align) {
+                                            OfficeAlign.CENTER -> TextAlign.Center
+                                            OfficeAlign.RIGHT -> TextAlign.End
+                                            OfficeAlign.JUSTIFY -> TextAlign.Justify
+                                            OfficeAlign.LEFT -> TextAlign.Start
+                                        }
+                                        val deco = when {
+                                            block.underline && block.strikethrough -> TextDecoration.combine(
+                                                listOf(TextDecoration.Underline, TextDecoration.LineThrough)
+                                            )
+                                            block.underline -> TextDecoration.Underline
+                                            block.strikethrough -> TextDecoration.LineThrough
+                                            else -> TextDecoration.None
+                                        }
+                                        Row(
+                                            verticalAlignment = Alignment.Top,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(bottom = block.spaceAfterDp.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(
+                                                    if (block.highlightColorInt != 0) Color(block.highlightColorInt)
+                                                    else Color.Transparent
+                                                )
+                                                .border(
+                                                    width = if (isSelected && selectedCell == null) 1.dp else 0.dp,
+                                                    color = if (isSelected && selectedCell == null) TealPrimary.copy(alpha = 0.55f) else Color.Transparent,
+                                                    shape = RoundedCornerShape(4.dp)
+                                                )
+                                                .clickable {
+                                                    selectedBlockId = block.id
+                                                    selectedCell = null
+                                                    if (activeRibbonTab == OfficeRibbonTab.TABLE) {
+                                                        activeRibbonTab = OfficeRibbonTab.HOME
+                                                    }
+                                                }
+                                                .padding(horizontal = 4.dp, vertical = 3.dp)
+                                        ) {
+                                            if (prefix.isNotEmpty()) {
+                                                Text(
+                                                    text = prefix,
+                                                    fontSize = (block.fontSizeSp * zoom).sp,
+                                                    fontWeight = if (block.bold) FontWeight.Bold else FontWeight.Normal,
+                                                    color = Color(block.textColorInt)
+                                                )
+                                            }
+                                            Box(modifier = Modifier.weight(1f)) {
+                                                if (block.text.isEmpty() && isSelected) {
+                                                    Text(
+                                                        text = "এখানে লিখুন...",
+                                                        fontSize = (block.fontSizeSp * zoom).sp,
+                                                        color = Color(0xFF94A3B8),
+                                                        textAlign = textAlign,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                }
+                                                BasicTextField(
+                                                    value = block.text,
+                                                    onValueChange = { updated ->
+                                                        selectedBlockId = block.id
+                                                        selectedCell = null
+                                                        commitDoc(pushUndo = false) { d ->
+                                                            d.copy(
+                                                                blocks = d.blocks.map {
+                                                                    if (it.id == block.id && it is OfficeBlock.TextBlock) {
+                                                                        it.copy(text = updated)
+                                                                    } else it
+                                                                }
+                                                            )
+                                                        }
+                                                    },
+                                                    textStyle = TextStyle(
+                                                        color = Color(block.textColorInt),
+                                                        fontSize = (block.fontSizeSp * zoom).sp,
+                                                        fontWeight = if (block.bold) FontWeight.Bold else FontWeight.Normal,
+                                                        fontStyle = if (block.italic) FontStyle.Italic else FontStyle.Normal,
+                                                        textDecoration = deco,
+                                                        textAlign = textAlign,
+                                                        lineHeight = (block.fontSizeSp * block.lineSpacing * zoom).sp
+                                                    ),
+                                                    cursorBrush = SolidColor(TealPrimary),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    is OfficeBlock.TableBlock -> {
+                                        numCounter = 0
+                                        val isTableFocused = selectedCell?.tableId == block.id || isSelected
+                                        OfficeEditableTableBlock(
+                                            block = block,
+                                            numeralMode = doc.numeralMode,
+                                            zoom = zoom,
+                                            selectedCell = selectedCell?.takeIf { it.tableId == block.id },
+                                            showGridHeaders = isTableFocused,
+                                            onSelectCell = { rIdx, cIdx ->
+                                                selectedBlockId = block.id
+                                                selectedCell = SelectedTableCell(block.id, rIdx, cIdx)
+                                                if (activeRibbonTab == OfficeRibbonTab.HOME) {
+                                                    // keep Home handy or switch to Table only on user tap
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 8.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(Modifier.height(28.dp))
+
+                            if (doc.footerText.isNotBlank() || doc.showPageNumbers) {
+                                HorizontalDivider(
+                                    color = Color(0xFFCBD5E1),
+                                    thickness = 0.7.dp,
+                                    modifier = Modifier.padding(bottom = 6.dp)
+                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = doc.footerText,
+                                        fontSize = (9.5f * zoom).sp,
+                                        color = Color(0xFF64748B)
+                                    )
+                                    if (doc.showPageNumbers) {
+                                        val pageLbl = if (doc.numeralMode == OfficeNumeralMode.BENGALI) "পৃষ্ঠা ১" else "Page 1"
+                                        Text(
+                                            text = pageLbl,
+                                            fontSize = (9.5f * zoom).sp,
+                                            color = Color(0xFF64748B)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- Dialogs ----
+
+    if (showTemplatePicker) {
+        AlertDialog(
+            onDismissRequest = { showTemplatePicker = false },
+            title = {
+                Text(
+                    text = "টেমপ্লেট মেকার থেকে আনুন",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                if (availableTemplates.isEmpty()) {
+                    Text("কোনো সংরক্ষিত টেমপ্লেট পাওয়া যায়নি। আগে 'টেমপ্লেট মেকার'-এ একটি টেমপ্লেট তৈরি করুন।")
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.heightIn(max = 360.dp)
+                    ) {
+                        items(availableTemplates, key = { it.id }) { tpl ->
+                            Surface(
+                                color = IndigoSoft.copy(alpha = 0.45f),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, IndigoOffice.copy(alpha = 0.25f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        val imported = OfficeDocStore.importFromSavedTemplate(tpl)
+                                        showTemplatePicker = false
+                                        scope.launch {
+                                            val list = withContext(Dispatchers.IO) { OfficeDocStore.upsert(ctx, imported) }
+                                            docs = list
+                                            openDocument(imported)
+                                            onMessage("'${tpl.name}' অফিস স্টুডিওতে আনা হয়েছে")
+                                        }
+                                    }
+                                    .testTag("office_pick_template_${tpl.id}")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(12.dp)
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(IndigoOffice.copy(alpha = 0.14f))
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = IndigoOffice,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = tpl.name.ifBlank { "নামহীন টেমপ্লেট" },
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${tpl.columns.count { it.visible }} কলাম · ${tpl.pageSize.name} · ${if (tpl.orientation.name == "LANDSCAPE") "আড়াআড়ি" else "লম্বা"}",
+                                            fontSize = 11.5.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.Rounded.FileDownload,
+                                        contentDescription = "আমদানি",
+                                        tint = IndigoOffice
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showTemplatePicker = false }) {
+                    Text("বন্ধ করুন")
+                }
+            }
+        )
+    }
+
+    if (showRenameDialog && activeDoc != null) {
+        var draftTitle by remember(activeDoc?.id) { mutableStateOf(activeDoc!!.title) }
+        AlertDialog(
+            onDismissRequest = { showRenameDialog = false },
+            title = { Text("ডকুমেন্টের নাম পরিবর্তন") },
+            text = {
+                OutlinedTextField(
+                    value = draftTitle,
+                    onValueChange = { draftTitle = it },
+                    singleLine = true,
+                    label = { Text("শিরোনাম") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    commitDoc { it.copy(title = draftTitle.trim().ifBlank { "নতুন ডকুমেন্ট" }) }
+                    showRenameDialog = false
+                }) {
+                    Text("সংরক্ষণ")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRenameDialog = false }) { Text("বাতিল") }
+            }
+        )
+    }
+
+    if (showHeaderFooterDialog && activeDoc != null) {
+        val doc = activeDoc!!
+        var headerDraft by remember(doc.id) { mutableStateOf(doc.headerText) }
+        var footerDraft by remember(doc.id) { mutableStateOf(doc.footerText) }
+        var pageNumDraft by remember(doc.id) { mutableStateOf(doc.showPageNumbers) }
+        AlertDialog(
+            onDismissRequest = { showHeaderFooterDialog = false },
+            title = { Text("হেডার, ফুটার ও পৃষ্ঠা নম্বর") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = headerDraft,
+                        onValueChange = { headerDraft = it },
+                        singleLine = true,
+                        label = { Text("হেডার (উপরে)") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = footerDraft,
+                        onValueChange = { footerDraft = it },
+                        singleLine = true,
+                        label = { Text("ফুটার (নিচে)") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("পৃষ্ঠা নম্বর দেখান", fontWeight = FontWeight.Medium)
+                        Switch(checked = pageNumDraft, onCheckedChange = { pageNumDraft = it })
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    commitDoc { it.copy(headerText = headerDraft, footerText = footerDraft, showPageNumbers = pageNumDraft) }
+                    showHeaderFooterDialog = false
+                }) {
+                    Text("প্রয়োগ করুন")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showHeaderFooterDialog = false }) { Text("বাতিল") }
+            }
+        )
+    }
+
+    if (pendingDeleteDoc != null) {
+        val target = pendingDeleteDoc!!
+        AlertDialog(
+            onDismissRequest = { pendingDeleteDoc = null },
+            title = { Text("ডকুমেন্ট মুছে ফেলবেন?") },
+            text = { Text("'${target.title}' স্থায়ীভাবে মুছে ফেলা হবে।") },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    onClick = {
+                        pendingDeleteDoc = null
+                        scope.launch {
+                            val list = withContext(Dispatchers.IO) { OfficeDocStore.delete(ctx, target.id) }
+                            docs = list
+                            onMessage("ডকুমেন্ট মুছে ফেলা হয়েছে")
+                        }
+                    }
+                ) { Text("মুছুন") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteDoc = null }) { Text("বাতিল") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun OfficeEditableTableBlock(
+    block: OfficeBlock.TableBlock,
+    numeralMode: OfficeNumeralMode,
+    zoom: Float,
+    selectedCell: SelectedTableCell?,
+    showGridHeaders: Boolean,
+    onSelectCell: (Int, Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colCount = block.colCount.coerceAtLeast(1)
+    val weights = List(colCount) { idx -> block.columnWeights.getOrNull(idx)?.coerceAtLeast(0.35f) ?: 1f }
+    val borderColor = Color(block.borderColorInt)
+
+    Column(modifier = modifier) {
+        if (showGridHeaders) {
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Box(modifier = Modifier.width(22.dp))
+                for (cIdx in 0 until colCount) {
+                    val isColSelected = selectedCell?.colIdx == cIdx
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(weights[cIdx])
+                            .background(if (isColSelected) IndigoOffice else Color(0xFFE2E8F0))
+                            .border(0.5.dp, Color(0xFFCBD5E1))
+                            .padding(vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = OfficeFormulaEngine.colIndexToLetters(cIdx),
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isColSelected) Color.White else Color(0xFF334155)
+                        )
+                    }
+                }
+            }
+        }
+
+        block.rows.forEachIndexed { rIdx, row ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
+            ) {
+                if (showGridHeaders) {
+                    val isRowSelected = selectedCell?.rowIdx == rIdx
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .width(22.dp)
+                            .fillMaxHeight()
+                            .background(if (isRowSelected) IndigoOffice else Color(0xFFE2E8F0))
+                            .border(0.5.dp, Color(0xFFCBD5E1))
+                    ) {
+                        Text(
+                            text = "${rIdx + 1}",
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isRowSelected) Color.White else Color(0xFF334155)
+                        )
+                    }
+                }
+
+                for (cIdx in 0 until colCount) {
+                    val cell = row.getOrNull(cIdx) ?: OfficeCell()
+                    val isSelected = selectedCell?.rowIdx == rIdx && selectedCell.colIdx == cIdx
+                    val bgColor = when {
+                        cell.bgColorInt != 0 -> Color(cell.bgColorInt)
+                        rIdx == 0 && block.headerRowShaded -> Color(0xFFE2F1F0)
+                        else -> Color.White
+                    }
+                    val display = OfficeFormulaEngine.evaluateCellDisplay(block.rows, rIdx, cIdx, numeralMode)
+                    val align = when (cell.align) {
+                        OfficeAlign.LEFT -> TextAlign.Start
+                        OfficeAlign.RIGHT -> TextAlign.End
+                        else -> TextAlign.Center
+                    }
+                    Box(
+                        contentAlignment = when (cell.align) {
+                            OfficeAlign.LEFT -> Alignment.CenterStart
+                            OfficeAlign.RIGHT -> Alignment.CenterEnd
+                            else -> Alignment.Center
+                        },
+                        modifier = Modifier
+                            .weight(weights[cIdx])
+                            .fillMaxHeight()
+                            .heightIn(min = 34.dp)
+                            .background(bgColor)
+                            .border(
+                                width = if (isSelected) 2.dp else if (block.showBorders) 0.7.dp else 0.dp,
+                                color = if (isSelected) IndigoOffice else if (block.showBorders) borderColor else Color.Transparent
+                            )
+                            .clickable { onSelectCell(rIdx, cIdx) }
+                            .padding(horizontal = 5.dp, vertical = 4.dp)
+                    ) {
+                        if (cell.isFormula) {
+                            Box(
+                                modifier = Modifier
+                                    .size(5.dp)
+                                    .clip(CircleShape)
+                                    .background(IndigoOffice)
+                                    .align(Alignment.TopEnd)
+                            )
+                        }
+                        Text(
+                            text = display,
+                            fontSize = (block.fontSizeSp * zoom).sp,
+                            fontWeight = if (cell.bold) FontWeight.Bold else FontWeight.Normal,
+                            fontStyle = if (cell.italic) FontStyle.Italic else FontStyle.Normal,
+                            color = if (display.startsWith("#")) Color(0xFFB91C1C) else Color(cell.textColorInt),
+                            textAlign = align,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OfficeEditorTopBar(
+    title: String,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    isSaving: Boolean,
+    isExporting: Boolean,
+    zoom: Float,
+    onBack: () -> Unit,
+    onRenameClick: () -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onZoomOut: () -> Unit,
+    onZoomIn: () -> Unit,
+    onExportPdf: () -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 2.dp,
+        shadowElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 4.dp)
+        ) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.testTag("office_editor_back_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "তালিকায় ফিরুন"
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onRenameClick)
+                    .padding(horizontal = 4.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = title,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isSaving) {
+                        Text("সংরক্ষণ হচ্ছে...", fontSize = 10.5.sp, color = TealPrimary)
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = TealPrimary,
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Spacer(Modifier.width(3.dp))
+                        Text("সংরক্ষিত · ${(zoom * 100).toInt()}%", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            IconButton(onClick = onUndo, enabled = canUndo, modifier = Modifier.testTag("office_undo_btn")) {
+                Icon(
+                    imageVector = Icons.Rounded.Undo,
+                    contentDescription = "পূর্বাবস্থায়",
+                    tint = if (canUndo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                )
+            }
+            IconButton(onClick = onRedo, enabled = canRedo, modifier = Modifier.testTag("office_redo_btn")) {
+                Icon(
+                    imageVector = Icons.Rounded.Redo,
+                    contentDescription = "পুনরায়",
+                    tint = if (canRedo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                )
+            }
+            IconButton(onClick = onZoomOut) {
+                Icon(imageVector = Icons.Rounded.ZoomOut, contentDescription = "জুম কমান", modifier = Modifier.size(20.dp))
+            }
+            IconButton(onClick = onZoomIn) {
+                Icon(imageVector = Icons.Rounded.ZoomIn, contentDescription = "জুম বাড়ান", modifier = Modifier.size(20.dp))
+            }
+            IconButton(
+                onClick = onExportPdf,
+                enabled = !isExporting,
+                modifier = Modifier.testTag("office_top_pdf_btn")
+            ) {
+                if (isExporting) {
+                    CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.Share,
+                        contentDescription = "PDF শেয়ার",
+                        tint = TealPrimary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OfficeLibraryView(
+    docs: List<OfficeDocument>,
+    searchQuery: String,
+    onSearchChange: (String) -> Unit,
+    onBack: () -> Unit,
+    onCreateBlank: () -> Unit,
+    onCreateBudgetStarter: () -> Unit,
+    onCreateNoticeStarter: () -> Unit,
+    onImportTemplate: () -> Unit,
+    onOpenDoc: (OfficeDocument) -> Unit,
+    onDuplicateDoc: (OfficeDocument) -> Unit,
+    onDeleteDoc: (OfficeDocument) -> Unit
+) {
+    val filtered = remember(docs, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) docs else docs.filter { it.title.contains(q, ignoreCase = true) }
+    }
+    val dateFmt = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.US) }
+
+    Scaffold(
+        containerColor = SlateBg,
+        topBar = {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 2.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 60.dp)
+                        .padding(horizontal = 6.dp)
+                ) {
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("office_studio_back_btn")) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "ফিরে যান")
+                    }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(IndigoSoft)
+                    ) {
+                        Icon(Icons.Rounded.Article, contentDescription = null, tint = IndigoOffice)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("অফিস স্টুডিও", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(
+                            "ইউনিফাইড Word ও ফর্মুলা টেবিল (Excel)",
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        },
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = onCreateBlank,
+                containerColor = TealPrimary,
+                contentColor = Color.White,
+                modifier = Modifier.testTag("office_new_doc_fab")
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = "নতুন ডকুমেন্ট")
+            }
+        }
+    ) { innerPadding ->
+        Box(
+            contentAlignment = Alignment.TopCenter,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            LazyColumn(
+                contentPadding = PaddingValues(14.dp, 14.dp, 14.dp, 88.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 760.dp)
+            ) {
+                item {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchChange,
+                        singleLine = true,
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { onSearchChange("") }) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "মুছুন")
+                                }
+                            }
+                        },
+                        placeholder = { Text("ডকুমেন্ট খুঁজুন...") },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("office_search_input")
+                    )
+                }
+
+                item {
+                    Text(
+                        text = "দ্রুত শুরু করুন",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                    ) {
+                        StarterCard(
+                            title = "ফাঁকা ডকুমেন্ট",
+                            subtitle = "Word লেখা ও টেবিল",
+                            icon = Icons.Rounded.Description,
+                            accent = TealPrimary,
+                            softBg = TealSoft,
+                            tag = "office_starter_blank_btn",
+                            onClick = onCreateBlank
+                        )
+                        StarterCard(
+                            title = "ফর্মুলাসহ হিসাব",
+                            subtitle = "=SUM, =AVERAGE",
+                            icon = Icons.Rounded.Functions,
+                            accent = IndigoOffice,
+                            softBg = IndigoSoft,
+                            tag = "office_starter_budget_btn",
+                            onClick = onCreateBudgetStarter
+                        )
+                        StarterCard(
+                            title = "বিদ্যালয় নোটিশ",
+                            subtitle = "প্রস্তুত বিজ্ঞপ্তি ছক",
+                            icon = Icons.Rounded.Article,
+                            accent = TealDark,
+                            softBg = TealSoft,
+                            tag = "office_starter_notice_btn",
+                            onClick = onCreateNoticeStarter
+                        )
+                    }
+                }
+
+                // Prominent Template Maker import banner
+                item {
+                    Surface(
+                        color = IndigoSoft,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, IndigoOffice.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable(onClick = onImportTemplate)
+                            .testTag("office_library_import_template_btn")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(14.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(IndigoOffice)
+                            ) {
+                                Icon(Icons.Rounded.FileDownload, contentDescription = null, tint = Color.White)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "টেমপ্লেট মেকার থেকে ফরমেট আনুন",
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 14.5.sp,
+                                    color = IndigoOffice
+                                )
+                                Text(
+                                    text = "আগের যেকোনো ফরমেট এনে মুক্তভাবে এডিট ও ফর্মুলা যোগ করুন",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "সংরক্ষিত ডকুমেন্ট (${OfficeFormulaEngine.toBanglaDigits(filtered.size.toString())})",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                if (filtered.isEmpty()) {
+                    item {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Article,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                    modifier = Modifier.size(40.dp)
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Text("কোনো ডকুমেন্ট নেই", fontWeight = FontWeight.Bold)
+                                Text(
+                                    "নতুন ডকুমেন্ট শুরু করুন অথবা টেমপ্লেট মেকার থেকে ফরমেট আনুন।",
+                                    fontSize = 12.5.sp,
+                                    textAlign = TextAlign.Center,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    items(filtered, key = { it.id }) { doc ->
+                        val tableCount = doc.blocks.count { it is OfficeBlock.TableBlock }
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { onOpenDoc(doc) }
+                                .testTag("office_doc_card_${doc.id}")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(12.dp)
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (tableCount > 0) IndigoSoft else TealSoft)
+                                ) {
+                                    Icon(
+                                        imageVector = if (tableCount > 0) Icons.Rounded.TableChart else Icons.Rounded.Description,
+                                        contentDescription = null,
+                                        tint = if (tableCount > 0) IndigoOffice else TealPrimary
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = doc.title,
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${doc.pageSize.labelBn} · ${doc.orientation.labelBn}" +
+                                            (if (tableCount > 0) " · ${OfficeFormulaEngine.toBanglaDigits(tableCount.toString())}টি টেবিল" else "") +
+                                            " · ${dateFmt.format(Date(doc.updatedAtMs))}",
+                                        fontSize = 11.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                IconButton(onClick = { onDuplicateDoc(doc) }) {
+                                    Icon(Icons.Rounded.ContentCopy, contentDescription = "কপি করুন", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(19.dp))
+                                }
+                                IconButton(onClick = { onDeleteDoc(doc) }) {
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "মুছুন", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StarterCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    accent: Color,
+    softBg: Color,
+    tag: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.25f)),
+        shadowElevation = 1.dp,
+        modifier = Modifier
+            .width(146.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .testTag(tag)
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(softBg)
+            ) {
+                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+    }
+}
+
+private fun mapCell(
+    rows: List<List<OfficeCell>>,
+    rowIdx: Int,
+    colIdx: Int,
+    transform: (OfficeCell) -> OfficeCell
+): List<List<OfficeCell>> = rows.mapIndexed { r, row ->
+    if (r != rowIdx) row
+    else row.mapIndexed { c, cell ->
+        if (c == colIdx) transform(cell) else cell
+    }
+}

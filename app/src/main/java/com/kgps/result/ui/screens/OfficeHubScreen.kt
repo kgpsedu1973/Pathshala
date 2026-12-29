@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.FactCheck
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Article
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Description
@@ -38,6 +39,7 @@ fun OfficeHubScreen(
     requestedTabIndex: Int? = null,
     onConsumeRequestedTab: () -> Unit = {},
     onOpenTemplateMaker: () -> Unit = {},
+    onOpenOfficeStudio: () -> Unit = {},
     onOpenMonthlyReturnPdf: () -> Unit,
     onOpenTestimonialPdf: () -> Unit,
     onOpenChildSurvey: () -> Unit = {},
@@ -61,9 +63,21 @@ fun OfficeHubScreen(
         onOpenTestimonialPdf,
         onOpenPersonalLedger,
         onOpenTemplateMaker,
+        onOpenOfficeStudio,
         onOpenAgeCalculator
     ) {
         listOf(
+            HubGridModuleItem(
+                title = "অফিস স্টুডিও",
+                subtitle = "Word + Excel · ফর্মুলা ও PDF",
+                badgeText = "নতুন",
+                icon = Icons.Rounded.Article,
+                accent = IndigoOffice,
+                softBg = IndigoSoft,
+                enabled = true,
+                testTag = "office_studio_btn",
+                onClick = onOpenOfficeStudio
+            ),
             HubGridModuleItem(
                 title = "দৈনিক হাজিরা",
                 subtitle = "উপস্থিতি এন্ট্রি, মাসিক গড় ও PDF",

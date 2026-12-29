@@ -128,6 +128,7 @@ enum class NavSection(val route: String, val labelBn: String) {
     TABULATION("tabulation", "ফলাফল টেবিল PDF"),
     RESULT_SUMMARY("result_summary", "ফলাফল সারসংক্ষেপ"),
     TEMPLATE_MAKER("template_maker", "টেমপ্লেট মেকার"),
+    OFFICE_STUDIO("office_studio", "অফিস স্টুডিও"),
     ADMIT_CARD("admit_card", "প্রবেশপত্র PDF"),
     TESTIMONIAL("testimonial", "প্রশংসাপত্র মেকার"),
     MONTHLY_RETURN("monthly_return", "মাসিক রিটার্ন"),
@@ -2707,6 +2708,12 @@ class ResultMakerViewModel(
         captureToolReturnSection()
         _editingStudent.value = null
         _currentSection.value = NavSection.TEMPLATE_MAKER
+    }
+
+    fun openOfficeStudio() {
+        captureToolReturnSection()
+        _editingStudent.value = null
+        _currentSection.value = NavSection.OFFICE_STUDIO
     }
 
     fun openAgeCalculator() {
