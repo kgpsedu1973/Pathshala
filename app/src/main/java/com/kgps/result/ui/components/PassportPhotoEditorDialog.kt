@@ -55,6 +55,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -96,6 +97,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kgps.result.bn
+import com.kgps.result.photo.ModNetMattingEngine
+import com.kgps.result.photo.ModNetModelState
 import com.kgps.result.photo.PassportBgColor
 import com.kgps.result.photo.PassportCustomBgStore
 import com.kgps.result.photo.PassportEditSettings
@@ -188,6 +191,15 @@ fun PassportPhotoEditorDialog(
     val compareInteraction = remember { MutableInteractionSource() }
     val holdingCompare by compareInteraction.collectIsPressedAsState()
 
+    val modNetState by ModNetMattingEngine.state.collectAsStateWithLifecycle()
+    var autoRefreshedForModNet by remember(rawBitmap) { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        if (!ModNetMattingEngine.isModelDownloaded(context)) {
+            ModNetMattingEngine.ensureModelDownloaded(context)
+        }
+    }
+
     var analysisJob by remember { mutableStateOf<Job?>(null) }
 
     val runAutoAnalysis: (PassportBgColor?, Int?) -> Unit = { desiredBg, desiredCustomColor ->
@@ -267,6 +279,22 @@ fun PassportPhotoEditorDialog(
                 enhanceStrength = 0.65f
             )
             isAnalyzing = false
+        }
+    }
+
+    // Automatically upgrade the open preview to MODNet AI once first-time download completes
+    LaunchedEffect(modNetState, hasRunAnalysis, prepared?.usedFallbackMask) {
+        if (modNetState is ModNetModelState.Ready &&
+            hasRunAnalysis &&
+            prepared?.usedFallbackMask == true &&
+            !autoRefreshedForModNet &&
+            !latestIsAnalyzing
+        ) {
+            autoRefreshedForModNet = true
+            runAutoAnalysis(
+                latestSettings.bgColor.takeIf { !it.isOriginal },
+                latestSettings.customBgColorInt
+            )
         }
     }
 
@@ -490,7 +518,7 @@ fun PassportPhotoEditorDialog(
                                     when {
                                         srcInfo.usedFallbackMask -> "স্মার্ট ব্যাকগ্রাউন্ড"
                                         srcInfo.faces.size > 1 -> "অন্যদের বাদ দেওয়া হয়েছে"
-                                        else -> "ব্যাকগ্রাউন্ড বদলানো"
+                                        else -> "AI ব্যাকগ্রাউন্ড"
                                     }
                                 )
                             }
@@ -769,13 +797,23 @@ fun PassportPhotoEditorDialog(
                                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
                                         Text("ব্যাকগ্রাউন্ড রঙ", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SlateText)
-                                        if (srcInfo?.usedFallbackMask == true) {
-                                            Text(
-                                                text = "(স্মার্ট মোড)",
-                                                fontSize = 9.5.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                color = SlateMuted
-                                            )
+                                        when {
+                                            srcInfo != null && srcInfo.personMask != null && !srcInfo.usedFallbackMask -> {
+                                                Text(
+                                                    text = "(AI মোড)",
+                                                    fontSize = 9.5.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = EmeraldGrade
+                                                )
+                                            }
+                                            srcInfo?.usedFallbackMask == true -> {
+                                                Text(
+                                                    text = "(স্মার্ট মোড)",
+                                                    fontSize = 9.5.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = SlateMuted
+                                                )
+                                            }
                                         }
                                     }
                                     if (srcInfo != null && (srcInfo.personMask == null || srcInfo.faces.isEmpty())) {
@@ -807,6 +845,89 @@ fun PassportPhotoEditorDialog(
                                             )
                                         }
                                     }
+                                }
+                                when (val dl = modNetState) {
+                                    is ModNetModelState.Downloading -> {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(IndigoSoft.copy(alpha = 0.7f))
+                                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "AI ব্যাকগ্রাউন্ড মডেল ডাউনলোড হচ্ছে (প্রথমবার)",
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = IndigoOffice,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Text(
+                                                    text = "${bn(dl.progressPercent.toString())}%",
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = IndigoOffice
+                                                )
+                                            }
+                                            LinearProgressIndicator(
+                                                progress = { (dl.progressPercent / 100f).coerceIn(0f, 1f) },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(4.dp)
+                                                    .clip(RoundedCornerShape(999.dp)),
+                                                color = IndigoOffice,
+                                                trackColor = Color.White.copy(alpha = 0.85f)
+                                            )
+                                        }
+                                    }
+                                    is ModNetModelState.Failed -> {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(AmberBg)
+                                                .padding(start = 8.dp, end = 2.dp, top = 0.dp, bottom = 0.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = "AI মডেল: ${dl.messageBn}",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = AmberNotice,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            TextButton(
+                                                onClick = {
+                                                    scope.launch {
+                                                        ModNetMattingEngine.ensureModelDownloaded(context)
+                                                    }
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("passport_retry_modnet_download_btn")
+                                            ) {
+                                                Text(
+                                                    text = "আবার চেষ্টা",
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = TealDark
+                                                )
+                                            }
+                                        }
+                                    }
+                                    else -> Unit
                                 }
                                 Row(
                                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),

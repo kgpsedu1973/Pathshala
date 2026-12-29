@@ -553,4 +553,35 @@ class PassportPhotoAndBatchExporterTest {
         // Without excess top blank rows, keeps gentle 20% anchor
         assertEquals(4, exporter.computeSmartTopCropY(srcH = 100, cropH = 80, topBlankRows = 4))
     }
+
+    @Test
+    fun modNetLetterboxAndUnletterboxPreserveAspectAndClampAlpha() {
+        val engine = com.kgps.result.photo.ModNetMattingEngine
+
+        // Portrait 3:4 -> centered horizontally in 512x512 square
+        val portrait = engine.computeLetterbox(srcW = 900, srcH = 1200, targetSize = 512)
+        assertEquals(384, portrait.dstWidth)
+        assertEquals(512, portrait.dstHeight)
+        assertEquals(64, portrait.dstLeft)
+        assertEquals(0, portrait.dstTop)
+
+        // Small grid round-trip check
+        val box = engine.computeLetterbox(srcW = 20, srcH = 10, targetSize = 16)
+        assertEquals(16, box.dstWidth)
+        assertEquals(8, box.dstHeight)
+        assertEquals(0, box.dstLeft)
+        assertEquals(4, box.dstTop)
+
+        val square = FloatArray(16 * 16) { -0.2f }
+        for (y in box.dstTop until (box.dstTop + box.dstHeight)) {
+            for (x in box.dstLeft until (box.dstLeft + box.dstWidth)) {
+                square[y * 16 + x] = if (x == 0 && y == box.dstTop) 1.5f else 0.75f
+            }
+        }
+        val (unpadded, outW, outH) = engine.unletterboxMask(square, box)
+        assertEquals(16, outW)
+        assertEquals(8, outH)
+        assertEquals(1.0f, unpadded[0], 0.0001f)
+        assertEquals(0.75f, unpadded[1], 0.0001f)
+    }
 }

@@ -141,6 +141,8 @@ dependencies {
     implementation("com.google.guava:guava:32.1.3-android")
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
     implementation("com.google.android.gms:play-services-mlkit-face-detection:17.1.0")
+    // Lightweight Play Services TFLite (LiteRT) CPU runtime for downloadable MODNet portrait matting
+    implementation("com.google.android.gms:play-services-tflite-java:16.4.0")
     // Disabled unused beta dependency due to uncatchable native SIGSEGV crashes on Android 16/MTE:
     // implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
     debugImplementation("androidx.compose.ui:ui-tooling")

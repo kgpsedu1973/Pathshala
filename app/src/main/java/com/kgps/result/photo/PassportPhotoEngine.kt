@@ -275,22 +275,36 @@ object PassportPhotoEngine {
             }
             val primaryFaceBounds = preparedFaces.firstOrNull { it.index == primaryIdx }?.bounds
 
-            // Always use the crash-proof, pure-Kotlin smart portrait background remover
-            // instead of play-services-mlkit-subject-segmentation:16.0.0-beta1 (which triggers
-            // uncatchable native SIGSEGV crashes inside drishti_gl_runn / MTE on modern Android).
-            val fallback = runCatching {
-                buildFallbackPortraitMask(work, primaryFaceBounds)
-            }.getOrNull()
+            // Prefer on-device Apache-2.0 MODNet portrait matting via Play Services LiteRT (CPU-only)
+            // when the auto-downloaded model is ready; otherwise fall back to the crash-proof
+            // pure-Kotlin YCbCr portrait background remover.
+            val modnetResult = runCatching {
+                ModNetMattingEngine.segmentPersonIfReady(work, context)
+            }.getOrNull()?.takeIf { (mask, mw, mh) ->
+                val scaledFace = primaryFaceBounds?.let { fb ->
+                    val sx = mw.toFloat() / work.width.coerceAtLeast(1).toFloat()
+                    val sy = mh.toFloat() / work.height.coerceAtLeast(1).toFloat()
+                    RectF(fb.left * sx, fb.top * sy, fb.right * sx, fb.bottom * sy)
+                }
+                isMaskUsable(mask, mw, mh, scaledFace)
+            }
+            val fallback = if (modnetResult == null) {
+                runCatching {
+                    buildFallbackPortraitMask(work, primaryFaceBounds)
+                }.getOrNull()
+            } else null
+            val finalMask = modnetResult ?: fallback
+            val usedFallback = modnetResult == null && fallback != null
 
             PassportPreparedSource(
                 rawBitmap = work,
                 faces = preparedFaces,
                 primaryFaceIndex = primaryIdx,
-                personMask = fallback?.first,
-                maskWidth = fallback?.second ?: 0,
-                maskHeight = fallback?.third ?: 0,
+                personMask = finalMask?.first,
+                maskWidth = finalMask?.second ?: 0,
+                maskHeight = finalMask?.third ?: 0,
                 subjects = emptyList(),
-                usedFallbackMask = fallback != null
+                usedFallbackMask = usedFallback
             )
         } catch (ce: CancellationException) {
             throw ce
