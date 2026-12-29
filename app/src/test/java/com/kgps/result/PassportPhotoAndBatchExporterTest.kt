@@ -584,4 +584,114 @@ class PassportPhotoAndBatchExporterTest {
         assertEquals(1.0f, unpadded[0], 0.0001f)
         assertEquals(0.75f, unpadded[1], 0.0001f)
     }
+
+    @Test
+    fun compositeBackgroundPixelsRefinesTealTuftsAndProtectsHeadbandAndSkin() {
+        val w = 64
+        val h = 64
+        fun argb(r: Int, g: Int, b: Int) = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+
+        val tealWall = argb(55, 165, 160)
+        val tealTuft = argb(55, 126, 130)       // exact RGB from top-right hair tuft
+        val paleCyanPeel = argb(151, 185, 197)  // exact RGB from peeling wall paint next to hair
+        val tealTintedHair = argb(50, 73, 74)   // exact RGB from hair crown teal spill
+        val darkHair = argb(48, 46, 46)
+        val whiteHeadband = argb(232, 232, 236)
+        val earSkin = argb(185, 139, 124)
+        val newSkyBlue = argb(75, 166, 237)
+
+        val src = IntArray(w * h) { tealWall }
+        val mask = FloatArray(w * h) { 0f }
+
+        // Subject circle-ish region centered at x=32, y=36
+        for (y in 18..58) {
+            for (x in 18..46) {
+                src[y * w + x] = darkHair
+                mask[y * w + x] = 1.0f
+            }
+        }
+        // White headband on left rim (x=18..19, y=24..36)
+        for (y in 24..36) {
+            src[y * w + 18] = whiteHeadband
+            src[y * w + 19] = whiteHeadband
+            mask[y * w + 18] = 0.95f
+            mask[y * w + 19] = 1.0f
+        }
+        // Warm ear skin on right rim (x=45..46, y=34..42)
+        for (y in 34..42) {
+            src[y * w + 45] = earSkin
+            src[y * w + 46] = earSkin
+            mask[y * w + 45] = 1.0f
+            mask[y * w + 46] = 0.95f
+        }
+        // Teal wall tuft & pale cyan peel falsely kept with high MODNet confidence on top-right rim
+        src[18 * w + 42] = tealTuft
+        mask[18 * w + 42] = 0.92f
+        src[19 * w + 42] = paleCyanPeel
+        mask[19 * w + 42] = 0.90f
+        // Teal-tinted hair crown pixel just inside rim
+        src[18 * w + 32] = tealTintedHair
+        mask[18 * w + 32] = 0.98f
+
+        val out = PassportPhotoEngine.compositeBackgroundPixels(
+            srcPixels = src,
+            w = w,
+            h = h,
+            mask = mask,
+            maskW = w,
+            maskH = h,
+            bgColor = newSkyBlue,
+            featherAmount = 0.55f,
+            usedFallbackMask = false
+        )
+
+        // 1) Teal tuft & pale cyan peel MUST be erased to clean sky blue!
+        assertEquals("Teal tuft should be erased to sky blue", newSkyBlue, out[18 * w + 42])
+        val peelOut = out[19 * w + 42]
+        val peelR = (peelOut shr 16) and 0xFF
+        val peelB = peelOut and 0xFF
+        assertTrue("Pale cyan peel should blend cleanly toward sky blue, got rgb($peelR,${(peelOut shr 8) and 0xFF},$peelB)", peelB - peelR > 100)
+
+        // 2) Teal-tinted hair crown must have green/cyan spill removed (stay dark & neutral!)
+        val hairOut = out[18 * w + 32]
+        val hR = (hairOut shr 16) and 0xFF
+        val hG = (hairOut shr 8) and 0xFF
+        val hB = hairOut and 0xFF
+        assertTrue("Hair crown green spill must be suppressed, got rgb($hR,$hG,$hB)", (hG - hR) <= 8 && (hB - hR) <= 8)
+
+        // 3) Solid white headband on left edge MUST remain bright white!
+        val hbOut = out[30 * w + 18]
+        val hbR = (hbOut shr 16) and 0xFF
+        val hbG = (hbOut shr 8) and 0xFF
+        val hbB = hbOut and 0xFF
+        assertTrue("White headband must stay bright white, got rgb($hbR,$hbG,$hbB)", hbR >= 215 && hbG >= 215 && hbB >= 215)
+
+        // 4) Ear skin on right edge MUST stay warm skin!
+        val skinOut = out[38 * w + 46]
+        val sR = (skinOut shr 16) and 0xFF
+        val sG = (skinOut shr 8) and 0xFF
+        val sB = skinOut and 0xFF
+        assertTrue("Ear skin must stay warm, got rgb($sR,$sG,$sB)", sR > sG + 25 && sG > sB)
+
+        // 5) Neutral white shirt against white wall MUST stay untouched!
+        val whiteWall = argb(242, 242, 242)
+        val whiteShirt = argb(238, 238, 240)
+        val srcWhite = IntArray(w * h) { whiteWall }
+        for (y in 20..56) for (x in 20..44) srcWhite[y * w + x] = whiteShirt
+        val outWhite = PassportPhotoEngine.compositeBackgroundPixels(
+            srcPixels = srcWhite,
+            w = w,
+            h = h,
+            mask = FloatArray(w * h) { idx ->
+                val y = idx / w
+                val x = idx % w
+                if (y in 20..56 && x in 20..44) 1f else 0f
+            },
+            maskW = w,
+            maskH = h,
+            bgColor = newSkyBlue,
+            featherAmount = 0.55f
+        )
+        assertEquals("White shirt vs white wall must remain solid", whiteShirt, outWhite[35 * w + 21])
+    }
 }

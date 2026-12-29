@@ -2253,37 +2253,154 @@ object PassportPhotoEngine {
         bitmap.setPixels(pixels, 0, w, 0, 0, w, h)
     }
 
-    private fun compositeBackground(
-        src: Bitmap,
+    /**
+     * Pure JVM portrait matte refinement & background-color decontamination.
+     * Eliminates remaining wall tufts/halos and chromatic wall spill (e.g., teal/green/blue
+     * walls bleeding into wispy hair, ears, or shoulders) while protecting distinct foreground
+     * features like a white headband, warm skin, or uniform colors.
+     */
+    internal fun compositeBackgroundPixels(
+        srcPixels: IntArray,
+        w: Int,
+        h: Int,
         mask: FloatArray,
         maskW: Int,
         maskH: Int,
         bgColor: Int,
         featherAmount: Float,
         usedFallbackMask: Boolean = false
-    ): Bitmap {
-        val w = src.width
-        val h = src.height
-        if (src.isRecycled || w <= 0 || h <= 0 || maskW <= 0 || maskH <= 0 || mask.size < maskW * maskH) {
-            return src
+    ): IntArray {
+        val outPixels = IntArray(w * h)
+        if (w <= 0 || h <= 0 || srcPixels.size < w * h || maskW <= 0 || maskH <= 0 || mask.size < maskW * maskH) {
+            return srcPixels.copyOf()
         }
-        return try {
-        val srcPixels = IntArray(w * h)
-        src.getPixels(srcPixels, 0, w, 0, 0, w, h)
 
-        val bgR = Color.red(bgColor)
-        val bgG = Color.green(bgColor)
-        val bgB = Color.blue(bgColor)
+        val bgR = (bgColor shr 16) and 0xFF
+        val bgG = (bgColor shr 8) and 0xFF
+        val bgB = bgColor and 0xFF
 
         val feather = featherAmount.coerceIn(0f, 1f)
-        val low = (if (usedFallbackMask) 0.30f else 0.26f) + (1f - feather) * 0.22f
-        val high = (if (usedFallbackMask) 0.80f else 0.84f) - (1f - feather) * 0.20f
+        // Firmer default curve wipes faint wall wisps outside wispy hair while keeping smooth anti-aliasing
+        val low = 0.34f + (1f - feather) * 0.20f
+        val high = (if (usedFallbackMask) 0.84f else 0.88f) - (1f - feather) * 0.16f
         val span = (high - low).coerceAtLeast(0.06f)
+
+        // Build compact coarse grid (~160px long side) for fast local background & foreground propagation
+        val maxCoarse = 160
+        val longest = max(w, h)
+        val gw = max(16, (w.toFloat() * maxCoarse / longest).roundToInt()).coerceAtMost(w)
+        val gh = max(16, (h.toFloat() * maxCoarse / longest).roundToInt()).coerceAtMost(h)
+        val gTotal = gw * gh
+
+        val gR = FloatArray(gTotal)
+        val gG = FloatArray(gTotal)
+        val gB = FloatArray(gTotal)
+        val gConf = FloatArray(gTotal)
+
+        for (gy in 0 until gh) {
+            val sy = ((gy + 0.5f) * h / gh).toInt().coerceIn(0, h - 1)
+            val my = ((gy + 0.5f) * maskH / gh).toInt().coerceIn(0, maskH - 1)
+            val sRow = sy * w
+            val mRow = my * maskW
+            val gRow = gy * gw
+            for (gx in 0 until gw) {
+                val sx = ((gx + 0.5f) * w / gw).toInt().coerceIn(0, w - 1)
+                val mx = ((gx + 0.5f) * maskW / gw).toInt().coerceIn(0, maskW - 1)
+                val px = srcPixels[sRow + sx]
+                val idx = gRow + gx
+                gR[idx] = ((px shr 16) and 0xFF).toFloat()
+                gG[idx] = ((px shr 8) and 0xFF).toFloat()
+                gB[idx] = (px and 0xFF).toFloat()
+                gConf[idx] = mask[mRow + mx].coerceIn(0f, 1f)
+            }
+        }
+
+        val bandRadius = max(3, (min(gw, gh) * 0.036f).roundToInt()).coerceAtMost(10)
+        val bgMaxDist = bandRadius + 6
+        val fgMaxDist = bandRadius + 8
+
+        // Propagate true local background color inward from confident background pixels (conf <= 0.14)
+        val bgDistMap = IntArray(gTotal) { Int.MAX_VALUE }
+        val locBgR = FloatArray(gTotal) { -1f }
+        val locBgG = FloatArray(gTotal)
+        val locBgB = FloatArray(gTotal)
+        val queue = IntArray(gTotal)
+        var head = 0
+        var tail = 0
+        for (i in 0 until gTotal) {
+            if (gConf[i] <= 0.14f) {
+                bgDistMap[i] = 0
+                locBgR[i] = gR[i]
+                locBgG[i] = gG[i]
+                locBgB[i] = gB[i]
+                queue[tail++] = i
+            }
+        }
+        val dx4 = intArrayOf(-1, 1, 0, 0)
+        val dy4 = intArrayOf(0, 0, -1, 1)
+        while (head < tail) {
+            val cur = queue[head++]
+            val d = bgDistMap[cur]
+            if (d >= bgMaxDist) continue
+            val cx = cur % gw
+            val cy = cur / gw
+            for (k in 0 until 4) {
+                val nx = cx + dx4[k]
+                val ny = cy + dy4[k]
+                if (nx < 0 || nx >= gw || ny < 0 || ny >= gh) continue
+                val nIdx = ny * gw + nx
+                if (bgDistMap[nIdx] > d + 1) {
+                    bgDistMap[nIdx] = d + 1
+                    locBgR[nIdx] = locBgR[cur]
+                    locBgG[nIdx] = locBgG[cur]
+                    locBgB[nIdx] = locBgB[cur]
+                    queue[tail++] = nIdx
+                }
+            }
+        }
+
+        // Propagate confident interior foreground color outward (pixels well inside subject)
+        val fgDistMap = IntArray(gTotal) { Int.MAX_VALUE }
+        val locFgR = FloatArray(gTotal) { -1f }
+        val locFgG = FloatArray(gTotal)
+        val locFgB = FloatArray(gTotal)
+        head = 0
+        tail = 0
+        for (i in 0 until gTotal) {
+            if (gConf[i] >= 0.96f && bgDistMap[i] >= 2) {
+                fgDistMap[i] = 0
+                locFgR[i] = gR[i]
+                locFgG[i] = gG[i]
+                locFgB[i] = gB[i]
+                queue[tail++] = i
+            }
+        }
+        while (head < tail) {
+            val cur = queue[head++]
+            val d = fgDistMap[cur]
+            if (d >= fgMaxDist) continue
+            val cx = cur % gw
+            val cy = cur / gw
+            for (k in 0 until 4) {
+                val nx = cx + dx4[k]
+                val ny = cy + dy4[k]
+                if (nx < 0 || nx >= gw || ny < 0 || ny >= gh) continue
+                val nIdx = ny * gw + nx
+                if (fgDistMap[nIdx] > d + 1) {
+                    fgDistMap[nIdx] = d + 1
+                    locFgR[nIdx] = locFgR[cur]
+                    locFgG[nIdx] = locFgG[cur]
+                    locFgB[nIdx] = locFgB[cur]
+                    queue[tail++] = nIdx
+                }
+            }
+        }
 
         val scaleX = maskW.toFloat() / w.toFloat()
         val scaleY = maskH.toFloat() / h.toFloat()
+        val gScaleX = gw.toFloat() / w.toFloat()
+        val gScaleY = gh.toFloat() / h.toFloat()
 
-        val outPixels = IntArray(w * h)
         for (y in 0 until h) {
             val myF = ((y + 0.5f) * scaleY - 0.5f).coerceIn(0f, (maskH - 1).toFloat())
             val my0 = myF.toInt()
@@ -2292,6 +2409,8 @@ object PassportPhotoEngine {
             val rowOff = y * w
             val mRow0 = my0 * maskW
             val mRow1 = my1 * maskW
+            val gy = ((y + 0.5f) * gScaleY).toInt().coerceIn(0, gh - 1)
+            val gRow = gy * gw
 
             for (x in 0 until w) {
                 val mxF = ((x + 0.5f) * scaleX - 0.5f).coerceIn(0f, (maskW - 1).toFloat())
@@ -2308,29 +2427,187 @@ object PassportPhotoEngine {
                 val conf = top + (bot - top) * fy
 
                 val t = ((conf - low) / span).coerceIn(0f, 1f)
-                // Firmer edge curve eliminates old-wall white halo around hair & shoulders
-                val alpha = (t * t * (3f - 2f * t)).let { a -> if (a < 0.10f) 0f else a }
+                var alpha = (t * t * (3f - 2f * t)).let { a -> if (a < 0.08f) 0f else a }
 
                 val px = srcPixels[rowOff + x]
-                if (alpha >= 0.995f) {
-                    outPixels[rowOff + x] = px
-                } else if (alpha <= 0.005f) {
+                if (alpha <= 0.005f) {
                     outPixels[rowOff + x] = bgColor
+                    continue
+                }
+
+                var pr = ((px shr 16) and 0xFF).toFloat()
+                var pg = ((px shr 8) and 0xFF).toFloat()
+                var pb = (px and 0xFF).toFloat()
+
+                val gx = ((x + 0.5f) * gScaleX).toInt().coerceIn(0, gw - 1)
+                val gIdx = gRow + gx
+                val dBg = bgDistMap[gIdx]
+                val hasLocalBg = locBgR[gIdx] >= 0f && dBg <= bandRadius
+                val isTransitionBand = hasLocalBg || alpha < 0.99f
+
+                if (isTransitionBand && locBgR[gIdx] >= 0f && dBg <= bgMaxDist) {
+                    val lbr = locBgR[gIdx]
+                    val lbg = locBgG[gIdx]
+                    val lbb = locBgB[gIdx]
+
+                    // 1) Color-distance & chromatic wall-hue check in the outer boundary rim
+                    val drB = pr - lbr
+                    val dgB = pg - lbg
+                    val dbB = pb - lbb
+                    val distToBg = kotlin.math.sqrt(drB * drB + dgB * dgB + dbB * dbB)
+
+                    val bgMean = (lbr + lbg + lbb) / 3f
+                    val bgVr = lbr - bgMean
+                    val bgVg = lbg - bgMean
+                    val bgVb = lbb - bgMean
+                    val bgChroma = kotlin.math.sqrt(bgVr * bgVr + bgVg * bgVg + bgVb * bgVb)
+
+                    val pMean = (pr + pg + pb) / 3f
+                    val pVr = pr - pMean
+                    val pVg = pg - pMean
+                    val pVb = pb - pMean
+                    val pChroma = kotlin.math.sqrt(pVr * pVr + pVg * pVg + pVb * pVb)
+
+                    val hueCos = if (bgChroma >= 18f && pChroma >= 8f) {
+                        (bgVr * pVr + bgVg * pVg + bgVb * pVb) / (bgChroma * pChroma)
+                    } else {
+                        0f
+                    }
+
+                    // Smooth radial falloff toward interior so core subject stays untouched
+                    val rimWeight = if (hasLocalBg) {
+                        (1f - (dBg.toFloat() / (bandRadius + 1f))).coerceIn(0f, 1f)
+                    } else {
+                        0.45f
+                    }
+
+                    // Tighten wall-tinted tufts & fringes (strictly skips neutral white headbands, dark hair sheen & warm skin!)
+                    if (bgChroma >= 18f && pChroma >= 20f && hueCos >= 0.86f) {
+                        val chromaRatio = pChroma / bgChroma.coerceAtLeast(1f)
+                        if (distToBg <= 36f || (pChroma >= 22f && chromaRatio >= 0.28f && hueCos >= 0.90f)) {
+                            // Clear wall tuft / peeling-paint fringe even if MODNet gave high confidence
+                            val eraseFactor = when {
+                                distToBg <= 26f && hueCos >= 0.92f -> 1f
+                                chromaRatio >= 0.36f && hueCos >= 0.90f -> 1f
+                                else -> ((chromaRatio - 0.24f) / 0.20f).coerceIn(0f, 1f) *
+                                    ((hueCos - 0.86f) / 0.08f).coerceIn(0f, 1f)
+                            }
+                            alpha *= (1f - eraseFactor).coerceIn(0f, 1f)
+                        }
+                    }
+
+                    // 2) Segment projection alpha tightening (also cleans white/gray walls around dark hair)
+                    if (alpha > 0.01f && locFgR[gIdx] >= 0f && hasLocalBg) {
+                        val lfr = locFgR[gIdx]
+                        val lfg = locFgG[gIdx]
+                        val lfb = locFgB[gIdx]
+                        val dfr = lfr - lbr
+                        val dfg = lfg - lbg
+                        val dfb = lfb - lbb
+                        val segLenSq = dfr * dfr + dfg * dfg + dfb * dfb
+                        if (segLenSq >= 45f * 45f) {
+                            val proj = ((drB * dfr + dgB * dfg + dbB * dfb) / segLenSq)
+                            val clProj = proj.coerceIn(0f, 1f)
+                            val pxOnSegR = lbr + dfr * clProj
+                            val pxOnSegG = lbg + dfg * clProj
+                            val pxOnSegB = lbb + dfb * clProj
+                            val erR = pr - pxOnSegR
+                            val erG = pg - pxOnSegG
+                            val erB = pb - pxOnSegB
+                            val perpDist = kotlin.math.sqrt(erR * erR + erG * erG + erB * erB)
+                            val distToFg = kotlin.math.sqrt((pr - lfr) * (pr - lfr) + (pg - lfg) * (pg - lfg) + (pb - lfb) * (pb - lfb))
+
+                            // Strictly require pixel to lie near the Bg-to-Fg line segment so white headbands stay solid!
+                            if (perpDist <= 24f && proj < 0.78f && distToBg < distToFg * 1.35f) {
+                                val projAlpha = ((proj - 0.16f) / 0.56f).coerceIn(0f, 1f)
+                                val tightened = projAlpha * projAlpha * (3f - 2f * projAlpha)
+                                if (tightened < alpha) {
+                                    val blendTight = if (conf < 0.96f || dBg <= 2) 1f else 0.75f * rimWeight + 0.25f
+                                    alpha = alpha * (1f - blendTight) + tightened * blendTight
+                                }
+                            }
+                        }
+                    }
+
+                    if (alpha <= 0.015f) {
+                        outPixels[rowOff + x] = bgColor
+                        continue
+                    }
+
+                    // 3) Foreground color spill decontamination (kills teal/green/blue glow on hair & ears!)
+                    if (bgChroma >= 18f && pChroma >= 8f && hueCos >= 0.78f) {
+                        val spillStrength = (((hueCos - 0.78f) / 0.16f).coerceIn(0f, 1f)) *
+                            (if (alpha < 0.92f) 1f else (0.55f + 0.45f * rimWeight))
+                        // Pull color back toward neutral min-channel (keeps dark hair dark instead of turning gray!)
+                        val minCh = min(pr, min(pg, pb))
+                        val lumTarget = if (pMean < 115f) minCh else pMean
+                        val pull = (spillStrength * 0.95f).coerceIn(0f, 0.95f)
+                        pr += (lumTarget - pr) * pull
+                        pg += (lumTarget - pg) * pull
+                        pb += (lumTarget - pb) * pull
+                    } else if (alpha < 0.90f) {
+                        // Gentle linear unmixing for neutral semi-transparent hair pixels
+                        val safeA = alpha.coerceIn(0.32f, 1f)
+                        val uR = (pr - lbr * (1f - safeA)) / safeA
+                        val uG = (pg - lbg * (1f - safeA)) / safeA
+                        val uB = (pb - lbb * (1f - safeA)) / safeA
+                        val unmixW = ((0.90f - alpha) / 0.65f).coerceIn(0f, 0.65f)
+                        pr += (uR.coerceIn(0f, 255f) - pr) * unmixW
+                        pg += (uG.coerceIn(0f, 255f) - pg) * unmixW
+                        pb += (uB.coerceIn(0f, 255f) - pb) * unmixW
+                    }
+                }
+
+                if (alpha >= 0.992f) {
+                    outPixels[rowOff + x] = (0xFF shl 24) or
+                        (pr.roundToInt().coerceIn(0, 255) shl 16) or
+                        (pg.roundToInt().coerceIn(0, 255) shl 8) or
+                        pb.roundToInt().coerceIn(0, 255)
                 } else {
-                    val pullFactor = if (usedFallbackMask) 0.78f else 0.88f
-                    val edgePull = if (alpha < 0.72f) alpha * pullFactor else alpha
+                    val pullFactor = if (usedFallbackMask) 0.78f else 0.86f
+                    val edgePull = if (alpha < 0.70f) alpha * pullFactor else alpha
                     val inv = 1f - edgePull
-                    val r = (Color.red(px) * edgePull + bgR * inv).roundToInt().coerceIn(0, 255)
-                    val g = (Color.green(px) * edgePull + bgG * inv).roundToInt().coerceIn(0, 255)
-                    val b = (Color.blue(px) * edgePull + bgB * inv).roundToInt().coerceIn(0, 255)
-                    outPixels[rowOff + x] = Color.argb(255, r, g, b)
+                    val r = (pr * edgePull + bgR * inv).roundToInt().coerceIn(0, 255)
+                    val g = (pg * edgePull + bgG * inv).roundToInt().coerceIn(0, 255)
+                    val b = (pb * edgePull + bgB * inv).roundToInt().coerceIn(0, 255)
+                    outPixels[rowOff + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
                 }
             }
         }
+        return outPixels
+    }
 
-        val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        result.setPixels(outPixels, 0, w, 0, 0, w, h)
-        result
+    private fun compositeBackground(
+        src: Bitmap,
+        mask: FloatArray,
+        maskW: Int,
+        maskH: Int,
+        bgColor: Int,
+        featherAmount: Float,
+        usedFallbackMask: Boolean = false
+    ): Bitmap {
+        val w = src.width
+        val h = src.height
+        if (src.isRecycled || w <= 0 || h <= 0 || maskW <= 0 || maskH <= 0 || mask.size < maskW * maskH) {
+            return src
+        }
+        return try {
+            val srcPixels = IntArray(w * h)
+            src.getPixels(srcPixels, 0, w, 0, 0, w, h)
+            val outPixels = compositeBackgroundPixels(
+                srcPixels = srcPixels,
+                w = w,
+                h = h,
+                mask = mask,
+                maskW = maskW,
+                maskH = maskH,
+                bgColor = bgColor,
+                featherAmount = featherAmount,
+                usedFallbackMask = usedFallbackMask
+            )
+            val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            result.setPixels(outPixels, 0, w, 0, 0, w, h)
+            result
         } catch (_: Throwable) {
             src
         }
