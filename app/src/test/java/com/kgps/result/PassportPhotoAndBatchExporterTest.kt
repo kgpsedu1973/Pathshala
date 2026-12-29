@@ -694,4 +694,89 @@ class PassportPhotoAndBatchExporterTest {
         )
         assertEquals("White shirt vs white wall must remain solid", whiteShirt, outWhite[35 * w + 21])
     }
+
+    @Test
+    fun modNetTwoPassCropAndFusionRefineHeadRegionSmoothly() {
+        val engine = com.kgps.result.photo.ModNetMattingEngine
+
+        // Distant face gets a zoomed head+shoulder crop box
+        val crop = engine.computeHeadShoulderCropRect(
+            srcW = 1000,
+            srcH = 1200,
+            faceLeft = 360f,
+            faceTop = 260f,
+            faceRight = 600f,
+            faceBottom = 560f
+        )
+        assertNotNull(crop)
+        assertTrue(crop!![0] < 360 && crop[2] > 600)
+        assertTrue(crop[1] < 260 && crop[3] > 560)
+        assertTrue((crop[2] - crop[0]) < 900)
+
+        // Close-up face filling most of the frame skips redundant second pass
+        assertNull(
+            engine.computeHeadShoulderCropRect(
+                srcW = 500,
+                srcH = 600,
+                faceLeft = 80f,
+                faceTop = 80f,
+                faceRight = 420f,
+                faceBottom = 460f
+            )
+        )
+
+        // Fusion updates interior smoothly while leaving exterior untouched
+        val base = FloatArray(100 * 100) { 0.8f }
+        val sub = FloatArray(40 * 40) { 0.1f }
+        val fused = engine.fuseRefinedSubMask(
+            baseMask = base,
+            baseW = 100,
+            baseH = 100,
+            subMask = sub,
+            subW = 40,
+            subH = 40,
+            cropRect = intArrayOf(30, 30, 70, 70),
+            srcW = 100,
+            srcH = 100
+        )
+        assertEquals(0.8f, fused[5 * 100 + 5], 0.001f)
+        assertTrue("Center should strongly reflect refined sub-mask", fused[50 * 100 + 50] < 0.25f)
+    }
+
+    @Test
+    fun softBrushDabErasesRestoresAndRecordsExactUndo() {
+        val w = 32
+        val h = 32
+        val mask = FloatArray(w * h) { 1f }
+        val undo = HashMap<Int, Float>()
+
+        // Erase center circle
+        com.kgps.result.ui.components.applySoftBrushDab(
+            mask = mask,
+            maskW = w,
+            maskH = h,
+            cx = 16f,
+            cy = 16f,
+            radiusPx = 6f,
+            targetAlpha = 0f,
+            strength = 1f,
+            undoMap = undo
+        )
+        assertEquals(0f, mask[16 * w + 16], 0.01f)
+        assertEquals(1f, mask[2 * w + 2], 0.001f)
+        assertTrue(undo.containsKey(16 * w + 16))
+
+        // Restore center circle
+        com.kgps.result.ui.components.applySoftBrushDab(
+            mask = mask,
+            maskW = w,
+            maskH = h,
+            cx = 16f,
+            cy = 16f,
+            radiusPx = 4f,
+            targetAlpha = 1f,
+            strength = 1f
+        )
+        assertEquals(1f, mask[16 * w + 16], 0.01f)
+    }
 }

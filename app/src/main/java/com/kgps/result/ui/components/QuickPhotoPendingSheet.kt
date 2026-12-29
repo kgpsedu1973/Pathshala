@@ -84,7 +84,8 @@ fun QuickPhotoPendingContent(
     onBackToCamera: () -> Unit,
     onOpenPhoto: (index: Int) -> Unit,
     onDeletePhoto: (PendingQuickPhoto) -> Unit,
-    onSaveAllToGallery: () -> Unit
+    onSaveAllToGallery: () -> Unit,
+    onImportFromGallery: () -> Unit = {}
 ) {
     val unsavedCount = pendingPhotos.count { !it.savedToGallery }
 
@@ -173,17 +174,31 @@ fun QuickPhotoPendingContent(
                         textAlign = TextAlign.Center
                     )
                     Spacer(Modifier.height(6.dp))
-                    Button(
-                        onClick = onBackToCamera,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("quick_pending_empty_camera_btn")
-                    ) {
-                        Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("ছবি তোলা শুরু করুন", fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = onBackToCamera,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("quick_pending_empty_camera_btn")
+                        ) {
+                            Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("ছবি তুলুন", fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = onImportFromGallery,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.65f)),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("quick_pending_empty_gallery_btn")
+                        ) {
+                            Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, tint = TealDark, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("গ্যালারি", color = TealDark, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -215,27 +230,43 @@ fun QuickPhotoPendingContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedButton(
                         onClick = onBackToCamera,
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.6f)),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
                             .testTag("quick_pending_camera_btn")
                     ) {
-                        Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = TealDark, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("আরও তুলুন", color = TealDark, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = TealDark, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("ক্যামেরা", color = TealDark, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = onImportFromGallery,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.6f)),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("quick_pending_gallery_import_btn")
+                    ) {
+                        Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, tint = TealDark, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("গ্যালারি", color = TealDark, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
                     }
                     Button(
                         onClick = onSaveAllToGallery,
                         enabled = !isSavingGallery && unsavedCount > 0,
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
                         modifier = Modifier
                             .weight(1.25f)
                             .heightIn(min = 48.dp)
@@ -244,13 +275,13 @@ fun QuickPhotoPendingContent(
                         if (isSavingGallery) {
                             CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
                         } else {
-                            Icon(Icons.Rounded.SaveAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Icon(Icons.Rounded.SaveAlt, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(4.dp))
                             Text(
-                                text = if (unsavedCount > 0) "গ্যালারিতে সেভ (${bn(unsavedCount.toString())})"
-                                else "সব গ্যালারিতে আছে",
+                                text = if (unsavedCount > 0) "সেভ (${bn(unsavedCount.toString())})"
+                                else "সব সেভ আছে",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 12.5.sp,
+                                fontSize = 12.sp,
                                 maxLines = 1
                             )
                         }

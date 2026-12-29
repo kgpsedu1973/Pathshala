@@ -982,6 +982,11 @@ fun StudentPhotoManagerDialog(
                 pendingPassportShouldSaveMaster = false
                 pendingPassportBitmap = null
             },
+            onRawBitmapChanged = { updatedRaw ->
+                pendingPassportIsExisting = false
+                pendingPassportShouldSaveMaster = true
+                pendingPassportBitmap = updatedRaw
+            },
             onDismiss = {
                 pendingPassportShouldSaveMaster = false
                 pendingPassportBitmap = null

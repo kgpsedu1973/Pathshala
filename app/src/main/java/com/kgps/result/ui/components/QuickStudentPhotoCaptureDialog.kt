@@ -9,6 +9,7 @@ import android.provider.Settings as AndroidSettings
 import android.view.MotionEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
@@ -254,6 +255,77 @@ fun QuickStudentPhotoCaptureDialog(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasCameraPermission = granted
+    }
+
+    val handleImportedGalleryUris: (List<Uri>) -> Unit = { uris ->
+        if (uris.isNotEmpty()) {
+            scope.launch {
+                if (uris.size == 1 && !fastBatchMode) {
+                    val uri = uris.first()
+                    val loaded = withContext(Dispatchers.IO) {
+                        val bytes = runCatching {
+                            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        }.getOrNull()
+                        if (bytes != null && bytes.isNotEmpty()) {
+                            val bmp = QuickStudentPhotoStore.decodeOrientedBitmap(bytes, maxSide = 1280)
+                            if (bmp != null) bytes to bmp else null
+                        } else null
+                    }
+                    if (loaded != null) {
+                        capturedBytes = loaded.first
+                        capturedPreviewBitmap = loaded.second
+                        mode = QuickPhotoScreenMode.ASSIGN_CAPTURED
+                    } else {
+                        onMessage("গ্যালারির ছবি পড়া যায়নি")
+                    }
+                } else {
+                    var imported = 0
+                    for (uri in uris) {
+                        val bytes = withContext(Dispatchers.IO) {
+                            runCatching {
+                                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                            }.getOrNull()
+                        }
+                        if (bytes != null && bytes.isNotEmpty()) {
+                            val queued = QuickStudentPhotoStore.enqueueOriginalBytes(
+                                ctx = context,
+                                originalBytes = bytes,
+                                saveToGalleryNow = false
+                            )
+                            if (queued != null) imported++
+                        }
+                    }
+                    if (imported > 0) {
+                        onMessage("${bn(imported.toString())} টি ছবি গ্যালারি থেকে যুক্ত হয়েছে")
+                        mode = QuickPhotoScreenMode.PENDING_QUEUE
+                    } else {
+                        onMessage("গ্যালারির ছবি আনা যায়নি")
+                    }
+                }
+            }
+        }
+    }
+
+    val galleryMultiGetContentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetMultipleContents()
+    ) { uris -> if (uris.isNotEmpty()) handleImportedGalleryUris(uris) }
+
+    val galleryMultiPhotoPickerFallback = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia()
+    ) { uris -> if (uris.isNotEmpty()) handleImportedGalleryUris(uris) }
+
+    val openGalleryImport: () -> Unit = {
+        runCatching {
+            galleryMultiGetContentLauncher.launch("image/*")
+        }.onFailure {
+            runCatching {
+                galleryMultiPhotoPickerFallback.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            }.onFailure {
+                onMessage("গ্যালারি খোলা যায়নি")
+            }
+        }
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -534,7 +606,8 @@ fun QuickStudentPhotoCaptureDialog(
                             isSavingGalleryBatch = false
                             onMessage("${bn(savedCount.toString())} টি মূল ছবি গ্যালারিতে সেভ হয়েছে")
                         }
-                    }
+                    },
+                    onImportFromGallery = openGalleryImport
                 )
             }
 
@@ -926,6 +999,14 @@ fun QuickStudentPhotoCaptureDialog(
                                     .padding(horizontal = 12.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                CameraToggleChip(
+                                    label = "গ্যালারি থেকে আনুন",
+                                    selected = false,
+                                    icon = Icons.Rounded.PhotoLibrary,
+                                    activeColor = TealPrimary,
+                                    testTag = "quick_cam_gallery_import_chip",
+                                    onClick = openGalleryImport
+                                )
                                 CameraToggleChip(
                                     label = "দ্রুত মোড",
                                     selected = fastBatchMode,

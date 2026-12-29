@@ -279,7 +279,7 @@ object PassportPhotoEngine {
             // when the auto-downloaded model is ready; otherwise fall back to the crash-proof
             // pure-Kotlin YCbCr portrait background remover.
             val modnetResult = runCatching {
-                ModNetMattingEngine.segmentPersonIfReady(work, context)
+                ModNetMattingEngine.segmentPersonIfReady(work, context, primaryFaceBounds)
             }.getOrNull()?.takeIf { (mask, mw, mh) ->
                 val scaledFace = primaryFaceBounds?.let { fb ->
                     val sx = mw.toFloat() / work.width.coerceAtLeast(1).toFloat()
