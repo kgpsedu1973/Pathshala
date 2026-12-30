@@ -123,6 +123,8 @@ import com.kgps.result.Student
 import com.kgps.result.TemplateMakerLocalStore
 import com.kgps.result.backup.DriveAuthOutcome
 import com.kgps.result.backup.GoogleDriveBackupClient
+import androidx.compose.ui.text.TextRange
+import com.kgps.result.office.CopiedTextStyle
 import com.kgps.result.office.OfficeAlign
 import com.kgps.result.office.OfficeBlock
 import com.kgps.result.office.OfficeBorderStyle
@@ -130,6 +132,7 @@ import com.kgps.result.office.OfficeCell
 import com.kgps.result.office.OfficeDocStore
 import com.kgps.result.office.OfficeDocVersion
 import com.kgps.result.office.OfficeDocument
+import com.kgps.result.office.OfficeEditorEngine
 import com.kgps.result.office.OfficeExportFormat
 import com.kgps.result.office.OfficeFontFamily
 import com.kgps.result.office.OfficeFontHelper
@@ -138,10 +141,14 @@ import com.kgps.result.office.OfficeFormulaEngine
 import com.kgps.result.office.OfficeListType
 import com.kgps.result.office.OfficeNumeralMode
 import com.kgps.result.office.OfficeOrientation
+import com.kgps.result.office.OfficePalette
 import com.kgps.result.office.OfficePdfExporter
 import com.kgps.result.office.OfficePresetStore
 import com.kgps.result.office.OfficeQuickPreset
+import com.kgps.result.office.OfficeSpanEngine
+import com.kgps.result.office.OfficeSpanToggle
 import com.kgps.result.office.OfficeTextStylePreset
+import com.kgps.result.office.SelectedTableCell
 import com.kgps.result.office.defaultTableRows
 import com.kgps.result.ui.theme.IndigoOffice
 import com.kgps.result.ui.theme.IndigoSoft
@@ -159,24 +166,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
-
-private data class SelectedTableCell(val tableId: String, val rowIdx: Int, val colIdx: Int)
-
-private data class CopiedTextStyle(
-    val fontSizeSp: Float,
-    val fontFamily: OfficeFontFamily,
-    val fontId: String,
-    val bold: Boolean,
-    val italic: Boolean,
-    val underline: Boolean,
-    val strikethrough: Boolean,
-    val subscript: Boolean,
-    val superscript: Boolean,
-    val textColorInt: Int,
-    val highlightColorInt: Int,
-    val align: OfficeAlign,
-    val lineSpacing: Float
-)
 
 @Composable
 fun OfficeStudioScreen(
@@ -197,6 +186,7 @@ fun OfficeStudioScreen(
 
     var selectedBlockId by remember { mutableStateOf<String?>(null) }
     var selectedCell by remember { mutableStateOf<SelectedTableCell?>(null) }
+    var activeSelection by remember { mutableStateOf(TextRange.Zero) }
     var activeRibbonTab by remember { mutableStateOf(OfficeRibbonTab.HOME) }
     var ribbonExpanded by remember { mutableStateOf(true) }
     var readingMode by remember { mutableStateOf(false) }
@@ -734,36 +724,78 @@ fun OfficeStudioScreen(
                                 }
                             },
                             onClearFormatting = {
-                                updateSelectedTextBlock {
-                                    it.copy(
-                                        fontSizeSp = 12.5f, fontId = "noto_serif", fontFamily = OfficeFontFamily.DEFAULT,
-                                        stylePreset = OfficeTextStylePreset.NORMAL, bold = false, italic = false,
-                                        underline = false, strikethrough = false, subscript = false, superscript = false,
-                                        textColorInt = 0xFF1A202C.toInt(), highlightColorInt = 0, paraShadingColorInt = 0,
-                                        paraBorder = OfficeBorderStyle.NONE, indentLevel = 0
-                                    )
+                                val selStart = minOf(activeSelection.start, activeSelection.end)
+                                val selEnd = maxOf(activeSelection.start, activeSelection.end)
+                                updateSelectedTextBlock { tb ->
+                                    if (selEnd > selStart) {
+                                        tb.copy(spans = OfficeSpanEngine.clearRange(tb.spans, tb.text.length, selStart, selEnd))
+                                    } else {
+                                        tb.copy(
+                                            fontSizeSp = 12.5f, fontId = "noto_serif", fontFamily = OfficeFontFamily.DEFAULT,
+                                            stylePreset = OfficeTextStylePreset.NORMAL, bold = false, italic = false,
+                                            underline = false, strikethrough = false, subscript = false, superscript = false,
+                                            textColorInt = 0xFF1A202C.toInt(), highlightColorInt = 0, paraShadingColorInt = 0,
+                                            paraBorder = OfficeBorderStyle.NONE, indentLevel = 0, spans = emptyList()
+                                        )
+                                    }
                                 }
                             },
                             onToggleBold = {
                                 val sc = selectedCell
-                                if (sc != null) updateTableBlock(sc.tableId) { tb -> tb.copy(rows = mapCell(tb.rows, sc.rowIdx, sc.colIdx) { it.copy(bold = !it.bold) }) }
-                                else updateSelectedTextBlock { it.copy(bold = !it.bold) }
+                                val selStart = minOf(activeSelection.start, activeSelection.end)
+                                val selEnd = maxOf(activeSelection.start, activeSelection.end)
+                                if (sc != null) updateTableBlock(sc.tableId) { tb -> tb.copy(rows = OfficeEditorEngine.mapCell(tb.rows, sc.rowIdx, sc.colIdx) { it.copy(bold = !it.bold) }) }
+                                else updateSelectedTextBlock { tb ->
+                                    if (selEnd > selStart) tb.copy(spans = OfficeSpanEngine.applyToggle(tb.spans, tb.text.length, selStart, selEnd, OfficeSpanToggle.BOLD, tb.bold))
+                                    else tb.copy(bold = !tb.bold)
+                                }
                             },
                             onToggleItalic = {
                                 val sc = selectedCell
-                                if (sc != null) updateTableBlock(sc.tableId) { tb -> tb.copy(rows = mapCell(tb.rows, sc.rowIdx, sc.colIdx) { it.copy(italic = !it.italic) }) }
-                                else updateSelectedTextBlock { it.copy(italic = !it.italic) }
+                                val selStart = minOf(activeSelection.start, activeSelection.end)
+                                val selEnd = maxOf(activeSelection.start, activeSelection.end)
+                                if (sc != null) updateTableBlock(sc.tableId) { tb -> tb.copy(rows = OfficeEditorEngine.mapCell(tb.rows, sc.rowIdx, sc.colIdx) { it.copy(italic = !it.italic) }) }
+                                else updateSelectedTextBlock { tb ->
+                                    if (selEnd > selStart) tb.copy(spans = OfficeSpanEngine.applyToggle(tb.spans, tb.text.length, selStart, selEnd, OfficeSpanToggle.ITALIC, tb.italic))
+                                    else tb.copy(italic = !tb.italic)
+                                }
                             },
-                            onToggleUnderline = { updateSelectedTextBlock { it.copy(underline = !it.underline) } },
-                            onToggleStrike = { updateSelectedTextBlock { it.copy(strikethrough = !it.strikethrough) } },
+                            onToggleUnderline = {
+                                val selStart = minOf(activeSelection.start, activeSelection.end)
+                                val selEnd = maxOf(activeSelection.start, activeSelection.end)
+                                updateSelectedTextBlock { tb ->
+                                    if (selEnd > selStart) tb.copy(spans = OfficeSpanEngine.applyToggle(tb.spans, tb.text.length, selStart, selEnd, OfficeSpanToggle.UNDERLINE, tb.underline))
+                                    else tb.copy(underline = !tb.underline)
+                                }
+                            },
+                            onToggleStrike = {
+                                val selStart = minOf(activeSelection.start, activeSelection.end)
+                                val selEnd = maxOf(activeSelection.start, activeSelection.end)
+                                updateSelectedTextBlock { tb ->
+                                    if (selEnd > selStart) tb.copy(spans = OfficeSpanEngine.applyToggle(tb.spans, tb.text.length, selStart, selEnd, OfficeSpanToggle.STRIKETHROUGH, tb.strikethrough))
+                                    else tb.copy(strikethrough = !tb.strikethrough)
+                                }
+                            },
                             onToggleSubscript = { updateSelectedTextBlock { it.copy(subscript = !it.subscript, superscript = false) } },
                             onToggleSuperscript = { updateSelectedTextBlock { it.copy(superscript = !it.superscript, subscript = false) } },
                             onSetTextColor = { c ->
                                 val sc = selectedCell
-                                if (sc != null) updateTableBlock(sc.tableId) { tb -> tb.copy(rows = mapCell(tb.rows, sc.rowIdx, sc.colIdx) { it.copy(textColorInt = c) }) }
-                                else updateSelectedTextBlock { it.copy(textColorInt = c) }
+                                val selStart = minOf(activeSelection.start, activeSelection.end)
+                                val selEnd = maxOf(activeSelection.start, activeSelection.end)
+                                if (sc != null) updateTableBlock(sc.tableId) { tb -> tb.copy(rows = OfficeEditorEngine.mapCell(tb.rows, sc.rowIdx, sc.colIdx) { it.copy(textColorInt = c) }) }
+                                else updateSelectedTextBlock { tb ->
+                                    if (selEnd > selStart) tb.copy(spans = OfficeSpanEngine.applyStyle(tb.spans, tb.text.length, selStart, selEnd, textColorInt = c))
+                                    else tb.copy(textColorInt = c)
+                                }
                             },
-                            onSetHighlightColor = { c -> updateSelectedTextBlock { it.copy(highlightColorInt = c) } },
+                            onSetHighlightColor = { c ->
+                                val selStart = minOf(activeSelection.start, activeSelection.end)
+                                val selEnd = maxOf(activeSelection.start, activeSelection.end)
+                                updateSelectedTextBlock { tb ->
+                                    if (selEnd > selStart) tb.copy(spans = OfficeSpanEngine.applyStyle(tb.spans, tb.text.length, selStart, selEnd, highlightColorInt = c, clearHighlight = c == 0))
+                                    else tb.copy(highlightColorInt = c)
+                                }
+                            },
                             onCycleParaBorder = {
                                 updateSelectedTextBlock { tb ->
                                     val values = OfficeBorderStyle.entries
@@ -774,7 +806,7 @@ fun OfficeStudioScreen(
                             onSetParaShading = { c -> updateSelectedTextBlock { it.copy(paraShadingColorInt = c) } },
                             onSetAlign = { a ->
                                 val sc = selectedCell
-                                if (sc != null) updateTableBlock(sc.tableId) { tb -> tb.copy(rows = mapCell(tb.rows, sc.rowIdx, sc.colIdx) { it.copy(align = a) }) }
+                                if (sc != null) updateTableBlock(sc.tableId) { tb -> tb.copy(rows = OfficeEditorEngine.mapCell(tb.rows, sc.rowIdx, sc.colIdx) { it.copy(align = a) }) }
                                 else updateSelectedTextBlock { it.copy(align = a) }
                             },
                             onSetListType = { lt -> updateSelectedTextBlock { it.copy(listType = lt) } },
@@ -935,7 +967,7 @@ fun OfficeStudioScreen(
                             },
                             onToggleTableBorders = { val tid = activeTableId ?: return@MobiOfficeTopRibbon; updateTableBlock(tid) { it.copy(showBorders = !it.showBorders) } },
                             onToggleTableHeaderShade = { val tid = activeTableId ?: return@MobiOfficeTopRibbon; updateTableBlock(tid) { it.copy(headerRowShaded = !it.headerRowShaded) } },
-                            onSetCellBgColor = { c -> val sc = selectedCell ?: return@MobiOfficeTopRibbon; updateTableBlock(sc.tableId) { tb -> tb.copy(rows = mapCell(tb.rows, sc.rowIdx, sc.colIdx) { it.copy(bgColorInt = c) }) } },
+                            onSetCellBgColor = { c -> val sc = selectedCell ?: return@MobiOfficeTopRibbon; updateTableBlock(sc.tableId) { tb -> tb.copy(rows = OfficeEditorEngine.mapCell(tb.rows, sc.rowIdx, sc.colIdx) { it.copy(bgColorInt = c) }) } },
                             onSetPageSize = { ps -> commitDoc { it.copy(pageSize = ps) } },
                             onToggleOrientation = { commitDoc { it.copy(orientation = if (it.orientation == OfficeOrientation.PORTRAIT) OfficeOrientation.LANDSCAPE else OfficeOrientation.PORTRAIT) } },
                             onSetMarginPreset = { mp -> commitDoc { it.copy(marginMm = mp.marginMm) } },
@@ -998,13 +1030,13 @@ fun OfficeStudioScreen(
                                 rawContent = activeCellObj.rawContent,
                                 evaluatedPreview = eval,
                                 isFormula = activeCellObj.isFormula,
-                                onValueChange = { nv -> updateTableBlock(sc.tableId, pushUndo = false) { tb -> tb.copy(rows = mapCell(tb.rows, sc.rowIdx, sc.colIdx) { it.copy(rawContent = nv) }) } },
+                                onValueChange = { nv -> updateTableBlock(sc.tableId, pushUndo = false) { tb -> tb.copy(rows = OfficeEditorEngine.mapCell(tb.rows, sc.rowIdx, sc.colIdx) { it.copy(rawContent = nv) }) } },
                                 onInsertFormulaTemplate = { fn ->
                                     val cl = OfficeFormulaEngine.colIndexToLetters(sc.colIdx)
                                     val endR = sc.rowIdx
                                     val startR = if (endR >= 2) 2 else 1
                                     val tpl = if (fn == "IF") "=IF(${cl}${endR.coerceAtLeast(1)}>=40,\"পাস\",\"ফেল\")" else "=$fn(${cl}$startR:${cl}${endR.coerceAtLeast(1)})"
-                                    updateTableBlock(sc.tableId) { tb -> tb.copy(rows = mapCell(tb.rows, sc.rowIdx, sc.colIdx) { it.copy(rawContent = tpl, bold = true) }) }
+                                    updateTableBlock(sc.tableId) { tb -> tb.copy(rows = OfficeEditorEngine.mapCell(tb.rows, sc.rowIdx, sc.colIdx) { it.copy(rawContent = tpl, bold = true) }) }
                                 },
                                 onDismissSelection = { selectedCell = null }
                             )
@@ -1165,101 +1197,31 @@ fun OfficeStudioScreen(
                                                     }
                                                     OfficeListType.NONE -> { numCounter = 0; "" }
                                                 }
-                                                val textAlign = when (block.align) {
-                                                    OfficeAlign.CENTER -> TextAlign.Center
-                                                    OfficeAlign.RIGHT -> TextAlign.End
-                                                    OfficeAlign.JUSTIFY -> TextAlign.Justify
-                                                    OfficeAlign.LEFT -> TextAlign.Start
-                                                }
-                                                val deco = when {
-                                                    block.underline && block.strikethrough -> TextDecoration.combine(listOf(TextDecoration.Underline, TextDecoration.LineThrough))
-                                                    block.underline -> TextDecoration.Underline
-                                                    block.strikethrough -> TextDecoration.LineThrough
-                                                    else -> TextDecoration.None
-                                                }
-                                                val composeFamily = remember(block.fontId, block.fontFamily) {
-                                                    OfficeFontHelper.getComposeFontFamily(block.fontId, block.fontFamily)
-                                                }
-                                                val effectiveSizeSp = (if (block.subscript || block.superscript) block.fontSizeSp * 0.78f else block.fontSizeSp) * zoom
-                                                val baselineShift = when {
-                                                    block.superscript -> BaselineShift.Superscript
-                                                    block.subscript -> BaselineShift.Subscript
-                                                    else -> BaselineShift.None
-                                                }
-                                                val paraBg = when {
-                                                    block.paraShadingColorInt != 0 -> Color(block.paraShadingColorInt)
-                                                    block.highlightColorInt != 0 -> Color(block.highlightColorInt)
-                                                    else -> Color.Transparent
-                                                }
-                                                Row(
-                                                    verticalAlignment = Alignment.Top,
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .padding(start = (block.indentLevel * 18f * zoom).dp, bottom = (block.spaceAfterDp * zoom).dp)
-                                                        .clip(RoundedCornerShape(3.dp))
-                                                        .background(paraBg)
-                                                        .border(
-                                                            width = when {
-                                                                block.paraBorder == OfficeBorderStyle.DOUBLE -> 2.dp
-                                                                block.paraBorder == OfficeBorderStyle.BOX -> 1.dp
-                                                                isSelected && selectedCell == null -> 0.9.dp
-                                                                else -> 0.dp
-                                                            },
-                                                            color = when {
-                                                                block.paraBorder != OfficeBorderStyle.NONE && block.paraBorder != OfficeBorderStyle.LEFT_ACCENT -> Color(0xFF475569)
-                                                                isSelected && selectedCell == null -> MobiAccentBlue.copy(alpha = 0.45f)
-                                                                else -> Color.Transparent
-                                                            },
-                                                            shape = RoundedCornerShape(3.dp)
-                                                        )
-                                                        .clickable(enabled = !readingMode) {
-                                                            selectedBlockId = block.id
-                                                            selectedCell = null
-                                                            if (activeRibbonTab == OfficeRibbonTab.TABLE) activeRibbonTab = OfficeRibbonTab.HOME
-                                                        }
-                                                        .padding(horizontal = if (block.paraBorder != OfficeBorderStyle.NONE || block.paraShadingColorInt != 0) (8f * zoom).dp else (3f * zoom).dp, vertical = (3f * zoom).dp)
-                                                ) {
-                                                    if (block.paraBorder == OfficeBorderStyle.LEFT_ACCENT) {
-                                                        Box(modifier = Modifier.width(3.dp).height((24f * zoom).dp).background(TealPrimary))
-                                                        Spacer(Modifier.width(6.dp))
-                                                    }
-                                                    if (prefix.isNotEmpty()) {
-                                                        Text(prefix, fontSize = effectiveSizeSp.sp, fontFamily = composeFamily, fontWeight = if (block.bold) FontWeight.Bold else FontWeight.Normal, color = Color(block.textColorInt))
-                                                    }
-                                                    Box(modifier = Modifier.weight(1f)) {
-                                                        if (block.text.isEmpty() && isSelected) {
-                                                            Text("এখানে লিখুন...", fontSize = effectiveSizeSp.sp, fontFamily = composeFamily, color = Color(0xFF94A3B8), textAlign = textAlign, modifier = Modifier.fillMaxWidth())
-                                                        }
-                                                        val textStyle = TextStyle(
-                                                            color = Color(block.textColorInt),
-                                                            fontSize = effectiveSizeSp.sp,
-                                                            fontFamily = composeFamily,
-                                                            fontWeight = if (block.bold) FontWeight.Bold else FontWeight.Normal,
-                                                            fontStyle = if (block.italic) FontStyle.Italic else FontStyle.Normal,
-                                                            textDecoration = deco,
-                                                            textAlign = textAlign,
-                                                            baselineShift = baselineShift,
-                                                            lineHeight = (block.fontSizeSp * block.lineSpacing * zoom).sp
-                                                        )
-                                                        if (readingMode) {
-                                                            Text(block.text.ifEmpty { " " }, style = textStyle, modifier = Modifier.fillMaxWidth())
-                                                        } else {
-                                                            BasicTextField(
-                                                                value = block.text,
-                                                                onValueChange = { updated ->
-                                                                    selectedBlockId = block.id
-                                                                    selectedCell = null
-                                                                    commitDoc(pushUndo = false) { d ->
-                                                                        d.copy(blocks = d.blocks.map { if (it.id == block.id && it is OfficeBlock.TextBlock) it.copy(text = updated) else it })
-                                                                    }
-                                                                },
-                                                                textStyle = textStyle,
-                                                                cursorBrush = SolidColor(MobiAccentBlue),
-                                                                modifier = Modifier.fillMaxWidth()
-                                                            )
+                                                OfficeRichTextBlockView(
+                                                    block = block,
+                                                    prefix = prefix,
+                                                    isSelected = isSelected,
+                                                    hasSelectedCell = selectedCell != null,
+                                                    zoom = zoom,
+                                                    readingMode = readingMode,
+                                                    onSelectBlock = {
+                                                        if (selectedBlockId != block.id) activeSelection = TextRange.Zero
+                                                        selectedBlockId = block.id
+                                                        selectedCell = null
+                                                        if (activeRibbonTab == OfficeRibbonTab.TABLE) activeRibbonTab = OfficeRibbonTab.HOME
+                                                    },
+                                                    onSelectionChange = { range ->
+                                                        if (selectedBlockId == block.id) activeSelection = range
+                                                    },
+                                                    onTextChange = { updated, nextRange ->
+                                                        selectedBlockId = block.id
+                                                        selectedCell = null
+                                                        activeSelection = nextRange
+                                                        commitDoc(pushUndo = false) { d ->
+                                                            d.copy(blocks = d.blocks.map { if (it.id == block.id && it is OfficeBlock.TextBlock) OfficeEditorEngine.applyTextUpdate(it, updated) else it })
                                                         }
                                                     }
-                                                }
+                                                )
                                             }
 
                                             is OfficeBlock.TableBlock -> {
@@ -1303,37 +1265,59 @@ fun OfficeStudioScreen(
                     }
                 }
 
-                // Smooth Floating Zoom Slider (always shown in Preview/Reading mode or toggled in Editor!)
-                if (showZoomBar || readingMode) {
-                    Surface(
-                        color = MobiTopBarBg.copy(alpha = 0.9f),
-                        shape = RoundedCornerShape(999.dp),
-                        shadowElevation = 6.dp,
+                // Floating Inline Selection Toolbar (MS Word / MobiOffice-style per-word formatting)
+                val selStart = minOf(activeSelection.start, activeSelection.end)
+                val selEnd = maxOf(activeSelection.start, activeSelection.end)
+                val activeSelBlock = doc.blocks.firstOrNull { it.id == selectedBlockId } as? OfficeBlock.TextBlock
+                if (!readingMode && selectedCell == null && activeSelBlock != null && selEnd > selStart) {
+                    val inlineStyle = OfficeSpanEngine.activeStyleAt(activeSelBlock, selStart, selEnd)
+                    OfficeFloatingSelectionBar(
+                        style = inlineStyle,
+                        selectionCharCount = selEnd - selStart,
+                        onToggle = { toggle ->
+                            updateSelectedTextBlock { tb ->
+                                val baseVal = when (toggle) {
+                                    OfficeSpanToggle.BOLD -> tb.bold
+                                    OfficeSpanToggle.ITALIC -> tb.italic
+                                    OfficeSpanToggle.UNDERLINE -> tb.underline
+                                    OfficeSpanToggle.STRIKETHROUGH -> tb.strikethrough
+                                }
+                                tb.copy(spans = OfficeSpanEngine.applyToggle(tb.spans, tb.text.length, selStart, selEnd, toggle, baseVal))
+                            }
+                        },
+                        onApplyTextColor = { argb ->
+                            updateSelectedTextBlock { tb ->
+                                tb.copy(spans = OfficeSpanEngine.applyStyle(tb.spans, tb.text.length, selStart, selEnd, textColorInt = argb))
+                            }
+                        },
+                        onCycleHighlight = {
+                            val palette = OfficePalette.HIGHLIGHT_COLORS
+                            val curIdx = palette.indexOf(inlineStyle.highlightColorInt)
+                            val next = palette[(curIdx + 1) % palette.size]
+                            updateSelectedTextBlock { tb ->
+                                tb.copy(spans = OfficeSpanEngine.applyStyle(tb.spans, tb.text.length, selStart, selEnd, highlightColorInt = next, clearHighlight = next == 0))
+                            }
+                        },
+                        onClearFormatting = {
+                            updateSelectedTextBlock { tb ->
+                                tb.copy(spans = OfficeSpanEngine.clearRange(tb.spans, tb.text.length, selStart, selEnd))
+                            }
+                        },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = 12.dp, start = 16.dp, end = 16.dp)
-                            .widthIn(max = 360.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            IconButton(onClick = { zoom = (zoom - 0.15f).coerceAtLeast(0.4f) }) {
-                                Icon(Icons.Rounded.ZoomOut, contentDescription = "জুম-", tint = Color.White, modifier = Modifier.size(19.dp))
-                            }
-                            Slider(
-                                value = zoom,
-                                onValueChange = { zoom = it },
-                                valueRange = 0.4f..3.0f,
-                                colors = SliderDefaults.colors(thumbColor = Color(0xFF93C5FD), activeTrackColor = Color(0xFF93C5FD)),
-                                modifier = Modifier.weight(1f).testTag("office_zoom_slider")
-                            )
-                            Text("${(zoom * 100).toInt()}%", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.width(42.dp), textAlign = TextAlign.Center)
-                            IconButton(onClick = { zoom = (zoom + 0.15f).coerceAtMost(3.0f) }) {
-                                Icon(Icons.Rounded.ZoomIn, contentDescription = "জুম+", tint = Color.White, modifier = Modifier.size(19.dp))
-                            }
-                        }
-                    }
+                            .padding(bottom = if (showZoomBar) 66.dp else 14.dp)
+                    )
+                }
+
+                // Smooth Floating Zoom Slider (always shown in Preview/Reading mode or toggled in Editor!)
+                if (showZoomBar || readingMode) {
+                    OfficeZoomBar(
+                        zoom = zoom,
+                        showCloseButton = !readingMode && showZoomBar,
+                        onZoomChange = { zoom = it },
+                        onClose = { showZoomBar = false },
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
                 }
             }
         }
@@ -1640,358 +1624,3 @@ fun OfficeStudioScreen(
     }
 }
 
-@Composable
-private fun OfficeImageBlockView(
-    block: OfficeBlock.ImageBlock,
-    isSelected: Boolean,
-    zoom: Float,
-    readingMode: Boolean,
-    onSelect: () -> Unit,
-    onResize: (Float) -> Unit,
-    onCaptionChange: (String) -> Unit
-) {
-    val ctx = LocalContext.current
-    val bmp: Bitmap? = remember(block.imageFileName) { OfficeDocStore.loadImageBitmap(ctx, block.imageFileName) }
-    val alignment = when (block.align) {
-        OfficeAlign.LEFT -> Alignment.Start
-        OfficeAlign.RIGHT -> Alignment.End
-        else -> Alignment.CenterHorizontally
-    }
-    Column(
-        horizontalAlignment = alignment,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = (6f * zoom).dp)
-            .clip(RoundedCornerShape(4.dp))
-            .border(if (isSelected) 1.2.dp else 0.dp, if (isSelected) MobiAccentBlue else Color.Transparent, RoundedCornerShape(4.dp))
-            .clickable(enabled = !readingMode, onClick = onSelect)
-            .padding(4.dp)
-    ) {
-        if (bmp != null) {
-            Image(
-                bitmap = bmp.asImageBitmap(),
-                contentDescription = block.caption.ifBlank { if (block.isSignature) "স্বাক্ষর" else "সংযুক্ত ছবি" },
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxWidth(block.widthFraction.coerceIn(0.15f, 1f))
-            )
-        } else {
-            Text("[ছবি পাওয়া যায়নি]", fontSize = 11.sp, color = Color.Gray)
-        }
-        if (block.caption.isNotBlank() || (isSelected && !readingMode && !block.isSignature)) {
-            if (readingMode) {
-                Text(block.caption, fontSize = (10f * zoom).sp, color = Color(0xFF475569), textAlign = TextAlign.Center)
-            } else {
-                BasicTextField(
-                    value = block.caption,
-                    onValueChange = onCaptionChange,
-                    textStyle = TextStyle(fontSize = (10f * zoom).sp, color = Color(0xFF475569), textAlign = TextAlign.Center),
-                    modifier = Modifier.fillMaxWidth().padding(top = 3.dp)
-                )
-            }
-        }
-        if (isSelected && !readingMode) {
-            Slider(
-                value = block.widthFraction,
-                onValueChange = onResize,
-                valueRange = 0.18f..1.0f,
-                modifier = Modifier.fillMaxWidth(0.7f).height(26.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun OfficeEditableTableBlock(
-    block: OfficeBlock.TableBlock,
-    numeralMode: OfficeNumeralMode,
-    zoom: Float,
-    selectedCell: SelectedTableCell?,
-    showGridHeaders: Boolean,
-    readingMode: Boolean,
-    onSelectCell: (Int, Int) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colCount = block.colCount.coerceAtLeast(1)
-    val weights = List(colCount) { idx -> block.columnWeights.getOrNull(idx)?.coerceAtLeast(0.35f) ?: 1f }
-    val borderColor = Color(block.borderColorInt)
-
-    Column(modifier = modifier) {
-        if (showGridHeaders) {
-            Row(modifier = Modifier.fillMaxWidth()) {
-                Box(modifier = Modifier.width((22f * zoom).dp))
-                for (cIdx in 0 until colCount) {
-                    val isColSelected = selectedCell?.colIdx == cIdx
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.weight(weights[cIdx]).background(if (isColSelected) MobiAccentBlue else Color(0xFFE2E8F0)).border(0.5.dp, Color(0xFFCBD5E1)).padding(vertical = 2.dp)
-                    ) {
-                        Text(OfficeFormulaEngine.colIndexToLetters(cIdx), fontSize = (9.5f * zoom).sp, fontWeight = FontWeight.Bold, color = if (isColSelected) Color.White else Color(0xFF334155))
-                    }
-                }
-            }
-        }
-        block.rows.forEachIndexed { rIdx, row ->
-            Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                if (showGridHeaders) {
-                    val isRowSelected = selectedCell?.rowIdx == rIdx
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.width((22f * zoom).dp).fillMaxHeight().background(if (isRowSelected) MobiAccentBlue else Color(0xFFE2E8F0)).border(0.5.dp, Color(0xFFCBD5E1))
-                    ) {
-                        Text("${rIdx + 1}", fontSize = (9.5f * zoom).sp, fontWeight = FontWeight.Bold, color = if (isRowSelected) Color.White else Color(0xFF334155))
-                    }
-                }
-                for (cIdx in 0 until colCount) {
-                    val cell = row.getOrNull(cIdx) ?: OfficeCell()
-                    val isSelected = selectedCell?.rowIdx == rIdx && selectedCell.colIdx == cIdx
-                    val bgColor = when {
-                        cell.bgColorInt != 0 -> Color(cell.bgColorInt)
-                        rIdx == 0 && block.headerRowShaded -> Color(0xFFE2F1F0)
-                        else -> Color.White
-                    }
-                    val display = OfficeFormulaEngine.evaluateCellDisplay(block.rows, rIdx, cIdx, numeralMode)
-                    val align = when (cell.align) { OfficeAlign.LEFT -> TextAlign.Start; OfficeAlign.RIGHT -> TextAlign.End; else -> TextAlign.Center }
-                    Box(
-                        contentAlignment = when (cell.align) { OfficeAlign.LEFT -> Alignment.CenterStart; OfficeAlign.RIGHT -> Alignment.CenterEnd; else -> Alignment.Center },
-                        modifier = Modifier
-                            .weight(weights[cIdx])
-                            .fillMaxHeight()
-                            .heightIn(min = (32f * zoom).dp)
-                            .background(bgColor)
-                            .border(width = if (isSelected) 2.dp else if (block.showBorders) 0.7.dp else 0.dp, color = if (isSelected) MobiAccentBlue else if (block.showBorders) borderColor else Color.Transparent)
-                            .clickable(enabled = !readingMode) { onSelectCell(rIdx, cIdx) }
-                            .padding(horizontal = (5f * zoom).dp, vertical = (4f * zoom).dp)
-                    ) {
-                        if (cell.isFormula && !readingMode) {
-                            Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(MobiAccentBlue).align(Alignment.TopEnd))
-                        }
-                        Text(display, fontSize = (block.fontSizeSp * zoom).sp, fontWeight = if (cell.bold) FontWeight.Bold else FontWeight.Normal, fontStyle = if (cell.italic) FontStyle.Italic else FontStyle.Normal, color = if (display.startsWith("#")) Color(0xFFB91C1C) else Color(cell.textColorInt), textAlign = align, modifier = Modifier.fillMaxWidth())
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun OfficeLibraryView(
-    docs: List<OfficeDocument>,
-    folders: List<String>,
-    selectedFolderFilter: String,
-    recoveryDraft: OfficeDocument?,
-    searchQuery: String,
-    onSearchChange: (String) -> Unit,
-    onSelectFolderFilter: (String) -> Unit,
-    onRecoverDraft: (OfficeDocument) -> Unit,
-    onDismissRecovery: () -> Unit,
-    onBack: () -> Unit,
-    onCreateBlank: () -> Unit,
-    onCreateBudgetStarter: () -> Unit,
-    onCreateNoticeStarter: () -> Unit,
-    onImportTemplate: () -> Unit,
-    onOpenExternalFile: () -> Unit,
-    onOpenPresets: () -> Unit,
-    onOpenDoc: (OfficeDocument) -> Unit,
-    onDuplicateDoc: (OfficeDocument) -> Unit,
-    onDeleteDoc: (OfficeDocument) -> Unit
-) {
-    val filtered = remember(docs, searchQuery, selectedFolderFilter) {
-        val q = searchQuery.trim()
-        val byFolder = when (selectedFolderFilter) {
-            "__ALL__" -> docs
-            "__RECENT__" -> docs.sortedByDescending { it.lastOpenedAtMs }.take(8)
-            else -> docs.filter { it.folderName == selectedFolderFilter }
-        }
-        if (q.isEmpty()) byFolder else byFolder.filter { it.title.contains(q, ignoreCase = true) }
-    }
-    val dateFmt = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.US) }
-
-    Scaffold(
-        containerColor = SlateBg,
-        topBar = {
-            Surface(color = MobiTopBarBg, shadowElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 6.dp)) {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("office_studio_back_btn")) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "ফিরে যান", tint = Color.White)
-                    }
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(38.dp).clip(RoundedCornerShape(8.dp)).background(MobiAccentBlue)) {
-                        Icon(Icons.Rounded.Article, contentDescription = null, tint = Color.White)
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("অফিস স্টুডিও", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
-                        Text("Word, Excel ফর্মুলা, প্রিসেট ও PDF", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.72f))
-                    }
-                }
-            }
-        },
-        floatingActionButton = {
-            FloatingActionButton(onClick = onCreateBlank, containerColor = MobiAccentBlue, contentColor = Color.White, modifier = Modifier.testTag("office_new_doc_fab")) {
-                Icon(Icons.Rounded.Add, contentDescription = "নতুন ডকুমেন্ট")
-            }
-        }
-    ) { innerPadding ->
-        Box(contentAlignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-            LazyColumn(contentPadding = PaddingValues(14.dp, 14.dp, 14.dp, 88.dp), verticalArrangement = Arrangement.spacedBy(11.dp), modifier = Modifier.fillMaxSize().widthIn(max = 760.dp)) {
-                if (recoveryDraft != null) {
-                    item {
-                        Surface(
-                            color = Color(0xFFFFFBEB),
-                            border = BorderStroke(1.dp, Color(0xFFD97706)),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(12.dp)) {
-                                Icon(Icons.Rounded.Restore, contentDescription = null, tint = Color(0xFFB45309))
-                                Spacer(Modifier.width(8.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("অসমাপ্ত খসড়া পাওয়া গেছে", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF92400E))
-                                    Text(recoveryDraft.title, fontSize = 11.5.sp, color = Color(0xFF78350F), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                TextButton(onClick = onDismissRecovery) { Text("বাদ") }
-                                Button(onClick = { onRecoverDraft(recoveryDraft) }) { Text("খুলুন") }
-                            }
-                        }
-                    }
-                }
-
-                item {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = onSearchChange,
-                        singleLine = true,
-                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                        trailingIcon = { if (searchQuery.isNotEmpty()) IconButton(onClick = { onSearchChange("") }) { Icon(Icons.Rounded.Close, contentDescription = "মুছুন") } },
-                        placeholder = { Text("ডকুমেন্ট খুঁজুন...") },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().testTag("office_search_input")
-                    )
-                }
-
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                        StarterCard("ফাঁকা ডকুমেন্ট", "Word ও টেবিল", Icons.Rounded.Description, MobiAccentBlue, MobiAccentBlueSoft, "office_starter_blank_btn", onCreateBlank)
-                        StarterCard("ফর্মুলাসহ হিসাব", "=SUM, =AVERAGE", Icons.Rounded.Functions, TealPrimary, TealSoft, "office_starter_budget_btn", onCreateBudgetStarter)
-                        StarterCard("বিদ্যালয় নোটিশ", "প্রস্তুত ছক", Icons.Rounded.Article, TealDark, TealSoft, "office_starter_notice_btn", onCreateNoticeStarter)
-                        StarterCard("প্রিসেট লাইব্রেরি", "নাম/ঠিকানা/স্বাক্ষর", Icons.Rounded.Bookmark, IndigoOffice, IndigoSoft, "office_library_presets_btn", onOpenPresets)
-                        StarterCard("DOCX / TXT খুলুন", "ফোন থেকে ইমপোর্ট", Icons.Rounded.FileOpen, Color(0xFF475569), Color(0xFFE2E8F0), "office_library_open_ext_btn", onOpenExternalFile)
-                    }
-                }
-
-                item {
-                    Surface(
-                        color = IndigoSoft,
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, IndigoOffice.copy(alpha = 0.35f)),
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onImportTemplate).testTag("office_library_import_template_btn")
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(12.dp)) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(IndigoOffice)) {
-                                Icon(Icons.Rounded.FileDownload, contentDescription = null, tint = Color.White)
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("টেমপ্লেট মেকার থেকে ফরমেট আনুন", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = IndigoOffice)
-                                Text("যেকোনো টেমপ্লেট এনে মুক্তভাবে এডিট, প্রিসেট ও ফর্মুলা যোগ করুন", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
-
-                // Folder Filter Chips
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                        val chips = listOf("__ALL__" to "সব", "__RECENT__" to "সাম্প্রতিক") + folders.map { it to it }
-                        chips.forEach { (key, label) ->
-                            val sel = key == selectedFolderFilter
-                            Surface(
-                                color = if (sel) MobiAccentBlue else MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(0.8.dp, if (sel) MobiAccentBlue else Color(0xFFCBD5E1)),
-                                shape = RoundedCornerShape(999.dp),
-                                modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(999.dp)).clickable { onSelectFolderFilter(key) }
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) {
-                                    if (!key.startsWith("__")) {
-                                        Icon(Icons.Rounded.Folder, contentDescription = null, tint = if (sel) Color.White else MobiAccentBlue, modifier = Modifier.size(14.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                    }
-                                    Text(label, fontSize = 12.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium, color = if (sel) Color.White else MaterialTheme.colorScheme.onSurface)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (filtered.isEmpty()) {
-                    item {
-                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(24.dp)) {
-                                Icon(Icons.Rounded.Article, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.size(40.dp))
-                                Spacer(Modifier.height(8.dp))
-                                Text("কোনো ডকুমেন্ট নেই", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                } else {
-                    items(filtered, key = { it.id }) { doc ->
-                        val tableCount = doc.blocks.count { it is OfficeBlock.TableBlock }
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onOpenDoc(doc) }.testTag("office_doc_card_${doc.id}")
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(12.dp)) {
-                                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(if (tableCount > 0) MobiAccentBlueSoft else TealSoft)) {
-                                    Icon(if (tableCount > 0) Icons.Rounded.TableChart else Icons.Rounded.Description, contentDescription = null, tint = if (tableCount > 0) MobiAccentBlue else TealPrimary)
-                                }
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(doc.title, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                        if (doc.isLocked) {
-                                            Spacer(Modifier.width(5.dp))
-                                            Icon(Icons.Rounded.Lock, contentDescription = "লক করা", tint = Color(0xFFB45309), modifier = Modifier.size(14.dp))
-                                        }
-                                    }
-                                    Text(
-                                        text = (if (doc.folderName.isNotBlank()) "${doc.folderName} · " else "") + "${doc.pageSize.labelBn} · ${dateFmt.format(Date(doc.updatedAtMs))}",
-                                        fontSize = 11.5.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                IconButton(onClick = { onDuplicateDoc(doc) }) { Icon(Icons.Rounded.ContentCopy, contentDescription = "কপি", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(19.dp)) }
-                                IconButton(onClick = { onDeleteDoc(doc) }) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "মুছুন", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp)) }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StarterCard(title: String, subtitle: String, icon: ImageVector, accent: Color, softBg: Color, tag: String, onClick: () -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.25f)),
-        shadowElevation = 1.dp,
-        modifier = Modifier.width(142.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).testTag(tag)
-    ) {
-        Column(modifier = Modifier.padding(11.dp)) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).background(softBg)) {
-                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(19.dp))
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(title, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-        }
-    }
-}
-
-private fun mapCell(rows: List<List<OfficeCell>>, rowIdx: Int, colIdx: Int, transform: (OfficeCell) -> OfficeCell): List<List<OfficeCell>> =
-    rows.mapIndexed { r, row -> if (r != rowIdx) row else row.mapIndexed { c, cell -> if (c == colIdx) transform(cell) else cell } }

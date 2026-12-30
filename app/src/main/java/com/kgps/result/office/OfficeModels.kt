@@ -138,7 +138,8 @@ sealed interface OfficeBlock {
         val listType: OfficeListType = OfficeListType.NONE,
         val indentLevel: Int = 0,
         val lineSpacing: Float = 1.3f,
-        val spaceAfterDp: Float = 6f
+        val spaceAfterDp: Float = 6f,
+        val spans: List<OfficeTextSpan> = emptyList()
     ) : OfficeBlock
 
     data class TableBlock(
