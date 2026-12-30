@@ -99,6 +99,25 @@ enum class OfficeBorderStyle(val labelBn: String) {
     }
 }
 
+enum class OfficeShapeType(val labelBn: String) {
+    LINE("সরলরেখা"),
+    RECTANGLE("আয়তক্ষেত্র"),
+    CIRCLE("বৃত্ত"),
+    ARROW("তীর");
+
+    companion object {
+        fun fromName(raw: String?): OfficeShapeType =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: RECTANGLE
+    }
+}
+
+data class OfficeComment(
+    val id: String = "cm_${UUID.randomUUID().toString().take(8)}",
+    val blockId: String = "",
+    val text: String = "",
+    val createdAtMs: Long = System.currentTimeMillis()
+)
+
 data class OfficeCell(
     val id: String = "c_${UUID.randomUUID().toString().take(8)}",
     val rawContent: String = "",
@@ -165,6 +184,17 @@ sealed interface OfficeBlock {
         val isSignature: Boolean = false
     ) : OfficeBlock
 
+    data class ShapeBlock(
+        override val id: String = "sh_${UUID.randomUUID().toString().take(8)}",
+        val shapeType: OfficeShapeType = OfficeShapeType.RECTANGLE,
+        val strokeColorInt: Int = 0xFF1D4ED8.toInt(),
+        val fillColorInt: Int = 0,
+        val widthFraction: Float = 0.65f,
+        val heightDp: Float = 44f,
+        val align: OfficeAlign = OfficeAlign.CENTER,
+        val label: String = ""
+    ) : OfficeBlock
+
     data class PageBreakBlock(
         override val id: String = "pb_${UUID.randomUUID().toString().take(8)}"
     ) : OfficeBlock
@@ -201,6 +231,7 @@ data class OfficeDocument(
             fontSizeSp = 12.5f
         )
     ),
+    val comments: List<OfficeComment> = emptyList(),
     val updatedAtMs: Long = System.currentTimeMillis(),
     val lastOpenedAtMs: Long = System.currentTimeMillis()
 ) {

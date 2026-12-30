@@ -74,6 +74,11 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Comment
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Save
@@ -379,6 +384,8 @@ fun MobiOfficeTopRibbon(
     onInsertBudgetTable: () -> Unit,
     onInsertImage: () -> Unit,
     onInsertSignature: () -> Unit,
+    onOpenShapeDialog: () -> Unit,
+    onOpenHyperlinkDialog: () -> Unit,
     onInsertDateTime: () -> Unit,
     onOpenSymbols: () -> Unit,
     onInsertPageBreak: () -> Unit,
@@ -405,10 +412,12 @@ fun MobiOfficeTopRibbon(
     // Review
     onOpenWordCount: () -> Unit,
     onOpenFindReplace: () -> Unit,
+    onOpenCommentsDialog: () -> Unit,
     onOpenGoTo: () -> Unit,
     onTrimExtraSpaces: () -> Unit,
     // View
     onToggleReadingMode: () -> Unit,
+    onOpenPdfPreview: () -> Unit,
     onZoomOut: () -> Unit,
     onZoomIn: () -> Unit,
     onZoomReset: () -> Unit,
@@ -421,6 +430,7 @@ fun MobiOfficeTopRibbon(
     onOpenLockDialog: () -> Unit,
     onOpenFolderDialog: () -> Unit,
     onOpenMailMerge: () -> Unit,
+    onOpenFileInfo: () -> Unit,
     onImportExternalFile: () -> Unit,
     onImportTemplate: () -> Unit,
     onRenameDoc: () -> Unit,
@@ -482,6 +492,8 @@ fun MobiOfficeTopRibbon(
                             onInsertBudgetTable = onInsertBudgetTable,
                             onInsertImage = onInsertImage,
                             onInsertSignature = onInsertSignature,
+                            onOpenShapeDialog = onOpenShapeDialog,
+                            onOpenHyperlinkDialog = onOpenHyperlinkDialog,
                             onInsertDateTime = onInsertDateTime,
                             onOpenSymbols = onOpenSymbols,
                             onInsertPageBreak = onInsertPageBreak,
@@ -514,8 +526,10 @@ fun MobiOfficeTopRibbon(
                             onTogglePageNumbers = onTogglePageNumbers
                         )
                         OfficeRibbonTab.REVIEW -> ReviewTwoRowContent(
+                            commentCount = doc.comments.size,
                             onOpenWordCount = onOpenWordCount,
                             onOpenFindReplace = onOpenFindReplace,
+                            onOpenCommentsDialog = onOpenCommentsDialog,
                             onOpenGoTo = onOpenGoTo,
                             onTrimExtraSpaces = onTrimExtraSpaces
                         )
@@ -524,6 +538,7 @@ fun MobiOfficeTopRibbon(
                             showRuler = showRuler,
                             darkCanvas = darkCanvas,
                             onToggleReadingMode = onToggleReadingMode,
+                            onOpenPdfPreview = onOpenPdfPreview,
                             onZoomOut = onZoomOut,
                             onZoomIn = onZoomIn,
                             onZoomReset = onZoomReset,
@@ -537,6 +552,7 @@ fun MobiOfficeTopRibbon(
                             onOpenLockDialog = onOpenLockDialog,
                             onOpenFolderDialog = onOpenFolderDialog,
                             onOpenMailMerge = onOpenMailMerge,
+                            onOpenFileInfo = onOpenFileInfo,
                             onImportExternalFile = onImportExternalFile,
                             onImportTemplate = onImportTemplate,
                             onRenameDoc = onRenameDoc,
@@ -808,6 +824,8 @@ private fun InsertTwoRowContent(
     onInsertBudgetTable: () -> Unit,
     onInsertImage: () -> Unit,
     onInsertSignature: () -> Unit,
+    onOpenShapeDialog: () -> Unit,
+    onOpenHyperlinkDialog: () -> Unit,
     onInsertDateTime: () -> Unit,
     onOpenSymbols: () -> Unit,
     onInsertPageBreak: () -> Unit,
@@ -822,6 +840,10 @@ private fun InsertTwoRowContent(
     Column {
         MobiCompactTextBtn(Icons.Rounded.Description, "প্যারাগ্রাফ", tag = "office_insert_paragraph_btn", onClick = onInsertParagraph)
         MobiCompactTextBtn(Icons.Rounded.BorderOuter, "টেক্সট বক্স", onClick = onInsertTextBox)
+    }
+    Column {
+        MobiCompactTextBtn(Icons.Rounded.Category, "শেপ/আকার", onClick = onOpenShapeDialog)
+        MobiCompactTextBtn(Icons.Rounded.Link, "হাইপারলিংক", onClick = onOpenHyperlinkDialog)
     }
     Column {
         MobiCompactTextBtn(Icons.Rounded.TableChart, "টেবিল ৩×৪", accent = MobiAccentBlue, tag = "office_insert_table_btn", onClick = onInsertTable)
@@ -921,13 +943,16 @@ private fun LayoutTwoRowContent(
 
 @Composable
 private fun ReviewTwoRowContent(
+    commentCount: Int,
     onOpenWordCount: () -> Unit,
     onOpenFindReplace: () -> Unit,
+    onOpenCommentsDialog: () -> Unit,
     onOpenGoTo: () -> Unit,
     onTrimExtraSpaces: () -> Unit
 ) {
     MobiTallButton(Icons.Rounded.TextFields, "শব্দ গণনা", tag = "office_word_count_btn", onClick = onOpenWordCount)
     MobiTallButton(Icons.Rounded.FindReplace, "খুঁজুন ও বদলান", accent = MobiAccentBlue, tag = "office_find_replace_btn", onClick = onOpenFindReplace)
+    MobiTallButton(Icons.Rounded.Comment, if (commentCount > 0) "মন্তব্য ($commentCount)" else "মন্তব্য", tag = "office_comments_btn", onClick = onOpenCommentsDialog)
     MobiTallButton(Icons.Rounded.Navigation, "দ্রুত যান", onClick = onOpenGoTo)
     MobiTallButton(Icons.Rounded.CleaningServices, "ফাঁকা স্পেস পরিষ্কার", onClick = onTrimExtraSpaces)
 }
@@ -938,6 +963,7 @@ private fun ViewTwoRowContent(
     showRuler: Boolean,
     darkCanvas: Boolean,
     onToggleReadingMode: () -> Unit,
+    onOpenPdfPreview: () -> Unit,
     onZoomOut: () -> Unit,
     onZoomIn: () -> Unit,
     onZoomReset: () -> Unit,
@@ -945,6 +971,7 @@ private fun ViewTwoRowContent(
     onToggleDarkCanvas: () -> Unit
 ) {
     MobiTallButton(Icons.AutoMirrored.Rounded.MenuBook, "পড়ার মোড", onClick = onToggleReadingMode)
+    MobiTallButton(Icons.Rounded.PictureAsPdf, "PDF রিডার", accent = Color(0xFFB91C1C), onClick = onOpenPdfPreview)
     MobiGroupDivider()
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -972,6 +999,7 @@ private fun FileTwoRowContent(
     onOpenLockDialog: () -> Unit,
     onOpenFolderDialog: () -> Unit,
     onOpenMailMerge: () -> Unit,
+    onOpenFileInfo: () -> Unit,
     onImportExternalFile: () -> Unit,
     onImportTemplate: () -> Unit,
     onRenameDoc: () -> Unit,
@@ -992,12 +1020,13 @@ private fun FileTwoRowContent(
     }
     Column {
         MobiCompactTextBtn(Icons.Rounded.Folder, "ফোল্ডার", onClick = onOpenFolderDialog)
-        MobiCompactTextBtn(Icons.Rounded.Edit, "নাম বদল", onClick = onRenameDoc)
+        MobiCompactTextBtn(Icons.Rounded.Info, "ফাইলের তথ্য", onClick = onOpenFileInfo)
     }
     Column {
+        MobiCompactTextBtn(Icons.Rounded.Edit, "নাম বদল", onClick = onRenameDoc)
         MobiCompactTextBtn(Icons.Rounded.ContentCopy, "ডুপ্লিকেট", onClick = onDuplicateDoc)
-        MobiCompactTextBtn(Icons.Rounded.Save, "সংরক্ষণ", onClick = onSaveNow)
     }
+    MobiTallButton(Icons.Rounded.Save, "সংরক্ষণ", onClick = onSaveNow)
 }
 
 @Composable

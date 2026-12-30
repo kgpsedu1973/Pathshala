@@ -108,6 +108,17 @@ object OfficeDocJsonCodec {
             put("align", block.align.name)
             put("isSignature", block.isSignature)
         }
+        is OfficeBlock.ShapeBlock -> JSONObject().apply {
+            put("type", "shape")
+            put("id", block.id)
+            put("shapeType", block.shapeType.name)
+            put("strokeColorInt", block.strokeColorInt)
+            put("fillColorInt", block.fillColorInt)
+            put("widthFraction", block.widthFraction.toDouble())
+            put("heightDp", block.heightDp.toDouble())
+            put("align", block.align.name)
+            put("label", block.label)
+        }
         is OfficeBlock.PageBreakBlock -> JSONObject().apply {
             put("type", "page_break")
             put("id", block.id)
@@ -198,6 +209,16 @@ object OfficeDocJsonCodec {
             align = OfficeAlign.fromName(b.optString("align")),
             isSignature = b.optBoolean("isSignature")
         )
+        "shape" -> OfficeBlock.ShapeBlock(
+            id = b.optString("id").ifBlank { "sh_${UUID.randomUUID().toString().take(8)}" },
+            shapeType = OfficeShapeType.fromName(b.optString("shapeType")),
+            strokeColorInt = b.optInt("strokeColorInt", 0xFF1D4ED8.toInt()),
+            fillColorInt = b.optInt("fillColorInt", 0),
+            widthFraction = b.optDouble("widthFraction", 0.65).toFloat().coerceIn(0.2f, 1f),
+            heightDp = b.optDouble("heightDp", 44.0).toFloat().coerceIn(12f, 220f),
+            align = OfficeAlign.fromName(b.optString("align")),
+            label = b.optString("label")
+        )
         "page_break" -> OfficeBlock.PageBreakBlock(
             id = b.optString("id").ifBlank { "pb_${UUID.randomUUID().toString().take(8)}" }
         )
@@ -226,6 +247,20 @@ object OfficeDocJsonCodec {
         val arr = JSONArray()
         doc.blocks.forEach { arr.put(blockToJson(it)) }
         put("blocks", arr)
+        if (doc.comments.isNotEmpty()) {
+            val cArr = JSONArray()
+            doc.comments.forEach { cm ->
+                cArr.put(
+                    JSONObject().apply {
+                        put("id", cm.id)
+                        put("blockId", cm.blockId)
+                        put("text", cm.text)
+                        put("createdAtMs", cm.createdAtMs)
+                    }
+                )
+            }
+            put("comments", cArr)
+        }
     }
 
     fun docFromJson(obj: JSONObject): OfficeDocument {
@@ -235,6 +270,25 @@ object OfficeDocJsonCodec {
                 blocksArr.optJSONObject(i)?.let { blockFromJson(it)?.let(::add) }
             }
         }
+        val commentsArr = obj.optJSONArray("comments")
+        val comments = if (commentsArr != null) {
+            buildList {
+                for (i in 0 until commentsArr.length()) {
+                    val o = commentsArr.optJSONObject(i) ?: continue
+                    val txt = o.optString("text").trim()
+                    if (txt.isNotEmpty()) {
+                        add(
+                            OfficeComment(
+                                id = o.optString("id").ifBlank { "cm_${UUID.randomUUID().toString().take(8)}" },
+                                blockId = o.optString("blockId"),
+                                text = txt,
+                                createdAtMs = o.optLong("createdAtMs", System.currentTimeMillis())
+                            )
+                        )
+                    }
+                }
+            }
+        } else emptyList()
         return OfficeDocument(
             id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
             title = obj.optString("title").ifBlank { "নতুন ডকুমেন্ট" },
@@ -253,6 +307,7 @@ object OfficeDocJsonCodec {
             lockPin = obj.optString("lockPin"),
             readOnly = obj.optBoolean("readOnly"),
             blocks = blocks.ifEmpty { listOf(OfficeBlock.TextBlock()) },
+            comments = comments,
             updatedAtMs = obj.optLong("updatedAtMs", System.currentTimeMillis()),
             lastOpenedAtMs = obj.optLong("lastOpenedAtMs", obj.optLong("updatedAtMs", System.currentTimeMillis()))
         )

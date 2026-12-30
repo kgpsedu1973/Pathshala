@@ -66,6 +66,7 @@ object OfficeEditorEngine {
                     }
                 }
                 is OfficeBlock.ImageBlock -> images++
+                is OfficeBlock.ShapeBlock -> Unit
                 is OfficeBlock.PageBreakBlock -> pageBreaks++
             }
         }

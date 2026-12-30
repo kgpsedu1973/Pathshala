@@ -4,11 +4,21 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.text.Layout
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.text.style.BackgroundColorSpan
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StrikethroughSpan
+import android.text.style.StyleSpan
+import android.text.style.UnderlineSpan
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileOutputStream
@@ -182,6 +192,64 @@ object OfficePdfExporter {
                     }
                 }
 
+                is OfficeBlock.ShapeBlock -> {
+                    numberedCounter = 0
+                    val shapeH = block.heightDp.coerceIn(14f, 180f)
+                    if (y + shapeH > usableBottom && y > usableTop + 4f) advanceColumnOrPage()
+                    val drawW = (contentW * block.widthFraction.coerceIn(0.2f, 1f))
+                    val left = when (block.align) {
+                        OfficeAlign.LEFT -> marginPt
+                        OfficeAlign.RIGHT -> pageW - marginPt - drawW
+                        else -> marginPt + (contentW - drawW) * 0.5f
+                    }
+                    val rect = RectF(left, y, left + drawW, y + shapeH)
+                    val strokeP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = block.strokeColorInt
+                        style = Paint.Style.STROKE
+                        strokeWidth = 2f
+                    }
+                    val fillP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = block.fillColorInt
+                        style = Paint.Style.FILL
+                    }
+                    when (block.shapeType) {
+                        OfficeShapeType.LINE -> {
+                            val cy = rect.centerY()
+                            canvas.drawLine(rect.left, cy, rect.right, cy, strokeP)
+                        }
+                        OfficeShapeType.RECTANGLE -> {
+                            if (block.fillColorInt != 0) canvas.drawRoundRect(rect, 4f, 4f, fillP)
+                            canvas.drawRoundRect(rect, 4f, 4f, strokeP)
+                        }
+                        OfficeShapeType.CIRCLE -> {
+                            if (block.fillColorInt != 0) canvas.drawOval(rect, fillP)
+                            canvas.drawOval(rect, strokeP)
+                        }
+                        OfficeShapeType.ARROW -> {
+                            val cy = rect.centerY()
+                            val head = 10f.coerceAtMost(drawW * 0.3f)
+                            canvas.drawLine(rect.left, cy, rect.right - head * 0.4f, cy, strokeP)
+                            val path = Path().apply {
+                                moveTo(rect.right, cy)
+                                lineTo(rect.right - head, cy - head * 0.65f)
+                                lineTo(rect.right - head, cy + head * 0.65f)
+                                close()
+                            }
+                            canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = block.strokeColorInt })
+                        }
+                    }
+                    if (block.label.isNotBlank() && block.shapeType != OfficeShapeType.LINE && block.shapeType != OfficeShapeType.ARROW) {
+                        val lp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color = block.strokeColorInt
+                            textSize = 11f
+                            textAlign = Paint.Align.CENTER
+                            typeface = OfficeFontHelper.getTypeface(context, "noto_sans", bold = true)
+                        }
+                        canvas.drawText(block.label, rect.centerX(), rect.centerY() + 4f, lp)
+                    }
+                    y += shapeH + 8f
+                }
+
                 is OfficeBlock.TextBlock -> {
                     val prefix = when (block.listType) {
                         OfficeListType.BULLET -> {
@@ -236,10 +304,39 @@ object OfficePdfExporter {
                     val indentPt = (block.indentLevel.coerceIn(0, 4) * 16f)
                     val boxPad = if (block.paraBorder != OfficeBorderStyle.NONE || block.paraShadingColorInt != 0) 6f else 0f
                     val targetW = (colWidth - indentPt - boxPad * 2f).toInt().coerceAtLeast(40)
+                    val displaySeq: CharSequence = if (block.spans.isEmpty() || fullText.isEmpty()) {
+                        fullText.ifEmpty { " " }
+                    } else {
+                        val spStr = SpannableString(fullText)
+                        val offset = prefix.length
+                        OfficeSpanEngine.clampAndNormalize(block.spans, block.text.length).forEach { sp ->
+                            val s = (offset + sp.start).coerceIn(0, spStr.length)
+                            val e = (offset + sp.end).coerceIn(0, spStr.length)
+                            if (e > s) {
+                                val styleFlags = when {
+                                    sp.bold == true && sp.italic == true -> Typeface.BOLD_ITALIC
+                                    sp.bold == true -> Typeface.BOLD
+                                    sp.italic == true -> Typeface.ITALIC
+                                    else -> null
+                                }
+                                styleFlags?.let { spStr.setSpan(StyleSpan(it), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+                                val isLink = !sp.hyperlinkUrl.isNullOrBlank()
+                                if (sp.underline == true || isLink) spStr.setSpan(UnderlineSpan(), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                                if (sp.strikethrough == true) spStr.setSpan(StrikethroughSpan(), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                                val fg = sp.textColorInt ?: if (isLink) 0xFF1D4ED8.toInt() else null
+                                fg?.let { spStr.setSpan(ForegroundColorSpan(it), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+                                sp.highlightColorInt?.takeIf { it != 0 }?.let { spStr.setSpan(BackgroundColorSpan(it), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+                                sp.fontSizeSp?.let { sz ->
+                                    spStr.setSpan(RelativeSizeSpan((sz / effectiveFontSize).coerceIn(0.6f, 2.5f)), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                                }
+                            }
+                        }
+                        spStr
+                    }
                     val layout = StaticLayout.Builder.obtain(
-                        fullText.ifEmpty { " " },
+                        displaySeq,
                         0,
-                        fullText.ifEmpty { " " }.length,
+                        displaySeq.length,
                         tp,
                         targetW
                     )

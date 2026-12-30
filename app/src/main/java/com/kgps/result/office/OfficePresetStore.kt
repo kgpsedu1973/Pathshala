@@ -239,6 +239,7 @@ object OfficePresetStore {
                 rows = b.rows.map { r -> r.map { c -> c.copy(id = "c_${UUID.randomUUID().toString().take(8)}") } }
             )
             is OfficeBlock.ImageBlock -> b.copy(id = id)
+            is OfficeBlock.ShapeBlock -> b.copy(id = id)
             is OfficeBlock.PageBreakBlock -> b.copy(id = id)
         }
     }

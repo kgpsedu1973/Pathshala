@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.FormatItalic
 import androidx.compose.material.icons.rounded.FormatStrikethrough
 import androidx.compose.material.icons.rounded.FormatUnderlined
 import androidx.compose.material.icons.rounded.Highlight
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -50,6 +51,7 @@ internal fun OfficeFloatingSelectionBar(
     onToggle: (OfficeSpanToggle) -> Unit,
     onApplyTextColor: (Int) -> Unit,
     onCycleHighlight: () -> Unit,
+    onAddLink: () -> Unit,
     onClearFormatting: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -107,6 +109,14 @@ internal fun OfficeFloatingSelectionBar(
                     Icons.Rounded.Highlight,
                     contentDescription = "হাইলাইট",
                     tint = if (style.highlightColorInt != 0) Color(style.highlightColorInt) else Color.White,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            IconButton(onClick = onAddLink) {
+                Icon(
+                    Icons.Rounded.Link,
+                    contentDescription = "হাইপারলিংক",
+                    tint = if (!style.hyperlinkUrl.isNullOrBlank()) Color(0xFF93C5FD) else Color.White,
                     modifier = Modifier.size(19.dp)
                 )
             }

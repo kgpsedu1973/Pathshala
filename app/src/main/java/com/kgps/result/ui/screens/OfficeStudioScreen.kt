@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.Uri
 import android.provider.OpenableColumns
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
@@ -129,6 +130,7 @@ import com.kgps.result.office.OfficeAlign
 import com.kgps.result.office.OfficeBlock
 import com.kgps.result.office.OfficeBorderStyle
 import com.kgps.result.office.OfficeCell
+import com.kgps.result.office.OfficeComment
 import com.kgps.result.office.OfficeDocStore
 import com.kgps.result.office.OfficeDocVersion
 import com.kgps.result.office.OfficeDocument
@@ -145,8 +147,10 @@ import com.kgps.result.office.OfficePalette
 import com.kgps.result.office.OfficePdfExporter
 import com.kgps.result.office.OfficePresetStore
 import com.kgps.result.office.OfficeQuickPreset
+import com.kgps.result.office.OfficeShapeType
 import com.kgps.result.office.OfficeSpanEngine
 import com.kgps.result.office.OfficeSpanToggle
+import com.kgps.result.office.OfficeTextSpan
 import com.kgps.result.office.OfficeTextStylePreset
 import com.kgps.result.office.SelectedTableCell
 import com.kgps.result.office.defaultTableRows
@@ -222,6 +226,12 @@ fun OfficeStudioScreen(
     var showHeaderFooterDialog by remember { mutableStateOf(false) }
     var showWordCountDialog by remember { mutableStateOf(false) }
     var showFindReplaceDialog by remember { mutableStateOf(false) }
+    var showHyperlinkDialog by remember { mutableStateOf(false) }
+    var showShapeDialog by remember { mutableStateOf(false) }
+    var showCommentsDialog by remember { mutableStateOf(false) }
+    var showFileInfoDialog by remember { mutableStateOf(false) }
+    var pdfPreviewFile by remember { mutableStateOf<Pair<String, File>?>(null) }
+    var pdfPreviewUri by remember { mutableStateOf<Pair<String, Uri>?>(null) }
     var pendingUnlockDoc by remember { mutableStateOf<OfficeDocument?>(null) }
     var pendingDeleteDoc by remember { mutableStateOf<OfficeDocument?>(null) }
 
@@ -326,6 +336,11 @@ fun OfficeStudioScreen(
                     ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                         if (c.moveToFirst()) c.getString(0) else null
                     }
+                }
+                val mime = ctx.contentResolver.getType(uri).orEmpty().lowercase()
+                if (mime == "application/pdf" || displayName.orEmpty().lowercase().endsWith(".pdf")) {
+                    pdfPreviewUri = (displayName?.ifBlank { "PDF ডকুমেন্ট" } ?: "PDF ডকুমেন্ট") to uri
+                    return@launch
                 }
                 val res = withContext(Dispatchers.IO) { OfficeFormatExporter.importFromUri(ctx, uri, displayName) }
                 val imported = res.getOrNull()
@@ -878,6 +893,8 @@ fun OfficeStudioScreen(
                                     }
                                 }
                             },
+                            onOpenShapeDialog = { showShapeDialog = true },
+                            onOpenHyperlinkDialog = { showHyperlinkDialog = true },
                             onInsertDateTime = {
                                 val ds = OfficeFormulaEngine.toBanglaDigits(SimpleDateFormat("dd/MM/yyyy, hh:mm a", Locale.US).format(Date()))
                                 if (selectedTextBlock != null) updateSelectedTextBlock { it.copy(text = if (it.text.isEmpty()) ds else "${it.text} $ds") }
@@ -977,12 +994,26 @@ fun OfficeStudioScreen(
                             onTogglePageNumbers = { commitDoc { it.copy(showPageNumbers = !it.showPageNumbers) } },
                             onOpenWordCount = { showWordCountDialog = true },
                             onOpenFindReplace = { showFindReplaceDialog = true },
+                            onOpenCommentsDialog = { showCommentsDialog = true },
                             onOpenGoTo = { showGoToDialog = true },
                             onTrimExtraSpaces = {
                                 commitDoc { d -> d.copy(blocks = d.blocks.map { if (it is OfficeBlock.TextBlock) it.copy(text = it.text.replace(Regex("[ \\t]{2,}"), " ").trim()) else it }) }
                                 onMessage("অতিরিক্ত স্পেস পরিষ্কার হয়েছে")
                             },
                             onToggleReadingMode = { readingMode = true; selectedCell = null; showZoomBar = true },
+                            onOpenPdfPreview = {
+                                scope.launch {
+                                    isExporting = true
+                                    runCatching {
+                                        withContext(Dispatchers.IO) { OfficePdfExporter.exportToPdfFile(ctx, doc) }
+                                    }.onSuccess { f ->
+                                        pdfPreviewFile = doc.title to f
+                                    }.onFailure { err ->
+                                        onMessage("PDF প্রিভিউ তৈরি হয়নি: ${err.message ?: "ত্রুটি"}")
+                                    }
+                                    isExporting = false
+                                }
+                            },
                             onZoomOut = { zoom = (zoom - 0.15f).coerceAtLeast(0.4f); showZoomBar = true },
                             onZoomIn = { zoom = (zoom + 0.15f).coerceAtMost(3.0f); showZoomBar = true },
                             onZoomReset = { zoom = 1f; showZoomBar = !showZoomBar },
@@ -999,6 +1030,7 @@ fun OfficeStudioScreen(
                             onOpenLockDialog = { showLockDialog = true },
                             onOpenFolderDialog = { showFolderDialog = true },
                             onOpenMailMerge = { showMailMergeDialog = true },
+                            onOpenFileInfo = { showFileInfoDialog = true },
                             onImportExternalFile = { openExternalFileLauncher.launch(arrayOf("*/*")) },
                             onImportTemplate = ::openTemplateImportDialog,
                             onRenameDoc = { showRenameDialog = true },
@@ -1184,6 +1216,22 @@ fun OfficeStudioScreen(
                                                 )
                                             }
 
+                                            is OfficeBlock.ShapeBlock -> {
+                                                numCounter = 0
+                                                OfficeShapeBlockView(
+                                                    block = block,
+                                                    isSelected = isSelected,
+                                                    zoom = zoom,
+                                                    readingMode = readingMode,
+                                                    onSelect = { selectedBlockId = block.id; selectedCell = null },
+                                                    onResize = { nextW ->
+                                                        commitDoc(pushUndo = false) { d ->
+                                                            d.copy(blocks = d.blocks.map { if (it.id == block.id && it is OfficeBlock.ShapeBlock) it.copy(widthFraction = nextW) else it })
+                                                        }
+                                                    }
+                                                )
+                                            }
+
                                             is OfficeBlock.TextBlock -> {
                                                 val prefix = when (block.listType) {
                                                     OfficeListType.BULLET -> {
@@ -1303,6 +1351,7 @@ fun OfficeStudioScreen(
                                 tb.copy(spans = OfficeSpanEngine.clearRange(tb.spans, tb.text.length, selStart, selEnd))
                             }
                         },
+                        onAddLink = { showHyperlinkDialog = true },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(bottom = if (showZoomBar) 66.dp else 14.dp)
@@ -1620,6 +1669,126 @@ fun OfficeStudioScreen(
                 }) { Text("মুছুন") }
             },
             dismissButton = { TextButton(onClick = { pendingDeleteDoc = null }) { Text("বাতিল") } }
+        )
+    }
+
+    if (showHyperlinkDialog && activeDoc != null) {
+        val selBlock = activeDoc!!.blocks.firstOrNull { it.id == selectedBlockId } as? OfficeBlock.TextBlock
+        val sStart = minOf(activeSelection.start, activeSelection.end)
+        val sEnd = maxOf(activeSelection.start, activeSelection.end)
+        val hasSel = selBlock != null && sEnd > sStart
+        val existingUrl = if (hasSel && selBlock != null) {
+            OfficeSpanEngine.activeStyleAt(selBlock, sStart, sEnd).hyperlinkUrl.orEmpty()
+        } else ""
+        HyperlinkDialog(
+            initialUrl = existingUrl,
+            hasSelection = hasSel,
+            onDismiss = { showHyperlinkDialog = false },
+            onApply = { url ->
+                if (hasSel && selBlock != null) {
+                    updateSelectedTextBlock { tb ->
+                        val styled = OfficeSpanEngine.applyStyle(
+                            spans = tb.spans,
+                            textLength = tb.text.length,
+                            rawStart = sStart,
+                            rawEnd = sEnd,
+                            textColorInt = 0xFF1D4ED8.toInt(),
+                            hyperlinkUrl = url
+                        )
+                        val alreadyUnderlined = OfficeSpanEngine.activeStyleAt(tb, sStart, sEnd).underline
+                        val finalSpans = if (!alreadyUnderlined) {
+                            OfficeSpanEngine.applyToggle(styled, tb.text.length, sStart, sEnd, OfficeSpanToggle.UNDERLINE, tb.underline)
+                        } else styled
+                        tb.copy(spans = finalSpans)
+                    }
+                } else {
+                    val linkBlock = OfficeBlock.TextBlock(
+                        text = url,
+                        underline = true,
+                        textColorInt = 0xFF1D4ED8.toInt(),
+                        spans = listOf(
+                            OfficeTextSpan(
+                                start = 0,
+                                end = url.length,
+                                underline = true,
+                                textColorInt = 0xFF1D4ED8.toInt(),
+                                hyperlinkUrl = url
+                            )
+                        )
+                    )
+                    insertBlocksAfterSelection(listOf(linkBlock))
+                }
+                showHyperlinkDialog = false
+                onMessage("হাইপারলিংক যুক্ত হয়েছে")
+            }
+        )
+    }
+
+    if (showShapeDialog && activeDoc != null) {
+        InsertShapeDialog(
+            onDismiss = { showShapeDialog = false },
+            onInsert = { type, stroke, fill, label ->
+                val defaultHeight = when (type) {
+                    OfficeShapeType.LINE, OfficeShapeType.ARROW -> 24f
+                    OfficeShapeType.RECTANGLE -> 64f
+                    OfficeShapeType.CIRCLE -> 72f
+                }
+                insertBlocksAfterSelection(
+                    listOf(
+                        OfficeBlock.ShapeBlock(
+                            shapeType = type,
+                            strokeColorInt = stroke,
+                            fillColorInt = fill,
+                            label = label,
+                            heightDp = defaultHeight
+                        )
+                    )
+                )
+                showShapeDialog = false
+                onMessage("${type.labelBn} যুক্ত হয়েছে")
+            }
+        )
+    }
+
+    if (showCommentsDialog && activeDoc != null) {
+        CommentsDialog(
+            comments = activeDoc!!.comments,
+            onDismiss = { showCommentsDialog = false },
+            onAdd = { text ->
+                commitDoc { d ->
+                    d.copy(comments = d.comments + OfficeComment(text = text))
+                }
+            },
+            onDelete = { cid ->
+                commitDoc { d ->
+                    d.copy(comments = d.comments.filterNot { it.id == cid })
+                }
+            }
+        )
+    }
+
+    if (showFileInfoDialog && activeDoc != null) {
+        FileInfoDialog(
+            doc = activeDoc!!,
+            onDismiss = { showFileInfoDialog = false }
+        )
+    }
+
+    val previewFileEntry = pdfPreviewFile
+    if (previewFileEntry != null) {
+        OfficePdfViewerDialog(
+            title = previewFileEntry.first,
+            pdfFile = previewFileEntry.second,
+            onDismiss = { pdfPreviewFile = null }
+        )
+    }
+
+    val previewUriEntry = pdfPreviewUri
+    if (previewUriEntry != null) {
+        OfficePdfViewerDialog(
+            title = previewUriEntry.first,
+            pdfUri = previewUriEntry.second,
+            onDismiss = { pdfPreviewUri = null }
         )
     }
 }

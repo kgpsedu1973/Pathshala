@@ -765,6 +765,7 @@ fun GoToDialog(
                         is OfficeBlock.TextBlock -> block.text.take(40).ifBlank { "(ফাঁকা প্যারাগ্রাফ)" }
                         is OfficeBlock.TableBlock -> "টেবিল (${OfficeFormulaEngine.toBanglaDigits(block.rowCount.toString())}×${OfficeFormulaEngine.toBanglaDigits(block.colCount.toString())})"
                         is OfficeBlock.ImageBlock -> if (block.isSignature) "স্বাক্ষরের ছবি" else "ছবি: ${block.caption.ifBlank { "সংযুক্ত" }}"
+                        is OfficeBlock.ShapeBlock -> "শেপ: ${block.shapeType.labelBn}${if (block.label.isNotBlank()) " (${block.label})" else ""}"
                         is OfficeBlock.PageBreakBlock -> "— পৃষ্ঠা বিরতি —"
                     }
                     Surface(

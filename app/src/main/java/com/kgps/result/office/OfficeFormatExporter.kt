@@ -12,7 +12,6 @@ import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import com.kgps.result.Settings
 import com.kgps.result.Student
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -20,9 +19,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
-import java.util.zip.ZipEntry
-import java.util.zip.ZipInputStream
-import java.util.zip.ZipOutputStream
 
 enum class OfficeExportFormat(val labelBn: String, val ext: String, val mimeType: String) {
     PDF("PDF (প্রিন্ট/শেয়ার)", "pdf", "application/pdf"),
@@ -39,7 +35,9 @@ object OfficeFormatExporter {
 
     fun exportToBytes(context: Context, doc: OfficeDocument, format: OfficeExportFormat): ByteArray = when (format) {
         OfficeExportFormat.PDF -> OfficePdfExporter.exportToPdfFile(context, doc).readBytes()
-        OfficeExportFormat.DOCX -> exportDocxBytes(doc)
+        OfficeExportFormat.DOCX -> OfficeDocxXml.exportDocxBytes(doc) { fileName ->
+            runCatching { File(context.applicationContext.filesDir, "office_docs_v1/media/$fileName").takeIf { it.exists() }?.readBytes() }.getOrNull()
+        }
         OfficeExportFormat.HTML -> exportHtmlString(doc).toByteArray(Charsets.UTF_8)
         OfficeExportFormat.TXT -> exportTxtString(doc).toByteArray(Charsets.UTF_8)
     }
@@ -75,6 +73,7 @@ object OfficeFormatExporter {
                     appendLine()
                 }
                 is OfficeBlock.ImageBlock -> if (block.caption.isNotBlank()) appendLine("[ছবি: ${block.caption}]")
+                is OfficeBlock.ShapeBlock -> appendLine("[শেপ: ${block.label.ifBlank { block.shapeType.labelBn }}]")
                 is OfficeBlock.PageBreakBlock -> appendLine("\n--- পৃষ্ঠা বিরতি ---\n")
             }
         }
@@ -138,6 +137,7 @@ object OfficeFormatExporter {
                     appendLine("</table>")
                 }
                 is OfficeBlock.ImageBlock -> if (block.caption.isNotBlank()) appendLine("<p style=\"text-align:center;color:#475569;font-size:12px;\">[ছবি: ${escXml(block.caption)}]</p>")
+                is OfficeBlock.ShapeBlock -> appendLine("<p style=\"text-align:center;border:1px solid #64748b;padding:8px;\">${escXml(block.label.ifBlank { block.shapeType.labelBn })}</p>")
                 is OfficeBlock.PageBreakBlock -> appendLine("<hr style=\"page-break-after:always;border-style:dashed;\"/>")
             }
         }
@@ -145,97 +145,9 @@ object OfficeFormatExporter {
         appendLine("</div></body></html>")
     }
 
-    // ---- Real OpenXML DOCX Export (opens in Microsoft Word, Google Docs & MobiOffice) ----
+    // ---- Real OpenXML DOCX Export (delegated to OfficeDocxXml) ----
 
-    fun exportDocxBytes(doc: OfficeDocument): ByteArray {
-        val baos = ByteArrayOutputStream()
-        ZipOutputStream(baos).use { zos ->
-            fun putEntry(name: String, content: String) {
-                zos.putNextEntry(ZipEntry(name))
-                zos.write(content.toByteArray(Charsets.UTF_8))
-                zos.closeEntry()
-            }
-            putEntry(
-                "[Content_Types].xml",
-                """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
-  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
-</Types>"""
-            )
-            putEntry(
-                "_rels/.rels",
-                """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
-</Relationships>"""
-            )
-            putEntry("word/document.xml", buildDocxDocumentXml(doc))
-        }
-        return baos.toByteArray()
-    }
-
-    private fun buildDocxDocumentXml(doc: OfficeDocument): String = buildString {
-        append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
-        append("""<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>""")
-        if (doc.headerText.isNotBlank()) {
-            append("""<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:color w:val="64748B"/><w:sz w:val="18"/></w:rPr><w:t xml:space="preserve">${escXml(doc.headerText)}</w:t></w:r></w:p>""")
-        }
-        doc.blocks.forEach { block ->
-            when (block) {
-                is OfficeBlock.TextBlock -> {
-                    val jc = when (block.align) {
-                        OfficeAlign.CENTER -> "center"
-                        OfficeAlign.RIGHT -> "right"
-                        OfficeAlign.JUSTIFY -> "both"
-                        OfficeAlign.LEFT -> "left"
-                    }
-                    val halfPts = (block.fontSizeSp * 2f).toInt().coerceIn(14, 72)
-                    val hexColor = String.format(Locale.US, "%06X", block.textColorInt and 0xFFFFFF)
-                    append("<w:p><w:pPr><w:jc w:val=\"$jc\"/></w:pPr>")
-                    val lines = block.text.split("\n")
-                    lines.forEachIndexed { idx, line ->
-                        append("<w:r><w:rPr>")
-                        if (block.bold) append("<w:b/>")
-                        if (block.italic) append("<w:i/>")
-                        if (block.underline) append("<w:u w:val=\"single\"/>")
-                        if (block.strikethrough) append("<w:strike/>")
-                        append("<w:color w:val=\"$hexColor\"/><w:sz w:val=\"$halfPts\"/>")
-                        append("</w:rPr><w:t xml:space=\"preserve\">${escXml(line)}</w:t>")
-                        if (idx < lines.lastIndex) append("<w:br/>")
-                        append("</w:r>")
-                    }
-                    append("</w:p>")
-                }
-                is OfficeBlock.TableBlock -> {
-                    append("""<w:tbl><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:color="94A3B8"/><w:left w:val="single" w:sz="4" w:color="94A3B8"/><w:bottom w:val="single" w:sz="4" w:color="94A3B8"/><w:right w:val="single" w:sz="4" w:color="94A3B8"/><w:insideH w:val="single" w:sz="4" w:color="94A3B8"/><w:insideV w:val="single" w:sz="4" w:color="94A3B8"/></w:tblBorders></w:tblPr>""")
-                    block.rows.forEachIndexed { rIdx, row ->
-                        append("<w:tr>")
-                        row.indices.forEach { cIdx ->
-                            val c = row[cIdx]
-                            val valTxt = OfficeFormulaEngine.evaluateCellDisplay(block.rows, rIdx, cIdx, doc.numeralMode)
-                            append("<w:tc><w:p><w:r><w:rPr>")
-                            if (c.bold) append("<w:b/>")
-                            if (c.italic) append("<w:i/>")
-                            append("</w:rPr><w:t xml:space=\"preserve\">${escXml(valTxt)}</w:t></w:r></w:p></w:tc>")
-                        }
-                        append("</w:tr>")
-                    }
-                    append("</w:tbl>")
-                }
-                is OfficeBlock.PageBreakBlock -> append("""<w:p><w:r><w:br w:type="page"/></w:r></w:p>""")
-                is OfficeBlock.ImageBlock -> if (block.caption.isNotBlank()) {
-                    append("""<w:p><w:r><w:t>[ছবি: ${escXml(block.caption)}]</w:t></w:r></w:p>""")
-                }
-            }
-        }
-        val pw = doc.pageWidthPt * 20
-        val ph = doc.pageHeightPt * 20
-        val m = (doc.marginMm * 56.7f).toInt().coerceIn(500, 2000)
-        append("""<w:sectPr><w:pgSz w:w="$pw" w:h="$ph"/><w:pgMar w:top="$m" w:right="$m" w:bottom="$m" w:left="$m"/></w:sectPr>""")
-        append("</w:body></w:document>")
-    }
+    fun exportDocxBytes(doc: OfficeDocument): ByteArray = OfficeDocxXml.exportDocxBytes(doc)
 
     // ---- Import TXT / HTML / DOCX ----
 
@@ -278,35 +190,7 @@ object OfficeFormatExporter {
             .map { OfficeBlock.TextBlock(text = it, fontSizeSp = 12.5f) }
     }
 
-    private fun parseDocxBlocks(zipBytes: ByteArray): List<OfficeBlock> {
-        var docXml = ""
-        ZipInputStream(zipBytes.inputStream()).use { zis ->
-            var entry = zis.nextEntry
-            while (entry != null) {
-                if (entry.name.equals("word/document.xml", ignoreCase = true)) {
-                    docXml = zis.bufferedReader(Charsets.UTF_8).readText()
-                    break
-                }
-                entry = zis.nextEntry
-            }
-        }
-        if (docXml.isBlank()) return emptyList()
-        val pMatches = Regex("<w:p[\\s>][\\s\\S]*?</w:p>").findAll(docXml)
-        return pMatches.mapNotNull { m ->
-            val pXml = m.value
-            val txt = Regex("<w:t(?:\\s[^>]*)?>([\\s\\S]*?)</w:t>").findAll(pXml)
-                .joinToString("") { unescXml(it.groupValues[1]) }
-                .trim()
-            if (txt.isEmpty()) null
-            else OfficeBlock.TextBlock(
-                text = txt,
-                bold = pXml.contains("<w:b/>") || pXml.contains("<w:b "),
-                italic = pXml.contains("<w:i/>") || pXml.contains("<w:i "),
-                underline = pXml.contains("<w:u "),
-                fontSizeSp = 12.5f
-            )
-        }.toList()
-    }
+    private fun parseDocxBlocks(zipBytes: ByteArray): List<OfficeBlock> = OfficeDocxXml.parseDocxBlocks(zipBytes)
 
     // ---- Mail Merge from Student List ----
 
@@ -380,13 +264,6 @@ object OfficeFormatExporter {
         .replace(">", "&gt;")
         .replace("\"", "&quot;")
         .replace("'", "&apos;")
-
-    private fun unescXml(s: String): String = s
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&amp;", "&")
 }
 
 private class PdfFilePrintAdapter(
