@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
@@ -22,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -184,6 +187,11 @@ internal fun BulkSheetSingleRowBottomBar(
     onSelectClass: (Int) -> Unit,
     onSelectSubKey: (String) -> Unit,
     onSelectMode: (String) -> Unit,
+    hubTabs: List<HubBottomTabSpec> = emptyList(),
+    selectedHubTabIndex: Int = 0,
+    hubTabMenuOpen: Boolean = false,
+    onHubTabMenuChange: (Boolean) -> Unit = {},
+    onSelectHubTab: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val activePreset = sheetPresetById(mode)
@@ -228,10 +236,94 @@ internal fun BulkSheetSingleRowBottomBar(
                 .fillMaxWidth()
                 .padding(horizontal = 5.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
+            // ০. পরীক্ষা হাব সাব-ট্যাব সুইচার (একীভূত সিঙ্গেল-রো বার)
+            if (hubTabs.isNotEmpty()) {
+                val currentTab = hubTabs.firstOrNull { it.index == selectedHubTabIndex } ?: hubTabs.first()
+                Box(modifier = Modifier.weight(0.84f)) {
+                    Surface(
+                        onClick = { onHubTabMenuChange(true) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = SlateText,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 38.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("exam_tab_unified_dropdown")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(start = 5.dp, end = 1.dp, top = 5.dp, bottom = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = currentTab.label,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                Icons.Rounded.ArrowDropDown,
+                                contentDescription = "পরীক্ষা ট্যাব পরিবর্তন",
+                                modifier = Modifier.size(14.dp),
+                                tint = Color.White.copy(alpha = 0.9f)
+                            )
+                        }
+                    }
+                    DropdownMenu(
+                        expanded = hubTabMenuOpen,
+                        onDismissRequest = { onHubTabMenuChange(false) }
+                    ) {
+                        hubTabs.forEach { tab ->
+                            val isSelected = tab.index == selectedHubTabIndex
+                            DropdownMenuItem(
+                                modifier = Modifier
+                                    .background(if (isSelected) TealContainer else Color.Transparent)
+                                    .testTag(tab.testTag),
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = null,
+                                        tint = if (isSelected) TealDark else SlateMuted,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                text = {
+                                    Text(
+                                        text = tab.label,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) TealDark else SlateText
+                                    )
+                                },
+                                trailingIcon = if (isSelected) {
+                                    { Icon(Icons.Rounded.Check, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(16.dp)) }
+                                } else null,
+                                onClick = {
+                                    onHubTabMenuChange(false)
+                                    onSelectHubTab(tab.index)
+                                }
+                            )
+                        }
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 1.dp)
+                        .width(1.dp)
+                        .height(22.dp)
+                        .background(SlateOutline)
+                )
+            }
+
             // ১. শ্রেণি (বামে)
-            Box(modifier = Modifier.weight(if (showSubjectPill) 0.95f else 1.05f)) {
+            Box(modifier = Modifier.weight(if (hubTabs.isNotEmpty()) (if (showSubjectPill) 0.88f else 1.0f) else (if (showSubjectPill) 0.95f else 1.05f))) {
                 Surface(
                     onClick = { onClassMenuChange(true) },
                     shape = RoundedCornerShape(10.dp),
@@ -319,7 +411,7 @@ internal fun BulkSheetSingleRowBottomBar(
             }
 
             // ২. প্রান্তিক
-            Box(modifier = Modifier.weight(if (showSubjectPill) 0.78f else 0.95f)) {
+            Box(modifier = Modifier.weight(if (hubTabs.isNotEmpty()) (if (showSubjectPill) 0.72f else 0.92f) else (if (showSubjectPill) 0.78f else 0.95f))) {
                 Surface(
                     onClick = { onTermMenuChange(true) },
                     shape = RoundedCornerShape(10.dp),
@@ -490,7 +582,7 @@ internal fun BulkSheetSingleRowBottomBar(
 
             // ৩. বিষয় (সব বিষয়সহ)
             if (showSubjectPill) {
-                Box(modifier = Modifier.weight(0.90f)) {
+                Box(modifier = Modifier.weight(if (hubTabs.isNotEmpty()) 0.86f else 0.90f)) {
                     Surface(
                         onClick = { onSubjectMenuChange(true) },
                         shape = RoundedCornerShape(10.dp),
@@ -577,7 +669,7 @@ internal fun BulkSheetSingleRowBottomBar(
             }
 
             // ৪. সব প্রিসেট (এক মেনুতে গ্রুপ করে সাজানো)
-            Box(modifier = Modifier.weight(if (showSubjectPill) 1.07f else 1.20f)) {
+            Box(modifier = Modifier.weight(if (hubTabs.isNotEmpty()) (if (showSubjectPill) 0.96f else 1.12f) else (if (showSubjectPill) 1.07f else 1.20f))) {
                 Surface(
                     onClick = { onPresetMenuChange(true) },
                     shape = RoundedCornerShape(10.dp),

@@ -300,7 +300,12 @@ fun ExamHubScreen(
                     onBatchPatchRemarks = onBatchPatchRemarks,
                     onShowMessage = onShowMessage,
                     onAiScan = { scope.launch { pagerState.animateScrollToPage(1) } },
-                    onOpenTabulationPdf = onOpenTabulationPdfFromSheet
+                    onOpenTabulationPdf = onOpenTabulationPdfFromSheet,
+                    hubTabs = tabs,
+                    selectedHubTabIndex = pagerState.currentPage,
+                    onSelectHubTab = { target ->
+                        scope.launch { pagerState.animateScrollToPage(target) }
+                    }
                 )
 
                 1 -> Box(modifier = Modifier.fillMaxSize()) {
@@ -321,7 +326,7 @@ fun ExamHubScreen(
         HubCompactBottomSubTabBar(
             tabs = tabs,
             selectedIndex = pagerState.currentPage,
-            visible = showSubTabBar,
+            visible = showSubTabBar && pagerState.currentPage != 0,
             onSelectTab = { target ->
                 scope.launch { pagerState.animateScrollToPage(target) }
             },

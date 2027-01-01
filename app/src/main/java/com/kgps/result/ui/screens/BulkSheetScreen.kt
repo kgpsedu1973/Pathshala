@@ -30,7 +30,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -301,7 +303,10 @@ fun BulkSheetScreen(
     onBatchPatchRemarks: (term: Int, remarksByStudentId: Map<String, String?>) -> Unit = { _, _ -> },
     onShowMessage: (String) -> Unit,
     onAiScan: (() -> Unit)? = null,
-    onOpenTabulationPdf: (() -> Unit)? = null
+    onOpenTabulationPdf: (() -> Unit)? = null,
+    hubTabs: List<HubBottomTabSpec> = emptyList(),
+    selectedHubTabIndex: Int = 0,
+    onSelectHubTab: (Int) -> Unit = {}
 ) {
     val clipboard = LocalClipboardManager.current
     val focusManager = LocalFocusManager.current
@@ -1039,7 +1044,9 @@ fun BulkSheetScreen(
         "class_attendance_summary" -> classAttListState
         else -> sheetListState
     }
-    val anySelectorMenuOpen = classMenuOpen || termMenuOpen || modeMenuOpen || subjectMenuOpen
+    var hubTabMenuOpen by remember { mutableStateOf(false) }
+    val anySelectorMenuOpen = hubTabMenuOpen || classMenuOpen || termMenuOpen || modeMenuOpen || subjectMenuOpen
+    val isImeVisible = WindowInsets.isImeVisible
     var floatingBarVisible by remember { mutableStateOf(true) }
 
     LaunchedEffect(activeCls, mode, activeFilter, valueFilter) {
@@ -3443,8 +3450,10 @@ fun BulkSheetScreen(
         // Single-row floating bottom bar: প্রান্তিক · শ্রেণি · বিষয় (সব বিষয়সহ) · প্রিসেট
         val studentCountByClass = remember(students) { students.groupingBy { it.cls }.eachCount() }
 
+        val showBottomBar = floatingBarVisible && (!isImeVisible || anySelectorMenuOpen)
+
         AnimatedVisibility(
-            visible = floatingBarVisible,
+            visible = showBottomBar,
             enter = slideInVertically(
                 animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
             ) { it } + fadeIn(tween(180)),
@@ -3479,7 +3488,15 @@ fun BulkSheetScreen(
                 onSelectTerm = { t -> focusManager.clearFocus(force = true); onChangeTerm(t) },
                 onSelectClass = { c -> focusManager.clearFocus(force = true); onSelectClass(c) },
                 onSelectSubKey = { sk -> focusManager.clearFocus(force = true); onChangeSubKey(sk) },
-                onSelectMode = { m -> focusManager.clearFocus(force = true); onChangeMode(m) }
+                onSelectMode = { m -> focusManager.clearFocus(force = true); onChangeMode(m) },
+                hubTabs = hubTabs,
+                selectedHubTabIndex = selectedHubTabIndex,
+                hubTabMenuOpen = hubTabMenuOpen,
+                onHubTabMenuChange = { hubTabMenuOpen = it },
+                onSelectHubTab = { target ->
+                    focusManager.clearFocus(force = true)
+                    onSelectHubTab(target)
+                }
             )
         }
     }
